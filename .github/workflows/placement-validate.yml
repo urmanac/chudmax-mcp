@@ -71,3 +71,89 @@ jobs:
           grep -q 'kind: *EndpointSlice' /tmp/rendered-endpoint.yaml
           grep -q '203.0.113.10' /tmp/rendered-endpoint.yaml
           /tmp/kubeconform -strict -summary /tmp/rendered-defaults.yaml /tmp/rendered-endpoint.yaml
+
+  phase-12:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: Install shellcheck and kubeconform
+        run: |
+          curl -fsSL -o /tmp/shellcheck.tar.xz \
+            https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz
+          tar -xf /tmp/shellcheck.tar.xz -C /tmp
+          curl -fsSL -o /tmp/kubeconform.tgz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xf /tmp/kubeconform.tgz -C /tmp kubeconform
+      - name: the phase-12 scripts parse (bash -n) and pass shellcheck
+        run: |
+          bash -n k8s/placement/phase-12/sync-install.sh
+          bash -n k8s/placement/phase-12/webhook-ingress.sh
+          bash -n k8s/placement/phase-12/verify-sync.sh
+          /tmp/shellcheck-v0.10.0/shellcheck k8s/placement/phase-12/sync-install.sh \
+            k8s/placement/phase-12/webhook-ingress.sh k8s/placement/phase-12/verify-sync.sh
+      - name: the verify env gate fails fast without a cluster (the usage die)
+        run: |
+          out="$(bash k8s/placement/phase-12/verify-sync.sh 2>&1)" && { echo "verify-sync.sh should have died on the missing env"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -q "EXPECTED_TICKET is required"
+          echo "verify env-gate OK (dies with the usage message, exit nonzero)"
+      - name: the Traefik value contract renders as reviewed (the render receipt) + kubeconform
+        run: |
+          # The EXACT values webhook-ingress.sh installs — the reviewed contract,
+          # re-proofed here on every push (key paths verified against the
+          # published chart's values.yaml: hostNetwork/updateStrategy are
+          # top-level; dnsPolicy is nested under deployment:).
+          helm template traefik oci://ghcr.io/urmanac/charts/traefik --version 43.0.0 -n flux-system \
+            --set image.registry=ghcr.io \
+            --set image.repository=urmanac/library/traefik \
+            --set image.tag='3.8.0' \
+            --set providers.kubernetesGateway.enabled=true \
+            --set gateway.enabled=false \
+            --set ports.traefik.port=9000 \
+            --set ports.traefik.hostIP=127.0.0.1 \
+            --set ports.web.port=80 \
+            --set ports.websecure.port=443 \
+            --set deployment.dnsPolicy=ClusterFirstWithHostNet \
+            --set hostNetwork=true \
+            --set updateStrategy.type=Recreate \
+            --set podSecurityContext.runAsUser=0 \
+            --set podSecurityContext.runAsNonRoot=false \
+            --set securityContext.capabilities.drop='{ALL}' \
+            --set securityContext.capabilities.add='{NET_BIND_SERVICE}' \
+            --set service.spec.type=ClusterIP \
+            --set metrics.prometheus.addServicesLabels=true \
+            --set metrics.prometheus.addRoutersLabels=true > /tmp/traefik-rendered.yaml
+          grep -q 'hostNetwork: true' /tmp/traefik-rendered.yaml
+          grep -q 'ClusterFirstWithHostNet' /tmp/traefik-rendered.yaml
+          grep -q 'type: Recreate' /tmp/traefik-rendered.yaml
+          grep -q 'NET_BIND_SERVICE' /tmp/traefik-rendered.yaml
+          grep -q 'urmanac/library/traefik:3.8.0' /tmp/traefik-rendered.yaml
+          grep -q 'entryPoints.traefik.address=127.0.0.1:9000' /tmp/traefik-rendered.yaml
+          grep -q 'entryPoints.web.address=:80' /tmp/traefik-rendered.yaml
+          grep -q 'providers.kubernetesgateway' /tmp/traefik-rendered.yaml
+          grep -q 'addServicesLabels=true' /tmp/traefik-rendered.yaml
+          grep -q 'addRoutersLabels=true' /tmp/traefik-rendered.yaml
+          /tmp/kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            /tmp/traefik-rendered.yaml
+      - name: the mcp release install renders (the auth variant, from the published OCI chart) + kubeconform
+        run: |
+          helm template rel oci://ghcr.io/urmanac/chudmax-mcp --version 0.1.0 \
+            --set fullnameOverride=chudmax-mcp \
+            --set server.auth.enabled=true --set server.auth.secretName=my-token > /tmp/mcp-rendered.yaml
+          grep -q 'bearer-token-file' /tmp/mcp-rendered.yaml
+          grep -q 'secretName: "my-token"' /tmp/mcp-rendered.yaml
+          /tmp/kubeconform -strict -summary /tmp/mcp-rendered.yaml
+      - name: the Gateway/HTTPRoute/fleet-GitRepository manifests validate strict (a rendered hook-path variant)
+        run: |
+          sed 's|__WEBHOOK_PATH__|/hook/0000000000000000000000000000000000000000000000000000000000000000|' \
+            k8s/placement/phase-12/httproute.yaml > /tmp/httproute-rendered.yaml
+          grep -q 'value: /hook/0000' /tmp/httproute-rendered.yaml
+          /tmp/kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            k8s/placement/phase-12/gateway.yaml /tmp/httproute-rendered.yaml k8s/placement/phase-12/fleet-gitrepository.yaml

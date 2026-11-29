@@ -88,12 +88,17 @@ renders).
 require Bearer auth** — phase 15's web attach and the engine ServiceMonitor
 relabeling need it. k3s's flannel does not enforce NetworkPolicy itself; the
 embedded kube-router netpol controller does — the inventory records what is
-actually enforced (phase 12's policy design reads it first). MetalLB: deferred
-to phase 20+ BGP.
+actually enforced (receipted live on the scratch k3s; the phase-12 kit's
+inventory-checklist.md carries the answers). MetalLB: deferred
+to phase 20+ BGP. **The Flux artifact path + the webhook way-in are phase
+12's kit** (`k8s/placement/phase-12/`): the sources, the authenticated mcp
+release, the Traefik Gateway leg (this bootstrap's freed :80/:443 ride
+THERE, not in a later phase), and the sync proofs.
 
 ## Honest framing (also printed by verify.sh)
 
 This kit proves **pod → selectorless Service → EndpointSlice → same-host
 engine** reachability. NOT proven here: the web→engine data path (phase 15),
-the Flux artifact path (phase 12), any LoadBalancer/ingress (none exists by
-design until phase 20+), and anything about the engine's authenticated routes.
+the Flux artifact path (phase 12 — `k8s/placement/phase-12/` is its kit), any
+LoadBalancer/ingress (none exists by design until phase 20+), and anything
+about the engine's authenticated routes.

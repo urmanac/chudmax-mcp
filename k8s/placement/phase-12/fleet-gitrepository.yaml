@@ -1,0 +1,16 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: chudmax-mcp
+  namespace: flux-system
+spec:
+  # The PUBLIC fleet repo (urmanac/chudmax-mcp) — no auth Secret. The
+  # monitoring pair (k8s/monitoring/kustomization-flux.yaml) documents exactly
+  # this sourceRef name as its prerequisite. NO Kustomization consumes it yet —
+  # the manifests still land by the kit's runbook; the fleet reconciliation
+  # turns on at phase 15 (the object is created here so that wiring is trivial
+  # and the prerequisite already holds).
+  url: https://github.com/urmanac/chudmax-mcp
+  ref:
+    branch: main
+  interval: 10m

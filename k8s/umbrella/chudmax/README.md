@@ -68,6 +68,9 @@ The engine and web subcharts left the workbench at the phase-10 milestone:
 they live in their own public repos and publish OCI charts (cosign-signed) on
 `v<semver>` tags — `urmanac/chudmax-engine`, `urmanac/chudmax-web` — and this
 chart's dependencies resolve those references (`helm dependency update`,
-credential-free once the GHCR packages are public). The mcp chart remains
-in-tree in this repo. The web image is published by `urmanac/chudmax-web` (the
+credential-free once the GHCR packages are public). The mcp chart is ALSO
+published (`oci://ghcr.io/urmanac/chudmax-mcp` — the phase-10 receipts; the
+phase-12 kit installs the release from the OCI ref) and stays in-tree as the
+umbrella's `file://` dependency and the source of truth. The web image is
+published by `urmanac/chudmax-web` (the
 `ghcr.io/urmanac/chudmax/web` package); this repo's kind rehearsal pulls it.
