@@ -478,6 +478,30 @@ def bearer_checks(checks: list) -> None:
                            headers={"Authorization": "Bearer second-secret"})
         checks.append(("bearer: notifications still answer 202 with an empty body",
                        status == 202 and raw == b"", f"HTTP {status}"))
+
+        # HTTP/1.1 keep-alive framing: an unauthorized POST with a body must close the
+        # connection (Connection: close) so unread body bytes cannot poison a reverse
+        # proxy's (Traefik) keep-alive backend pool and trigger 501 on the next request.
+        import http.client
+        conn = http.client.HTTPConnection(m.group(1), int(m.group(2)), timeout=10)
+        try:
+            conn.request("POST", "/mcp", body=init.encode(),
+                         headers={"Content-Type": "application/json"})
+            r1 = conn.getresponse()
+            r1.read()
+            close_hdr = (r1.getheader("Connection") or "").lower()
+            checks.append(("bearer keep-alive: 401 advertises Connection: close",
+                           r1.status == 401 and close_hdr == "close",
+                           f"HTTP {r1.status}, Connection={close_hdr!r}"))
+            conn.request("POST", "/mcp", body=init.encode(),
+                         headers={"Content-Type": "application/json",
+                                  "Authorization": "Bearer second-secret"})
+            r2 = conn.getresponse()
+            r2.read()
+            checks.append(("bearer keep-alive: next authorized POST after 401 is 200 (not 501)",
+                           r2.status == 200, f"HTTP {r2.status}"))
+        finally:
+            conn.close()
     finally:
         proc.terminate()
         try:
