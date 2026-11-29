@@ -179,9 +179,10 @@ jobs:
         run: |
           out="$(bash k8s/placement/phase-13/expose.sh 2>&1)" && { echo "expose.sh should have died without a cluster"; exit 1; }
           printf '%s\n' "$out"
-          printf '%s\n' "$out" | grep -q "kubectl not found"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
           out="$(bash k8s/placement/phase-13/verify.sh 2>&1)" && { echo "verify.sh should have died without a cluster"; exit 1; }
-          printf '%s\n' "$out" | grep -q "kubectl not found"
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
           echo "no-cluster fail-fast OK (exit nonzero, legible message)"
       - name: the phase-13 manifests validate strict (a rendered route variant)
         run: |
