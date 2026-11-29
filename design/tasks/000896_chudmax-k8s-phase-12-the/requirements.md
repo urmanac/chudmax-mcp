@@ -39,11 +39,11 @@ T-0037 phase 12 (`kubernetes/phases.md`): **the sync, for real** — Flux on the
 **CI (extend `.github/workflows/placement-validate.yml`)**
 - [ ] `bash -n` + shellcheck on the new scripts; the no-env fail-fast runs (the phase-11 usage-die pattern); `flux schema validate` / kubeconform `-strict` on the new manifests (Gateway, HTTPRoute, the phase-12 set); the hygiene grep (RFC1918 + token/key shapes, Secret-name references allowed) over the new paths; existing workflows stay green.
 
-**The live-fire run (coordinator-executed, after the kit merges)**
-- [ ] Secrets created out-of-band (receipt: names only); the repo-sync objects Ready; the mcp release Ready with auth on.
-- [ ] The interval-leg receipt (within a minute) recorded — or the honest failure + ladder.
-- [ ] The webhook-leg receipt (within seconds) recorded — or the honest fallback record (interval-only) with the blocking item named.
-- [ ] The inventory filled (sanitized) into this task dir; the full-fidelity copy into the private deployment record.
+**The live-fire run (coordinator-executed; receipts 2026-11-28/29, `verified-here` — `receipts.md`)**
+- [x] Secrets created out-of-band (receipt: names only — `chudmax-repo-auth`, `webhook-token`, `chudmax-mcp-auth`); the repo-sync objects Ready; the mcp release Ready with auth on (the pod 2/2 Running in 23s; **unauthenticated POST → 401 fail-closed**).
+- [x] The interval-leg receipt recorded — **49 seconds** merge → `list_tickets`, 0 restarts (within the card's minute).
+- [x] The webhook-leg receipt recorded — **10 seconds** end-to-end (the Push Hook trigger +1.9s via the router NAT → Traefik :80 → `webhook-receiver`), 0 restarts; the fail-closed surface receipted (no-token POST → 400, `GET /` → 404); the no-op check receipted (a non-main push: the trigger annotated in 6ms, the artifact revision unchanged — zero swap).
+- [x] The inventory filled (sanitized) into this task dir (`receipts.md`) — Flux v2.10.1 + the 7 controllers, the shipped policies, the Traefik contract, the enforcement truth; the full-fidelity copy in the private deployment record.
 
 **Hygiene (hard)**
 - [ ] No RFC1918/WAN address, no webhook token, no bearer token, no private key material in any public file, receipt, or log line; screenshots (if any) cropped.
@@ -67,4 +67,4 @@ T-0037 phase 12 (`kubernetes/phases.md`): **the sync, for real** — Flux on the
 1. **HTTP on the webhook hop until phase 15** — the router forwards WAN:`<port>` → host :80 and the Receiver path is token-gated, but the Traefik listener is plain HTTP (TLS on :443 arrives with phase 15). The webhook decision's "exported port" wording implies this is accepted; confirm.
 2. **The fleet GitRepository without consumers** — this spec creates GitRepository `chudmax-mcp` (public, no auth, one object) so the monitoring pair's documented prerequisite exists and phase 15's wiring is trivial, but nothing consumes it until phase 15. Wire it now (recommended) or defer the object to phase 15 with no dangling source?
 
-(Resolved at review + live addendum, 2026-11-29: the Traefik pull-forward from phase 15 is **approved and live-verified** — the exact value contract is in design.md; the mcp release installs from the published OCI chart; the inventory answers are receipted live.)
+**All open questions resolved by execution (2026-11-28/29):** (1) the HTTP hop carried the live webhook end-to-end (the GitLab "Test → Push events" 200 + the two real merges) — accepted; TLS stays phase 15's hardening note. (2) The fleet GitRepository was created per the design; the receipt records it as not separately exercised (the phase's proof does not depend on it) — the phase-15 wiring turns it on.
