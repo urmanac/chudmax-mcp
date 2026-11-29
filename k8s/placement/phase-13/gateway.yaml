@@ -1,0 +1,40 @@
+# The phase-13 Gateway: the SAME Gateway phase 12 created (chudmax-gateway,
+# flux-system, listener `web` :80), now with WIDENED route admission — a
+# namespace SELECTOR admitting BOTH namespaces:
+#   - flux-system      — keeps the LIVE webhook route (flux-webhook-receiver)
+#                        attached. THE CRITICAL REVIEW CATCH: a selector
+#                        naming only chudmax-releases would silently DETACH
+#                        the live GitLab webhook route mid-flight.
+#   - chudmax-releases — admits the phase-13 tickets route (same-namespace
+#                        backend, no ReferenceGrant) and phase 15's web
+#                        routes (the umbrella releases into the same ns).
+# Everything else is unchanged from phase 12: the listener is the chart's
+# `web` entrypoint (hostNetwork :80); no hostnames here (per-route), no TLS
+# (phase 15's hardening).
+#
+# Gotcha: re-running the phase-12 webhook-ingress.sh re-applies ITS
+# gateway.yaml (allowedRoutes from: Same) and would revert this shape — the
+# tickets route detaches (the webhook stays; Same admits flux-system).
+# Re-run expose.sh to converge back: this file owns the Gateway shape after
+# phase 13.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: chudmax-gateway
+  namespace: flux-system
+spec:
+  gatewayClassName: traefik
+  listeners:
+    - name: web
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - flux-system
+                  - chudmax-releases
