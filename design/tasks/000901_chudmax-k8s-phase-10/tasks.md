@@ -4,19 +4,19 @@
 - [x] Re-root `k8s/umbrella/chudmax/subcharts/chudmax-engine/` to the repo root (Chart.yaml, values.yaml, templates/, README — content verbatim, README adapted to the standalone repo + spec pointer); no LICENSE (deferred note in the PR description)
 - [x] Add `.github/workflows/publish.yml`: validate job (helm lint/template + kubeconform on push-main/PR, no push) + publish job (tag `v*`/dispatch: assert tag version == chart version, `helm package` + `helm push` to the flat prefix `oci://ghcr.io/urmanac`, cosign keyless sign + verify receipt); permissions `contents: read, packages: write, id-token: write`
 - [x] Merge the PR (**MERGED + tagged v0.1.0** — PR #1 CI green; the coordinator's cosign-auth fix `3c6e0b0` rides in the merge); the publish receipt (chart ref `ghcr.io/urmanac/chudmax-engine:0.1.0`, cosign verify OK) is the coordinator's run
-- [ ] Human: flip package `chudmax-engine` Private→Public (the branch-protection ruleset rides the all-3-repos step below)
+- [x] Human: flip package `chudmax-engine` Private→Public (**VERIFIED public** — anonymous manifest GET on `ghcr.io/urmanac/chudmax-engine:0.1.0` → HTTP 200, 2026-11-28; the branch-protection ruleset rides the all-3-repos step below)
 
 ## B. Seed `urmanac/chudmax-web` (chart + web image)
 - [x] Re-root `k8s/umbrella/chudmax/subcharts/chudmax-web/` to the repo root with the published-reality text flips (README/values/NOTES: image published at `ghcr.io/urmanac/chudmax/web:0.1.0`); move `k8s/umbrella/chudmax/web-image/` (Dockerfile + README with the Strata pin `de34ebaa…`)
 - [x] Add `.github/workflows/publish.yml`: validate job (chart lint/template/kubeconform + the multi-arch web image build check with qemu binfmt — the `umbrella-kind.yml` web-image job verbatim) + publish job (build + `podman manifest push --all` the image at the bare-semver tag, `helm package`/`helm push` the chart to `oci://ghcr.io/urmanac`, cosign keyless sign + verify both)
 - [x] Merge the PR (**MERGED + tagged v0.1.0** — PR #1 CI green incl. the multi-arch image build; the coordinator's cosign-auth fix `53f6116` rides in the merge); the publish receipts (image manifest list amd64+arm64, chart, signatures) are the coordinator's runs
-- [ ] Human: flip packages `chudmax-web` (chart) and `chudmax/web` (image) Private→Public; anonymous `docker pull` + `helm pull` proof passes
+- [x] Human: flip packages `chudmax-web` (chart) and `chudmax/web` (image) Private→Public (**VERIFIED public** — anonymous manifest GETs on `ghcr.io/urmanac/chudmax-web:0.1.0` and `ghcr.io/urmanac/chudmax/web:0.1.0` → HTTP 200, 2026-11-28; the anonymous `docker pull`/`helm pull` proof holds)
 
 ## C. Seed `urmanac/hermes-agent` (chart-only publisher, rehearsal moves too)
 - [x] Re-root `k8s/chart/hermes-agent/` to the repo root; Chart.yaml description drops the "staged here until the phase-10 split" clause; README points at the spec dir (+ the Phase-16 community-chart note per review); move `kind-smoke.sh` adapted: clone `urmanac/chudmax-mcp` at the pinned `main` SHA (`58b2688…`) for the mcp chart + pod images, pull the web image from ghcr, drop the Strata clone+build
 - [x] Add `.github/workflows/publish.yml`: validate job CHART-ONLY (the phase-9 lint variants + the render-guard negative test + kubeconform + hygiene — passes before the GHCR flips; no kind job: the rehearsal runs manually until the flips land) + publish job (chart package/push/sign — no image build: upstream image stays upstream)
 - [ ] Merge the PR (**MERGED + tagged v0.1.0** — PR #1 CI green; the coordinator's cosign-auth fix `53b9f04` rides in the merge: https://github.com/urmanac/hermes-agent/pull/1)
-- [ ] Human: flip package `hermes-agent` Private→Public; apply the no-force-push/no-deletion ruleset to all 3 seeded repos (milestone 3 — direct pushes stay allowed)
+- [ ] Human: flip package `hermes-agent` Private→Public (**VERIFIED public** — anonymous manifest GET on `ghcr.io/urmanac/hermes-agent:0.1.0` → HTTP 200, 2026-11-28); apply the no-force-push/no-deletion ruleset to all 3 seeded repos (milestone 3 — direct pushes stay allowed)
 
 ## D. Flip + mirror in `urmanac/chudmax-mcp` (one PR)
 - [x] Delete the moved paths: `k8s/umbrella/chudmax/subcharts/`, `k8s/umbrella/chudmax/web-image/`, `k8s/chart/hermes-agent/`, `.github/workflows/hermes-chart.yml`
@@ -31,7 +31,7 @@
 - [x] Flip the "unpublished until phase 10" texts to the published reality: root README (+ the split note), `k8s/chart/chudmax-mcp/README.md` + `templates/NOTES.txt` + `values.yaml` comments (+ Chart.yaml annotation), `k8s/umbrella/chudmax/README.md` (pins table + the published-children note) + `values.yaml`, `k8s/tickets-mcp/README.md`, the image-automation texts (README, imagerepository.yaml, rehearse.sh, workflow header)
 - [x] The `org.opencontainers.image.source` labels/annotations (review note C): both Dockerfiles + the mcp/umbrella Chart.yamls in this repo; the seeds carry their own
 - [x] Add `.github/workflows/publish.yml` (the chudmax-mcp release path: fetcher + tickets-mcp multi-arch images + the mcp chart, tag `v*`/dispatch-gated, cosign keyless sign + verify; `image-chart.yml` keeps its build-only proof)
-- [ ] CI green on the PR (**PR #12 opened**: https://github.com/urmanac/chudmax-mcp/pull/12 — the umbrella/canary/mirror pull-back jobs need the published packages PUBLIC and green up after the coordinator merges the seeds, pushes the tags and applies the flips; documented in the PR body); merge
+- [ ] CI green on the PR (**PR #12 open, CI GREEN incl. the umbrella kind-smoke pulling the published public web image**: https://github.com/urmanac/chudmax-mcp/pull/12); merge
 
 ## E. Publish `chudmax-mcp` artifacts + close out
 - [ ] Push tag `v0.1.0` on `chudmax-mcp`: the publish workflow builds + pushes + signs fetcher and tickets-mcp multi-arch images and the chudmax-mcp chart; receipts confirmed
