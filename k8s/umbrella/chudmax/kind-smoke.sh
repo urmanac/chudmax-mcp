@@ -38,8 +38,9 @@ NS=chudmax
 # tag, public since the phase-10 flip) — the Strata checkout + build moved to
 # that repo's CI; the pin lives in its web-image/README.md.
 WEB_IMAGE="ghcr.io/urmanac/chudmax/web:0.1.0"
-FETCHER_IMAGE="ghcr.io/urmanac/chudmax/fetcher:0.1.0"
-SERVER_IMAGE="ghcr.io/urmanac/chudmax/tickets-mcp:0.1.0"
+MCP_VER="$(awk '/^version:/ {print $2}' "$REPO/k8s/chart/chudmax-mcp/Chart.yaml" | tr -d '"')"
+FETCHER_IMAGE="ghcr.io/urmanac/chudmax/fetcher:${MCP_VER}"
+SERVER_IMAGE="ghcr.io/urmanac/chudmax/tickets-mcp:${MCP_VER}"
 CURL_IMAGE="curlimages/curl:8.12.1"
 WORK="$(mktemp -d)"
 ENGINE_HOST=""
