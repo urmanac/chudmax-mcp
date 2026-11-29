@@ -151,8 +151,11 @@ finding, escalate, never "fix" what is not ours) carries over from phase 11.
 
 ## Forward notes
 
-- **Phase 13** — the exposure work rides the auth this phase turns on; it must
-  not go live without it.
+- **Phase 13** — the exposure rides THIS Traefik install and the node-IP
+  address its hostNetwork :80 already serves (no MetalLB — BGP-only, phase
+  20+); it owns the widened Gateway shape (`k8s/placement/phase-13/` — re-run
+  its `expose.sh` if a webhook-ingress.sh re-run reverts `allowedRoutes`) and
+  must not go live without the auth this phase turned on.
 - **Phase 14** — the engine's cutover to `chudmax-tickets` by `url` (the box's
   one edit; the engine itself is never edited by the agent).
 - **Phase 15** — this phase's Traefik is the install phase 15 reuses for the
