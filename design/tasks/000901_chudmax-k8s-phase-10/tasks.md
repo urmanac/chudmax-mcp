@@ -30,7 +30,7 @@
 - [x] Flip the "unpublished until phase 10" texts to the published reality: root README (+ the split note), `k8s/chart/chudmax-mcp/README.md` + `templates/NOTES.txt` + `values.yaml` comments (+ Chart.yaml annotation), `k8s/umbrella/chudmax/README.md` (pins table + the published-children note) + `values.yaml`, `k8s/tickets-mcp/README.md`, the image-automation texts (README, imagerepository.yaml, rehearse.sh, workflow header)
 - [x] The `org.opencontainers.image.source` labels/annotations (review note C): both Dockerfiles + the mcp/umbrella Chart.yamls in this repo; the seeds carry their own
 - [x] Add `.github/workflows/publish.yml` (the chudmax-mcp release path: fetcher + tickets-mcp multi-arch images + the mcp chart, tag `v*`/dispatch-gated, cosign keyless sign + verify; `image-chart.yml` keeps its build-only proof)
-- [ ] CI green on the PR (NOTE: the umbrella/canary/mirror pull-back jobs need the published packages PUBLIC — they green up after the coordinator merges the seeds, pushes the tags and applies the flips; documented in the PR body); merge
+- [ ] CI green on the PR (**PR #12 opened**: https://github.com/urmanac/chudmax-mcp/pull/12 — the umbrella/canary/mirror pull-back jobs need the published packages PUBLIC and green up after the coordinator merges the seeds, pushes the tags and applies the flips; documented in the PR body); merge
 
 ## E. Publish `chudmax-mcp` artifacts + close out
 - [ ] Push tag `v0.1.0` on `chudmax-mcp`: the publish workflow builds + pushes + signs fetcher and tickets-mcp multi-arch images and the chudmax-mcp chart; receipts confirmed
