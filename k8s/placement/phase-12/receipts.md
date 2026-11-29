@@ -5,7 +5,7 @@ named k3s, 2026-11-28/29). The bundle is strictly sanitized: **zero RFC1918
 addresses/CIDRs, zero WAN addresses, zero token values, zero unredacted
 webhook-path hashes** — the kit's mask rules held end-to-end (the one
 RFC1918 literal in the raw run output — the service-CIDR pin — is masked
-below as `<SVC-CIDR>`). Full-fidelity output lives in the private deployment
+below as `<service-cidr>`). Full-fidelity output lives in the private deployment
 record.
 
 ## The human milestones (complete; names only)
@@ -89,7 +89,7 @@ record.
 from `oci://ghcr.io/urmanac/chudmax-mcp` version 0.1.0 (image digest
 `sha256:8a579bb0…`) with `server.auth.enabled=true`,
 `server.auth.secretName=chudmax-mcp-auth`, and the install's one addition:
-`networkPolicy.egress.apiServer.cidrs={<SVC-CIDR>}` (an explicit pin of the
+`networkPolicy.egress.apiServer.cidrs={<service-cidr>}` (an explicit pin of the
 service CIDR for the apiserver-egress rule — the chart's `mode: auto`
 fallback would have discovered it; the pin is the recorded choice).
 - The pod went **2/2 Running** (fetcher 0.1.0 + tickets-mcp 0.1.0) in **23s**.
