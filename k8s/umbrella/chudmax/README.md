@@ -5,7 +5,8 @@ The whole installable ChudMax stack as one release:
 - **engine** (`oci://ghcr.io/urmanac/chudmax-engine` — published by
   `urmanac/chudmax-engine`) — the pointer: a Service without a selector + the
   EndpointSlice at `engine.endpoint.host` (empty default; the real address is
-  installer-supplied, phase 11+).
+  installer-supplied — phase 11's placement kit, `k8s/placement/phase-11/`,
+  is the live-fire recipe).
 - **web** (`oci://ghcr.io/urmanac/chudmax-web` — published by
   `urmanac/chudmax-web`) — Strata `--engine mock`: real `/health`, `/mcp`,
   `/v1/chat/completions` with the scripted MockEngine; the image
