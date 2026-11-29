@@ -23,12 +23,12 @@ dependencies:
   - name: chudmax-engine
     alias: engine
     version: 0.1.0
-    repository: oci://ghcr.io/urmanac/chudmax-engine
+    repository: oci://ghcr.io/urmanac
     condition: engine.enabled
   - name: chudmax-web
     alias: web
     version: 0.1.0
-    repository: oci://ghcr.io/urmanac/chudmax-web
+    repository: oci://ghcr.io/urmanac
     condition: web.enabled
   - name: chudmax-mcp
     alias: mcp

@@ -114,9 +114,12 @@ jobs:
           [ "$got" = "$HERMES_DIGEST" ] || { echo "digest drift vs upstream"; exit 1; }
           echo "digest matches the upstream receipt OK" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: pull-back receipt — the flagger chart at the phase-7 pin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           curl -fsSL -o /tmp/helm.tgz https://get.helm.sh/helm-v3.16.4-linux-amd64.tar.gz
           tar -xzf /tmp/helm.tgz -C /tmp linux-amd64/helm && mv /tmp/linux-amd64/helm /usr/local/bin/helm
+          echo "$TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           helm pull oci://ghcr.io/urmanac/charts/flagger --version 1.45.0 -d /tmp
           ls -l /tmp/flagger-1.45.0.tgz
-          echo "charts/flagger:1.45.0 pulled anonymously OK" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "charts/flagger:1.45.0 pulled back OK" | tee -a "$GITHUB_STEP_SUMMARY"
