@@ -119,17 +119,30 @@ sed -e "s|__MCP_HOSTNAME__|${MCP_HOSTNAME}|" \
   || die "the tickets HTTPRoute did not apply — see the masked output above" 4
 
 # --- 5. the attachment receipt + the smoke call ----------------------------------
-log "== the route's parent acceptance (Programmed) =="
-cond=""
+# In Gateway API v1 the ROUTE's parent conditions are Accepted + ResolvedRefs
+# (the live-fire catch: Programmed is a GATEWAY condition — a route-side
+# Programmed wait never returns; Traefik sets Accepted/ResolvedRefs on the
+# route and Programmed on the Gateway). The receipts: the route Accepted=True
+# + ResolvedRefs=True, the Gateway Programmed=True.
+log "== the route's parent acceptance (Accepted + ResolvedRefs) and the Gateway's Programmed =="
+route_acc=""
+route_refs=""
 for _ in $(seq 1 30); do
-  cond="$(kubectl -n "$SOURCE_NS" get httproute chudmax-tickets -o jsonpath='{.status.parents[0].conditions[?(@.type=="Programmed")].status}' 2>/dev/null || true)"
-  [ "$cond" = "True" ] && break
+  route_acc="$(kubectl -n "$SOURCE_NS" get httproute chudmax-tickets -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || true)"
+  route_refs="$(kubectl -n "$SOURCE_NS" get httproute chudmax-tickets -o jsonpath='{.status.parents[0].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || true)"
+  [ "$route_acc" = "True" ] && [ "$route_refs" = "True" ] && break
   sleep 2
 done
-[ "$cond" = "True" ] || die "the tickets HTTPRoute did not reach Programmed=True — check the Gateway's status and Traefik's logs (kubectl -n ${FLUX_NS} get gateway chudmax-gateway -o yaml)" 4
+[ "$route_acc" = "True" ] || die "the tickets HTTPRoute did not reach Accepted=True — check the Gateway's status and Traefik's logs (kubectl -n ${FLUX_NS} get gateway chudmax-gateway -o yaml)" 4
+[ "$route_refs" = "True" ] || die "the tickets HTTPRoute did not reach ResolvedRefs=True — the backendRef did not resolve (Service ${MCP_SERVICE_NAME} on :${MCP_PORT}?)" 4
+gw_prog="$(kubectl -n "$FLUX_NS" get gateway chudmax-gateway -o jsonpath='{.status.conditions[?(@.type=="Programmed")].status}' 2>/dev/null || true)"
+[ "$gw_prog" = "True" ] || die "the Gateway did not reach Programmed=True — check Traefik's logs (kubectl -n ${FLUX_NS} logs deploy/traefik --tail=20)" 4
 run kubectl -n "$FLUX_NS" get gateway chudmax-gateway -o yaml
 
 log "== the in-cluster smoke call through the Gateway (probe pod mounts the Secret — the token never prints) =="
+# The headerless leg POSTs an EMPTY body: the v0.1.0 keep-alive finding — a
+# body-carrying 401 leaves unread bytes on Traefik's pooled backend connection
+# (the next request on that pool 501s). Fail-closed 401 is proven either way.
 kubectl -n "$SOURCE_NS" delete pod "$SMOKE_POD" --ignore-not-found --wait=false >/dev/null 2>&1 || true
 cat <<EOF | kubectl apply -f - >/dev/null 2>&1 || die "the smoke probe pod did not apply" 4
 apiVersion: v1
@@ -154,7 +167,7 @@ spec:
           code_no=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST \\
             -H 'Content-Type: application/json' \\
             -H "Host: ${MCP_HOSTNAME}" \\
-            --data "\$body" http://${NODE_IP}:80/mcp)
+            --data '' http://${NODE_IP}:80/mcp)
           echo "HTTP-WITH-BEARER:\$code_with"
           echo "HTTP-HEADERLESS:\$code_no"
       volumeMounts:
