@@ -9,7 +9,9 @@
 #      the docker-bridge gateway and IP, the kind node's netns, the runner
 #      host; the receipt records the route that won). HONEST FRAMING: this
 #      proves the Service→EndpointSlice→external-host path, not the real
-#      engine — the real address arrives with phase 11's private values.
+#      engine — phase 11's live-fire run supplies the real address via the
+#      placement kit (k8s/placement/phase-11/); its coordinator-run verify
+#      is the receipt.
 #   2. the WEB pod (Strata --engine mock) answering /health through its Service;
 #      the curl's Host header is the Service name, so Strata's DNS-rebinding
 #      guard and the allowedHosts auto default are proven too.
@@ -346,5 +348,5 @@ echo "  empty pre-artifact by design (the fetcher's ready-gate) - the ready-gate
 echo "  Service path is phase 5's rehearsal's proof, not this one's."
 echo "  HONEST FRAMING: this proves the Service→EndpointSlice→external-host path against a mock engine"
 echo "  (the same Strata image, --engine mock, outside the pod network — the winning route is recorded above) - NOT the real engine;"
-echo "  the real address arrives with phase 11's private deployment values and reruns the same hook."
+echo "  phase 11's live-fire run supplies the real address via the placement kit (k8s/placement/phase-11/) and reruns the same hook."
 echo "  NOT proven here: the commit→tickets data path (phase 5's rehearsal)."
