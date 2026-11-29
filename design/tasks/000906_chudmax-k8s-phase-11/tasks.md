@@ -13,11 +13,13 @@
 ## C. Text flips (ride the same PR — text only, no `templates/` edits, no chart re-publish)
 - [x] (**DONE**) `k8s/umbrella/chudmax/kind-smoke.sh` honest framing (header + the run receipt) + `k8s/umbrella/chudmax/README.md` (the engine bullet) + `values.yaml` (the endpoint comment): the phase-11 pointers now name `k8s/placement/phase-11/` as the live-fire receipt source; kind-smoke re-parsed (`bash -n` OK); the remaining "phase 11" mentions in the repo are the new kit-pointing texts + the monitoring alert's unrelated model-placement numbering (left alone)
 
-## D. The live-fire run (coordinator-executed, after the merge)
-- [ ] Bootstrap on the host: port checks pass, k3s up (single node Ready, version receipted), helm + flux receipts (v2.10.1, the three extra components)
-- [ ] `verify.sh` PASS: PROBE A + PROBE B → 200 + the Strata body; `helm test` green — the receipt records the route that won (Service-name and IP-literal shapes, the same-host DNAT narrative)
-- [ ] If the ladder fires: the rung results + the finding class recorded (engine-env 403 → escalated to the human with the exact fix; network → routing/firewall finding for the operator); rerun to PASS
-- [ ] The inventory checklist filled; the sanitized receipt lands in this task dir with labels; the full-fidelity copy (address, firewall specifics, kubeconfig location) goes to the private deployment record (owner-maintained)
+## D. The live-fire run (coordinator-executed — DONE, ahead of the merge: the coordinator executed the kit's runbook commands on the host and pasted the receipts; see receipts.md)
+- [x] Bootstrap on the host (**DONE** — k3s `v1.37.2+k3s1`, containerd `2.3.7-k3s1`, Ubuntu 26.04.1, kernel 7.0.0-44-generic x86_64, 1 node Ready; the two disables held: traefik/servicelb ABSENT; ufw active and opened for the pod/service CIDRs + :6443 **and :80/:443**; flux-system ABSENT as designed; Gateway API CRDs already present — a phase-15 gift; zero LoadBalancer Services)
+- [x] The live-fire proof (**DONE** — the published chart installed at digest `bd1f1f88…`; EndpointSlice → `<ENGINE-HOST-IP>:8080`; `helm test --logs` Succeeded in 4s with the real Strata body; PROBE A (the rendered Service name) 200; PROBE B (the address literal) 200 — **the same-host DNAT hairpin passed on the FIRST attempt, zero ladder rungs**)
+- [x] The ladder (**NOT NEEDED** — every probe won first-try; the ladder's verdict mechanism stays in the kit for future reruns; its 403 branch was already expected dead from the review's verified-live Host receipt)
+- [x] The inventory checklist filled (**DONE** — recorded in receipts.md §1, including the HONEST NetworkPolicy finding: default-deny-egress did NOT block pod→host-IP egress under the default flannel/kube-router shape — phase 12/17 must not assume isolation toward host-network services)
+- [x] The naming receipt (**DONE** — a standalone release named `chudmax-engine` renders the DOUBLED fullname `chudmax-engine-chudmax-engine` (the chart helper has no contains-shortcut); verify.sh now pins `fullnameOverride` so reruns converge to the stable `chudmax-engine` name — commit `c113ebd`)
 
 ## E. Close out
-- [ ] Receipts verified complete (bootstrap, verify, inventory) and public-safe; `mark_task_complete`
+- [x] Receipts recorded in this task dir (`receipts.md`, sanitized + labeled `verified-here`, zero RFC1918 IPs — grep-verified)
+- [ ] `mark_task_complete` after the PR opens, CI goes green, and the merge lands
