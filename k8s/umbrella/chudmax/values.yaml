@@ -12,7 +12,8 @@ engine:
     # SET THIS TO YOUR ENGINE'S ADDRESS (the engine subchart's pointer). Empty
     # → the engine Service renders without endpoints and its NOTES remind the
     # installer. Public artifacts carry only RFC 5737 documentation IPs; the
-    # real address is installer-supplied and never committed (phase 11+).
+    # real address is installer-supplied and never committed — phase 11's
+    # placement kit (k8s/placement/phase-11/) is the live-fire recipe.
     host: ""
     port: 8080
 
