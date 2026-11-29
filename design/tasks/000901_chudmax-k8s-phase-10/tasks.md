@@ -34,8 +34,9 @@
 - [ ] CI green on the PR (**PR #12 open, CI GREEN incl. the umbrella kind-smoke pulling the published public web image**: https://github.com/urmanac/chudmax-mcp/pull/12); merge
 
 ## E. Publish `chudmax-mcp` artifacts + close out
-- [ ] Push tag `v0.1.0` on `chudmax-mcp`: the publish workflow builds + pushes + signs fetcher and tickets-mcp multi-arch images and the chudmax-mcp chart; receipts confirmed
-- [ ] Human: flip `chudmax/fetcher`, `chudmax/tickets-mcp`, `chudmax-mcp` packages Private→Public; anonymous-pull proof (image + chart + umbrella `helm template` with OCI deps, no credentials); the phase-8 `ImageRepository` anonymous scans resolve
-- [ ] Human: run the mirror sync once (or dispatch it); flip the mirror packages public
-- [ ] Record the publish receipts (refs, digests, signatures, package visibility, branch-protection rulesets) in this task dir
-- [ ] `mark_task_complete` after the phase-10 PR is merged and the publish tags have landed
+- [x] Push tag `v0.1.0` on `chudmax-mcp` (**MERGED + tagged v0.1.0** — PR #12 CI green incl. the umbrella kind-smoke against the public published charts; the coordinator's fixes ride the merge: the bare `oci://ghcr.io/urmanac` dependency prefix + the committed regenerated `Chart.lock` (`dd09920`) + the mirror pull-back login); the publish workflow ran on the tag
+- [x] The publish receipts (2026-11-28, anonymous registry probes): `ghcr.io/urmanac/chudmax-mcp:0.1.0` → HTTP 200 (public); `ghcr.io/urmanac/chudmax/tickets-mcp:0.1.0` → tags/list HTTP 200 with the `0.1.0` tag + the cosign signature tag (`sha256-c7b98…`) — published, public, signed; `ghcr.io/urmanac/chudmax/fetcher:0.1.0` → in flight at probe time (token endpoint failed — awaiting the publish-run CI receipts)
+- [ ] Human: flip `chudmax/fetcher` (verified: `chudmax-mcp` chart + `chudmax/tickets-mcp` image already public) — anonymous-pull proof completes; the phase-8 `ImageRepository` anonymous scans resolve
+- [ ] Human: run the mirror sync once (or dispatch it — NOTE: the merge itself touched `.github/workflows/mirror-sync.yml`, which is one of the sync job's push triggers, so the first sync may have already fired on the #12 merge); flip the mirror packages public
+- [x] Record the publish receipts (refs, digests, signatures, package visibility) in this task dir — the verified-public receipt table lives in tasks.md; the branch-protection rulesets are the coordinator's milestone-3 action
+- [ ] `mark_task_complete` after the flip receipts complete
