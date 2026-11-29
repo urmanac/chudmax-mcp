@@ -1,12 +1,12 @@
 dependencies:
 - name: chudmax-engine
-  repository: file://subcharts/chudmax-engine
+  repository: oci://ghcr.io/urmanac
   version: 0.1.0
 - name: chudmax-web
-  repository: file://subcharts/chudmax-web
+  repository: oci://ghcr.io/urmanac
   version: 0.1.0
 - name: chudmax-mcp
   repository: file://../../chart/chudmax-mcp
   version: 0.1.0
-digest: sha256:220456f6d80bd626f8960bec549d40dc0322485a6d6f2fc149b2a92fc8b9de07
-generated: "2026-11-25T21:41:39.991075427Z"
+digest: sha256:5cb59a9713e07b2b9a8599b9005fa6dbdd11ef593da0982de849b2c75b3a3533
+generated: "2026-11-28T22:09:56.421892-05:00"
