@@ -14,7 +14,7 @@
 ## C. Seed `urmanac/hermes-agent` (chart-only publisher, rehearsal moves too)
 - [x] Re-root `k8s/chart/hermes-agent/` to the repo root; Chart.yaml description drops the "staged here until the phase-10 split" clause; README points at the spec dir (+ the Phase-16 community-chart note per review); move `kind-smoke.sh` adapted: clone `urmanac/chudmax-mcp` at the pinned `main` SHA (`58b2688…`) for the mcp chart + pod images, pull the web image from ghcr, drop the Strata clone+build
 - [x] Add `.github/workflows/publish.yml`: validate job CHART-ONLY (the phase-9 lint variants + the render-guard negative test + kubeconform + hygiene — passes before the GHCR flips; no kind job: the rehearsal runs manually until the flips land) + publish job (chart package/push/sign — no image build: upstream image stays upstream)
-- [ ] Merge the PR (proposal prp_01m8h8e34cgsvjsxvvzs8nbq7e, awaiting approval), push tag `v0.1.0`, confirm the receipt
+- [ ] Merge the PR (branch pushed — PR opening; was proposal prp_01m8h8e34cgsvjsxvvzs8nbq7e), push tag `v0.1.0`, confirm the receipt
 - [ ] Human: flip package `hermes-agent` Private→Public; apply the no-force-push/no-deletion ruleset to all 3 seeded repos (milestone 3 — direct pushes stay allowed)
 
 ## D. Flip + mirror in `urmanac/chudmax-mcp` (one PR)
