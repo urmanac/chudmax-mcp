@@ -66,8 +66,10 @@ NetworkPolicy only selects pods in its OWN namespace, so applying it to the
 release namespace selects nothing and source-watcher stays behind Flux's
 default-deny (the phase-5 rehearsal burned a run proving exactly that). The
 installer therefore needs **write access in flux-system** — or the platform
-team carries the equivalent rule in their Flux install (a phase-12
-prerequisite; the inventory walks it).
+team carries the equivalent rule in their Flux install (chudmax's own k3s
+install applies it as pinned — the coordinator owns flux-system there; the
+receipted answer lives in the phase-12 kit,
+`k8s/placement/phase-12/inventory-checklist.md`).
 
 ## The two phase-4 answers
 
@@ -133,14 +135,19 @@ they want the alerts in. "Phase 12" is only how chudmax's own deployment
 schedules the same step; how the Secrets get created (kubectl vs SOPS vs
 External Secrets) is each deployment's choice.
 
-## Webhook and channel (phase-12 decisions, knobs ready)
+## Webhook and channel (the phase-12 decisions, implemented)
 
 - **Receiver:** the webhook URL is
   `<notification-ingress-host>` + `.status.webhookPath` (the path is
-  `/hook/sha256sum(token+name+namespace)`). Until an ingress path exists the
-  Receiver is inert, and the 1m GitRepository interval carries freshness
-  without it. A feature-branch push triggers a reconcile that fetches `main`
-  and no-ops — harmless.
+  `/hook/sha256sum(token+name+namespace)`). The phase-12 way-in is **decided
+  and built** (`k8s/placement/phase-12/`): the standard Receiver exposed via a
+  Gateway API HTTPRoute on Traefik (the mirrored chart, hostNetwork on :80) +
+  the router's DMZ/NAT port-forward to the exported port; the HTTPRoute's path
+  match is read from the Receiver's status at run time. Until a deployment
+  builds that path the Receiver is inert, and the 1m GitRepository interval
+  carries freshness without it — the fallback is honest and designed. A
+  feature-branch push triggers a reconcile that fetches `main` and no-ops —
+  harmless (the phase-12 kit receipts it).
 - **Alerts:** `eventSeverity: info` — artifact updates and failures both
   ping the channel. If it gets chatty, tune `eventSeverity` to `error` and/or
   add an `exclusionList` to the Alert.
