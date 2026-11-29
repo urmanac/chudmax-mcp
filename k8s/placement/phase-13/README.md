@@ -118,6 +118,34 @@ reverts `allowedRoutes` to `Same` — the tickets route then detaches (the
 webhook stays: `Same` admits flux-system). After phase 13, `expose.sh` owns
 the Gateway shape; re-running it converges back.
 
+## The upstream finding (v0.1.0 keep-alive framing — recorded, worked around here)
+
+**tickets-mcp:0.1.0's 401-before-drain poisons Traefik's pooled backend
+connections.** In `ticket_mcp.py` (v0.1.0), an unauthorized POST returns HTTP
+401 **before draining the Content-Length bytes** and **without
+`Connection: close`**. Behind Traefik (which pools HTTP/1.1 keep-alive backend
+connections), a body-carrying unauthorized `POST /mcp` leaves unread body
+bytes on the pooled TCP stream — the **very next** request on that pooled
+connection fails with **HTTP 501 Unsupported method** (after which Python
+closes the connection and later requests recover: 200). Reproduced
+deterministically through the Gateway (`verified-here`, 2026-11-29): auth
+POST → 200, unauth POST with a JSON body → 401, the immediate next auth POST →
+501, the next → 200.
+
+**The workaround in this kit (for v0.1.0):** every headerless 401 probe
+(expose.sh's smoke, verify.sh's HTTP-B legs) POSTs an **empty body**
+(`--data ''`) — fail-closed 401 is still proven, with no unread bytes left on
+the pool. The 404 gate legs keep their JSON bodies (a no-route 404 opens no
+backend connection, so nothing is poisoned).
+
+**The v0.1.1 patch item (upstream — `ticket_mcp.py` lives in the private
+source repo, published byte-exact; NOT patched here):** on the 401 path,
+either drain Content-Length before responding or set
+`self.close_connection = True` (send `Connection: close`) so the poisoned
+framing never survives on a pooled connection. Until that patch ships, ANY
+Traefik-fronted unauthenticated-401 probe against tickets-mcp must send an
+empty body.
+
 ## Honest framing (also printed by verify.sh)
 
 This kit proves **the tickets surface through the node-IP Gateway**: the three

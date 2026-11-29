@@ -87,9 +87,16 @@ svc_port="$(kubectl -n "$SOURCE_NS" get svc "$MCP_SERVICE_NAME" -o jsonpath='{.s
 $(kubectl -n "$SOURCE_NS" get svc -o custom-columns=NAME:.metadata.name,PORTS:.spec.ports[*].port --no-headers 2>/dev/null || true)
   (a sync-install.sh re-run renames the Service via its fullnameOverride pin — re-run expose.sh with the matching MCP_SERVICE_NAME)" 3
 
-route_cond="$(kubectl -n "$SOURCE_NS" get httproute chudmax-tickets -o jsonpath='{.status.parents[0].conditions[?(@.type=="Programmed")].status}' 2>/dev/null || true)"
-[ "$route_cond" = "True" ] || die "the route chudmax-tickets is not Programmed — run expose.sh first" 3
-log "route chudmax-tickets: Programmed (Host: ${MCP_HOSTNAME}, /mcp → ${MCP_SERVICE_NAME}:${MCP_PORT})"
+# The route's parent conditions: in Gateway API v1 an HTTPRoute's parents carry
+# Accepted + ResolvedRefs (the live-fire catch: Programmed is a GATEWAY
+# condition — a route-side Programmed check never returns).
+route_acc="$(kubectl -n "$SOURCE_NS" get httproute chudmax-tickets -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || true)"
+route_refs="$(kubectl -n "$SOURCE_NS" get httproute chudmax-tickets -o jsonpath='{.status.parents[0].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || true)"
+[ "$route_acc" = "True" ] || die "the route chudmax-tickets is not Accepted — run expose.sh first" 3
+[ "$route_refs" = "True" ] || die "the route chudmax-tickets did not resolve its backendRef — run expose.sh first" 3
+gw_prog="$(kubectl -n "$FLUX_NS" get gateway chudmax-gateway -o jsonpath='{.status.conditions[?(@.type=="Programmed")].status}' 2>/dev/null || true)"
+[ "$gw_prog" = "True" ] || die "the Gateway chudmax-gateway is not Programmed — run expose.sh first" 3
+log "route chudmax-tickets: Accepted + ResolvedRefs (Host: ${MCP_HOSTNAME}, /mcp → ${MCP_SERVICE_NAME}:${MCP_PORT}); the Gateway: Programmed"
 
 webhook_path="$(kubectl -n "$SOURCE_NS" get receiver chudmax-repo -o jsonpath='{.status.webhookPath}' 2>/dev/null || true)"
 [ -n "$webhook_path" ] || die "the Receiver has no .status.webhookPath yet — is it Ready? (kubectl -n ${SOURCE_NS} get receiver chudmax-repo -o yaml)" 3
@@ -99,6 +106,10 @@ log "the Receiver's webhookPath: read (a hash, paste-safe — used in-cluster, n
 # One probe pod per verdict set (create → wait → logs; never --rm -i: the
 # phase-6 attach-race lesson). The host-side values (node IP, hostname, the
 # webhook hash) are baked at render time; in-pod variables are escaped.
+# NOTE: the headerless 401 legs (HTTP-B) POST an EMPTY body — the v0.1.0
+# keep-alive finding (a body-carrying 401 leaves unread bytes on Traefik's
+# pooled backend connection; the next request on that pool 501s). The 404
+# legs keep their bodies (a no-route 404 opens no backend connection).
 probe() { # probe <tag> <mode> — modes: gates | webhook | recheck; rc 0 iff the mode's receipts hold
   local tag="$1" mode="$2"
   local pod="phase13-probe-${tag}" phase="" logs="" rc=0 checks=""
@@ -107,7 +118,7 @@ probe() { # probe <tag> <mode> — modes: gates | webhook | recheck; rc 0 iff th
 body='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tickets","arguments":{}}}'
 code_a=\$(curl -s -o /tmp/a -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' --data "\$body" "http://${NODE_IP}:80/mcp")
 code_a2=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' -H 'Host: wrong.invalid' --data "\$body" "http://${NODE_IP}:80/mcp")
-code_b=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' -H "Host: ${MCP_HOSTNAME}" --data "\$body" "http://${NODE_IP}:80/mcp")
+code_b=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' -H "Host: ${MCP_HOSTNAME}" --data '' "http://${NODE_IP}:80/mcp")
 code_c=\$(curl -s -o /tmp/c -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' -H "Host: ${MCP_HOSTNAME}" -H "Authorization: Bearer \$(cat /var/run/mcp-auth/token)" --data "\$body" "http://${NODE_IP}:80/mcp")
 code_d=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: ${MCP_HOSTNAME}" "http://${NODE_IP}:80/")
 tickets=no
@@ -127,7 +138,7 @@ SCRIPT
 )" ;;
     recheck) checks="$(cat <<SCRIPT
 body='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tickets","arguments":{}}}'
-code_b=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' -H "Host: ${MCP_HOSTNAME}" --data "\$body" "http://${NODE_IP}:80/mcp")
+code_b=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' -H "Host: ${MCP_HOSTNAME}" --data '' "http://${NODE_IP}:80/mcp")
 code_c=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' -H "Host: ${MCP_HOSTNAME}" -H "Authorization: Bearer \$(cat /var/run/mcp-auth/token)" --data "\$body" "http://${NODE_IP}:80/mcp")
 echo "HTTP-B:\$code_b"
 echo "HTTP-C:\$code_c"
@@ -148,7 +159,8 @@ spec:
     - name: curl
       image: curlimages/curl:8.12.1
       command: ["sh","-c"]
-      args: |
+      args:
+        - |
 $(printf '%s\n' "$checks" | indent)
       volumeMounts:
         - name: tok
