@@ -66,17 +66,24 @@ jobs:
           podman build --platform linux/amd64,linux/arm64 \
             --manifest ghcr.io/urmanac/chudmax/fetcher:${VER} \
             -f k8s/image/Dockerfile k8s
-          podman manifest push --all "ghcr.io/urmanac/chudmax/fetcher:${VER}" \
+          podman manifest push --all --digestfile /tmp/img.digest \
+            "ghcr.io/urmanac/chudmax/fetcher:${VER}" \
             "ghcr.io/urmanac/chudmax/fetcher:${VER}" | tee /tmp/push.log
+          IMG_DIGEST=$(cat /tmp/img.digest)
+          [ -n "$IMG_DIGEST" ] && echo "IMG_DIGEST=$IMG_DIGEST" | tee -a "$GITHUB_ENV" \
+            || { echo 'podman manifest push wrote no digest'; exit 1; }
       - uses: sigstore/cosign-installer@v3
-      - name: cosign keyless sign + verify (the workflow's OIDC identity)
+      - name: cosign keyless sign + verify (login first — cosign pushes the signature; the digest is immutable)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cosign sign --yes "ghcr.io/urmanac/chudmax/fetcher:${VER}"
+          echo "$TOKEN" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
+          cosign sign --yes "ghcr.io/urmanac/chudmax/fetcher@${IMG_DIGEST}"
           cosign verify \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-identity-regexp \
               '^https://github.com/urmanac/chudmax-mcp/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)' \
-            "ghcr.io/urmanac/chudmax/fetcher:${VER}" | tee -a "${GITHUB_STEP_SUMMARY}"
+            "ghcr.io/urmanac/chudmax/fetcher@${IMG_DIGEST}" | tee -a "${GITHUB_STEP_SUMMARY}"
 
   tickets-image:
     runs-on: ubuntu-latest
@@ -107,17 +114,24 @@ jobs:
           podman build --platform linux/amd64,linux/arm64 \
             --manifest ghcr.io/urmanac/chudmax/tickets-mcp:${VER} \
             -f k8s/tickets-mcp/Dockerfile k8s/tickets-mcp
-          podman manifest push --all "ghcr.io/urmanac/chudmax/tickets-mcp:${VER}" \
+          podman manifest push --all --digestfile /tmp/img.digest \
+            "ghcr.io/urmanac/chudmax/tickets-mcp:${VER}" \
             "ghcr.io/urmanac/chudmax/tickets-mcp:${VER}" | tee /tmp/push.log
+          IMG_DIGEST=$(cat /tmp/img.digest)
+          [ -n "$IMG_DIGEST" ] && echo "IMG_DIGEST=$IMG_DIGEST" | tee -a "$GITHUB_ENV" \
+            || { echo 'podman manifest push wrote no digest'; exit 1; }
       - uses: sigstore/cosign-installer@v3
-      - name: cosign keyless sign + verify (the workflow's OIDC identity)
+      - name: cosign keyless sign + verify (login first — cosign pushes the signature; the digest is immutable)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cosign sign --yes "ghcr.io/urmanac/chudmax/tickets-mcp:${VER}"
+          echo "$TOKEN" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
+          cosign sign --yes "ghcr.io/urmanac/chudmax/tickets-mcp@${IMG_DIGEST}"
           cosign verify \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-identity-regexp \
               '^https://github.com/urmanac/chudmax-mcp/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)' \
-            "ghcr.io/urmanac/chudmax/tickets-mcp:${VER}" | tee -a "${GITHUB_STEP_SUMMARY}"
+            "ghcr.io/urmanac/chudmax/tickets-mcp@${IMG_DIGEST}" | tee -a "${GITHUB_STEP_SUMMARY}"
 
   chart:
     runs-on: ubuntu-latest
@@ -152,8 +166,11 @@ jobs:
           [ -n "$DIGEST" ] && echo "CHART_DIGEST=$DIGEST" | tee -a "$GITHUB_ENV" \
             || { echo 'helm push printed no digest'; exit 1; }
       - uses: sigstore/cosign-installer@v3
-      - name: cosign keyless sign + verify (the workflow's OIDC identity, by digest)
+      - name: cosign keyless sign + verify (login first — cosign pushes the signature; the digest is immutable)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          echo "$TOKEN" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
           cosign sign --yes "ghcr.io/urmanac/chudmax-mcp@${CHART_DIGEST}"
           cosign verify \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
