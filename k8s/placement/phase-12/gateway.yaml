@@ -1,0 +1,28 @@
+# The phase-12 Gateway: Traefik (hostNetwork) fronts the Receiver's webhook
+# path. Lives in flux-system next to the controller and the route — no
+# ReferenceGrant needed (a move out requires allowedRoutes From: All + the
+# grant into flux-system). The listener is the chart's `web` entrypoint
+# (ports.web.port=80): the router's DMZ/NAT forward terminates HERE.
+#
+# Listener receipt (live-verified, scratch k3s): GatewayClass `traefik`
+# Accepted=True; HTTP :80 answers a Traefik 404 with no routes yet. The
+# engine's :8080 stays untouched — the collision is provably avoided via the
+# ping entrypoint's loopback bind (ports.traefik.hostIP=127.0.0.1).
+#
+# TLS on :443 is phase 15's hardening (the websecure entrypoint is bound now,
+# the TLS listener arrives with it).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: chudmax-gateway
+  namespace: flux-system
+spec:
+  gatewayClassName: traefik
+  listeners:
+    - name: web
+      port: 80
+      protocol: HTTP
+      # Same-namespace routes only — this phase's HTTPRoute lives here.
+      allowedRoutes:
+        namespaces:
+          from: Same
