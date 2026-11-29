@@ -2,65 +2,68 @@
 
 > **Public mirror** — the full-fidelity record (including deployment specifics) lives in the private source-of-truth repo.
 
-T-0037 phase 11 (`kubernetes/phases.md`): **reach the host — a pod reaches the engine at the host's LAN address (the card names it; never printed here) through the engine Service.** GATED ON THE HUMAN: name the first cluster, grant access (kubeconfig), walk the platform inventory (Flux version, controllers, LoadBalancer). Depends on phase 10 (merged; the engine chart is published, public and cosign-verified — 2026-11-28 receipts). Steering note (2026-11-26, `handoff-reported`): an unnamed local k3s instance on the LAN (no MetalLB; Traefik Gateway API on `hostNetwork: true`) is the approved fast live-fire target for phases 11–17, before any Cozystack / BGP-MetalLB promotion (phase 20+).
+T-0037 phase 11 (`kubernetes/phases.md`): **reach the host — a pod reaches the engine at the host's LAN address through the engine Service.** GATED ON THE HUMAN: name the first cluster, grant access (kubeconfig), walk the platform inventory (Flux version, controllers, LoadBalancer). Depends on phase 10 (merged; the engine chart is published, public, cosign-verified — 2026-11-28 receipts). Steering (2026-11-26 + the operator's platform guidance, 2026-11-29, `handoff-reported`): the approved fast live-fire target for phases 11–17 is a **fresh single-node k3s installed on the Linux x86_64 host itself** (`--disable=traefik --disable=servicelb`; no MetalLB until Phase 20+ BGP), with promotion to Cozystack / BGP-MetalLB at phase 20+.
 
-This phase is live-fire operations, not new logic: the engine chart already proves the Service→EndpointSlice→external-host shape on kind (phase 6) — phase 11 reruns the same hook against the real engine with real installer-supplied values. The deliverables are the live-fire receipt and the platform inventory; the only code-repo edits are small honest-framing text flips.
+**The operating mode is settled:** the CI sandbox cannot reach the private LAN (`verified-here`, probed 2026-11-29 — curl exit 7, no kubeconfig). So the agent ships a **public-safe placement kit in `urmanac/chudmax-mcp`** (`k8s/placement/phase-11/`: bootstrap recipe, inventory checklist, verify script) plus CI validation for it, and **the coordinator runs the live verification on the k3s host**. The pod is the probe — the operator seat never needs to reach the engine directly for the proof.
+
+This phase changes no engine-chart logic: the chart already proves the Service→EndpointSlice→external-host shape on kind (phase 6). Phase 11 reruns the same hook against the real engine with installer-supplied values, adds the same-host routing receipt, and walks the inventory. No chart re-publish.
 
 ## Preconditions (verified, 2026-11-29)
 
-- [x] The engine chart is published and public: `oci://ghcr.io/urmanac/chudmax-engine:0.1.0` (phase-10 receipts, verified anonymous pull 2026-11-28) — `verified-here` (phase-10 tasks.md).
-- [x] The chart's shape (`verified-here`, local clone of `urmanac/chudmax-engine` @ `main`): a ClusterIP Service **without a selector**, an EndpointSlice rendered **only when `endpoint.host` is set** (addressType IPv4 — an IP, not a DNS name), and a test-hook pod (curlimages/curl, gated `test.enabled`) that curls `http://<fullname>:8080/health` — fails by design with the endpoint unset.
-- [x] Phase-10's open items (the `chudmax/fetcher` package flip, the remaining mirror flips) are **not blockers**: the engine chart is public and the hook's image (`curlimages/curl` from docker.io) needs no mirror.
-- [x] **The sandbox cannot reach the engine or the LAN** (`verified-here`, probed 2026-11-29: `curl` exit 7 on the card's address; the sandbox sits on a TEST-NET with no LAN route). Live-fire therefore runs from a LAN-attached operator seat, or via a human-arranged relay — the runbook is identical either way, because the POD is the probe.
-- [x] The engine on the GPU host is the same Strata server the mock rehearsed (`handoff-reported`, monitoring card): it serves `GET /health`, and its Host guard **admits IP-literal hosts** (verified). The hook's curl sends the Service DNS name as Host — the phase-6 receipt proved that same shape passes against Strata.
-- [ ] **HUMAN GATE 1 — name the first cluster.** The approved k3s-lab candidate is on the table; the name (and the final target choice) is the human's.
-- [ ] **HUMAN GATE 2 — grant access.** A kubeconfig that works from the operator seat the runbook runs on (mechanism: the human's call — see design's operating modes).
-- [ ] **HUMAN GATE 3 — walk the platform inventory.** The agent supplies the checklist/template; the human confirms or executes it (design §Inventory).
+- [x] The engine chart is published and public: `oci://ghcr.io/urmanac/chudmax-engine:0.1.0` (phase-10 receipts, verified anonymous pull 2026-11-28) — `verified-here`.
+- [x] The chart's shape (`verified-here`, local clone): ClusterIP Service **without a selector**; EndpointSlice rendered **only when `endpoint.host` is set** (addressType IPv4 — an IP, not a DNS name); a test-hook pod (curlimages/curl, gated `test.enabled`) curling `http://<fullname>:8080/health` — fails by design with the endpoint unset.
+- [x] Phase-10's open items (the `chudmax/fetcher` package flip, remaining mirror flips) are **not blockers** — the engine chart is public and the hook's image needs no mirror.
+- [x] **Target decided** (`handoff-reported`, coordinator 2026-11-29): fresh single-node k3s on the host itself, installed `--disable=traefik --disable=servicelb`; ports :80/:443/:6443 verified free on the host; disabling k3s's bundled Traefik/klipper-lb leaves :80/:443 free for the ADR-001 Traefik 43.0.0 Gateway API chart (`hostNetwork: true`) — a later phase's install, not this one's.
+- [x] **The engine is live and Strata** (`handoff-reported`, coordinator's direct observation): bound on `0.0.0.0:8080`; `GET /health` → 200 OK **unauthenticated** with body `{"status": "ok", …, "api_key": true, "loaded": true, "service": "strata"}`. The `api_key: true` field means **`/v1/*` and `/metrics` require Bearer auth** — a forward input for phase 15 (the web attach and the engine ServiceMonitor), recorded in the kit, not patched here.
+- [x] **k3s node = the engine host** — the pod dials the node's own LAN IP via the EndpointSlice: the **same-host DNAT-hairpin shape kind never rehearsed**. Routing/firewall checks (host firewall state, node-side vs pod-side probes) are part of the kit and the inventory.
+- [x] **Flux inventory target** (`handoff-reported`): Flux **v2.10.1** with `--components-extra=source-watcher,image-reflector-controller,image-automation-controller`. k3s's default CNI is **flannel** (which does not enforce NetworkPolicy by itself — k3s's embedded kube-router netpol controller is the enforcement path): the inventory documents CNI + enforcement state **honestly**.
+- [x] **The sandbox cannot reach the LAN** (`verified-here`): the kit's scripts take the address **only from an env var at run time** (`ENGINE_HOST_IP` — no fallback literal, the phase-5 `__RUNNER_HTTP__` render-at-runtime precedent), and all printed output is masked.
+- [ ] **HUMAN GATE (the remaining one):** the coordinator executes the kit's run on the host — bootstrap → verify → inventory — and the receipts come back for recording.
 
 ## User stories
 
-1. **As the human**, I want the engine pointer installed on the first cluster with the real address as installer-supplied values — so pods get the stable in-cluster name `http://chudmax-engine.<ns>.svc:8080` and **nothing public ever carries the address**.
-2. **As the phase's proof**, I want `helm test` to pass: the hook pod curls `/health` through the Service → 200 — the same hook that rehearsed the mock on kind, now against the real engine. One probe, three lifetimes: the kind bridge → the lab (now) → Cozystack (phase 20+ promotion).
-3. **As the operator**, I want a probe ladder when the hook fails, so a Host-guard 403 is never mistaken for a network fault (the phase-6 lesson), with the winning route recorded on the receipt.
-4. **As the platform record**, I want the inventory walked and receipted — Flux presence/version, controllers, Traefik/Gateway API state, LoadBalancer state, CNI, nodes — the facts phases 12–17 build on (Flux wiring, the hostNetwork Gateway exposure, the MetalLB absence noted for phase 20+).
-5. **As the security owner**, I want the LAN address, kubeconfig contents and cluster server URLs in **no public artifact** — receipts are sanitized; values enter only at install time.
-6. **As the honest record**, I want the receipts labeled (`verified-here` / `handoff-reported` / `speculation`) and the honest framing printed: this proves **pod → pointer Service → external engine** reachability — not the web→engine data path (phase 15's route decision), not the Flux artifact path (phase 12).
+1. **As the human**, I want the engine pointer installed on the first cluster with the real address as installer-supplied values — so pods get the stable in-cluster name `http://chudmax-engine.<ns>.svc:8080` and nothing public ever carries the address.
+2. **As the phase's proof**, I want a pod to reach the engine through the Service: the chart's `helm test` hook (service-name curl) → 200, plus a verify probe asserting the **real Strata answered** (the `/health` body carries `"service": "strata"`) — one probe, three lifetimes: the kind bridge → the lab (now) → Cozystack (phase 20+).
+3. **As the coordinator**, I want a clean public-safe kit I can run on the k3s host: idempotent bootstrap, a verify script that is rerunnable (ladder iterations included) and prints **already-masked** receipts, and an inventory checklist whose commands I just execute.
+4. **As the platform record**, I want the inventory walked and receipted — k3s version, CNI + NetworkPolicy enforcement truth, Flux presence/version (v2.10.1 + the three extra components), controllers (Traefik and servicelb **absent by the disables**; local-path, metrics-server, coredns present), LoadBalancer state (none — klipper-lb disabled; MetalLB deferred to 20+), host firewall state — the facts phases 12–17 build on.
+5. **As the security owner**, I want zero RFC1918 addresses anywhere in `urmanac/*` or `helix-specs`: the address enters only via `ENGINE_HOST_IP` at run time; script output and recorded receipts are masked; CI greps the hygiene.
+6. **As the honest record**, I want the receipts labeled (`verified-here` / `handoff-reported` / `speculation`) and the framing printed: this proves **pod → selectorless Service → EndpointSlice → same-host engine** reachability — not the web→engine data path (phase 15), not the Flux artifact path (phase 12), and no LB/ingress proof (none exists by design).
 
 ## Acceptance criteria
 
-**Access and install**
-- [ ] `kubectl` works against the named cluster from the chosen operator seat (version + context receipt, sanitized).
-- [ ] The engine release installs from the published OCI ref (`helm install` off `oci://ghcr.io/urmanac/chudmax-engine --version 0.1.0` — the anonymous pull re-proves phase-10 publicness) into namespace `chudmax-releases` (the repo-sync convention), release name `chudmax-engine` (fullname → `chudmax-engine`, matching the umbrella's `fullnameOverride`).
-- [ ] The EndpointSlice carries the card's address at `endpoint.port` 8080 and the endpoint shows ready (`kubectl get endpointslice`/`endpoints` — receipt shows readiness, redacts the address).
-- [ ] `helm test` passes: the hook pod's curl → 200.
+**The placement kit (`urmanac/chudmax-mcp` → `k8s/placement/phase-11/`)**
+- [ ] `README.md` — what phase 11 is; the operating mode (coordinator runs on the host; the sandbox cannot reach the LAN); the run order (bootstrap → verify → inventory); the env contract (`ENGINE_HOST_IP` required, `ENGINE_PORT` default 8080, `KUBECONFIG`/k3s-config handling); the hygiene rules (env-gated address, masked output, no RFC1918 literals); the rollback note (k3s's uninstall script); the forward notes (phase 15's Bearer requirement from `api_key: true`; phase 15's ADR-001 Traefik hostNetwork install on the freed :80/:443; phase 20+ MetalLB).
+- [ ] `bootstrap-k3s.sh` — pre-checks :80/:443/:6443 are free (legible per-port failure); installs k3s with `--disable=traefik --disable=servicelb` (skips with a message if k3s is already present); exports/points at the kubeconfig; installs helm if missing (the phase-3 recipe — a download, not a build); installs Flux v2.10.1 with the three extra components (the named inventory target — skip-able via env); prints a firewall reminder (the operator owns host firewall edits).
+- [ ] `verify.sh` — the live-fire proof: dies with a usage message if `ENGINE_HOST_IP` is unset (no default, no fallback literal); anonymous `helm pull` of the published chart (the phase-10 publicness receipt); `helm upgrade --install chudmax-engine oci://ghcr.io/urmanac/chudmax-engine --version 0.1.0 -n chudmax-releases --create-namespace --set endpoint.host=$ENGINE_HOST_IP`; asserts the EndpointSlice endpoint goes ready; runs `helm test`; runs **PROBE A** (an in-cluster curl pod → `http://chudmax-engine:8080/health` — the proof, create→wait→logs, never `--rm -i`) and **PROBE B** (the same pod shape against the address literal — the raw routing receipt), asserting 200 + the Strata body (`"status": "ok"`, `"service": "strata"`); on failure runs the ladder (node-side curl, pod-side IP probe with Host variants) and records 403 = reached-but-guarded vs refused/timeout = network; **every line of printed output is masked of `ENGINE_HOST_IP`** — receipts are public-safe by construction.
+- [ ] `inventory-checklist.md` — the inventory sections with the exact commands and fill-in fields (public placeholders; the filled answers are the coordinator's receipt).
 
-**On failure — the ladder**
-- [ ] If the hook does not return 200, the ladder runs and the receipt records the rung that won (or the finding): (1) operator-seat curl of the engine directly (is the engine up at all?); (2) node-side curl (does the node reach it?); (3) an in-cluster debug pod curling the endpoint IP with explicit `Host` variants (`-H 'Host: chudmax-engine'`). 403 = reached-but-guarded; refused/timeout = network — never conflated.
+**CI validation (`.github/workflows/placement-validate.yml`; push-main/PR scoped to the kit)**
+- [ ] `bash -n` on both scripts + shellcheck; a no-env `verify.sh` run asserting the fail-fast usage die (the cluster-free plumbing proof); `helm template` against the published OCI chart in both variants (endpoint set → the EndpointSlice renders; default → Service-only, asserted negative) + kubeconform v0.6.7 `-strict` on the renders; the RFC1918 hygiene grep over `k8s/placement/**` and the workflow file.
 
-**Inventory (the card's third gate)**
-- [ ] The inventory receipt records: cluster name + context, k8s server version, node(s) + arch, CNI (+ whether NetworkPolicy is enforced), Flux presence/version (**absence is a fact, not a fault** — phase 12 wires it), controllers (Traefik version, Gateway API CRDs + GatewayClass state, servicelb/klipper-lb, local-path-provisioner, metrics-server, coredns), LoadBalancer state (MetalLB absent per the note; whatever exists is recorded), storage classes — and whether the k3s node shares the host with the engine.
+**The live-fire run (coordinator-executed, after the kit merges)**
+- [ ] Bootstrap receipts (port checks, k3s version, nodes ready, flux components up) — recorded sanitized.
+- [ ] `verify.sh` PASS receipt: PROBE A + PROBE B → 200 + the Strata body. If the ladder surfaces a 403 (the engine's Host guard wants the Service name in `STRATA_ALLOWED_HOSTS`), the finding is **escalated to the human** with the exact fix recorded — the agent never edits the engine's env.
+- [ ] The inventory filled (sanitized) into this task dir; the full-fidelity copy (address, firewall specifics, kubeconfig location) lands in the private deployment record.
 
 **Hygiene (hard)**
-- [ ] The card's LAN address, kubeconfig contents and cluster server URLs appear in **no public file, receipt, screenshot or PR** — receipts reference "the card's address"; values enter only via `--set` / an untracked values file at install time; pasted outputs are redacted before recording.
-- [ ] The engine host is untouched (the cross-cutting rule: the box is only ever read by the pre-flight curl — the install record edit is phase 14's).
+- [ ] No RFC1918 literal in any public file, receipt, or log line — `ENGINE_HOST_IP` is env-gated and masked in output; the kit and spec reference "the card's address"; screenshots (if any) cropped of addresses/URLs.
+- [ ] The engine itself is never edited by the agent (its env, its install record — phase 14's gate; the k3s install on the host is the coordinator's own approved action).
 
 **Flow**
-- [ ] Sanitized receipts (install, test, ladder, inventory) recorded in this task dir with labels; the full-fidelity copy (real address, kubeconfig location, inventory specifics) lands in the private deployment record (owner-maintained).
-- [ ] A small doc-flip PR in `chudmax-mcp` (optional, review's call): the kind-smoke honest framing + umbrella README pointers gain the receipt reference (past tense); **no chart-template edits, no re-publish**.
-- [ ] `mark_task_complete` after the live-fire receipt + inventory are recorded.
+- [ ] One PR in `chudmax-mcp`: the kit + `placement-validate.yml` + the small text flips (kind-smoke honest framing + umbrella README pointers now name the placement kit as the live-fire receipt source); text-only flips, no `templates/` edits, no chart re-publish.
+- [ ] `mark_task_complete` after the coordinator's run receipts are recorded.
 
 ## Out of scope
 
-- Flux install / GitRepository / repo-sync wiring on the cluster — **phase 12**.
-- The umbrella (web + mcp pods) on the lab — **phase 12**; the web→engine route decision — **phase 15**.
-- MetalLB / any LoadBalancer work — the pointer path needs none (ClusterIP); phase 20+ promotion.
-- mTLS, Gateway/ingress exposure, monitoring-stack placement — phases 12/15.
-- Any engine-chart re-publish (template comments stay as-is; no version bump).
+- GitRepository / repo-sync / the umbrella (web + mcp pods) on the cluster — **phase 12**.
+- The ADR-001 Traefik 43.0.0 Gateway API install (`hostNetwork: true`, on the freed :80/:443) — **phase 15**; the web→engine attach + the Bearer-auth integration (`api_key: true`) — **phase 15**.
+- MetalLB / BGP — **phase 20+** promotion (Cozystack).
+- mTLS, monitoring-stack placement — phases 12/15.
+- Any engine-chart change or re-publish (template comments stay; no version bump).
 
 ## Open Questions
 
-1. **Target confirmation** — is the unnamed k3s instance the first cluster for phase 11 (it is the approved option, 2026-11-26), or does phase 11 wait for a different/Cozystack target?
-2. **Access mechanism** — the sandbox cannot reach the LAN (verified 2026-11-29). Do you want (a) **human-run mode** (agent authors the runbook, you execute from a LAN seat, receipts pasted back) as primary, or (b) a sandbox-reachable path you arrange (relay/tunnel/proxy to the k3s apiserver) so the agent runs it? The runbook is identical either way.
-3. **Same host or not** — does the k3s node share the machine with the engine? Same-host DNAT-hairpin to the node's own LAN IP is the one routing shape kind did **not** rehearse; the ladder covers it either way, but knowing changes the receipt's route description.
-4. **Namespace** — install into `chudmax-releases` (the repo-sync README's convention), or another namespace you prefer for the lab?
-5. **Heads-up, not a blocker** — is the engine currently up and serving `/health` on 8080? The runbook's pre-flight answers it live; if it is down, phase 11 waits on the engine, not on k8s.
+1. **Flux in the bootstrap** — the guidance names Flux v2.10.1 + extras as the cluster's inventory target. I've made the bootstrap install it by default (skip-able via env), with the phase-11 proof Flux-independent. Confirm default-on, or keep the install for phase 12's wiring?
+2. **Namespace** — `chudmax-releases` (the repo-sync README's convention), release name `chudmax-engine`. Confirm, or another name for the lab?
+3. **k3s version pin** — the bootstrap installs the current stable channel (receipted at run time). OK, or do you want a pinned k3s version in the script?
+4. **helm auto-install in the bootstrap** — the script installs helm (the phase-3 recipe) if missing. OK, or check-and-instruct only?

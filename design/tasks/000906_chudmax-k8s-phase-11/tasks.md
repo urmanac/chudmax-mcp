@@ -1,29 +1,23 @@
 # Implementation Tasks: chudmax k8s phase 11 reach the host
 
-## A. Human gates (the block — confirm before the run)
-- [ ] Gate 1: the human names the first cluster and confirms the target (the approved k3s-lab candidate per the 2026-11-26 note, or another)
-- [ ] Gate 2: the human grants access — a kubeconfig working from the chosen operator seat (sandbox path if Mode A is arranged, else the human's LAN seat = Mode B); the operating mode is recorded on the receipt
-- [ ] Gate 3: the human acknowledges the inventory template (design §Inventory) — the walk executes during the run
+## A. The placement kit (`urmanac/chudmax-mcp` → `k8s/placement/phase-11/`)
+- [ ] `README.md` — what phase 11 is; the operating mode (the coordinator runs on the host; the CI sandbox cannot reach the LAN — `verified-here`); run order (bootstrap → verify → inventory); env contract (`ENGINE_HOST_IP` required with die-with-usage, `ENGINE_PORT` default 8080, `KUBECONFIG`/k3s-config handling); hygiene rules (env-gated address, masked output, no RFC1918 literals); the k3s-uninstall rollback note; forward notes (phase 15: Bearer auth on `/v1/*` + `/metrics` from the observed `api_key: true`, the ADR-001 Traefik hostNetwork install on the freed :80/:443; phase 20+: MetalLB/BGP)
+- [ ] `bootstrap-k3s.sh` — :80/:443/:6443 free-checks with legible per-port failure; k3s install `--disable=traefik --disable=servicelb` (existing-k3s message; uninstall-script path printed); kubeconfig wiring (`KUBECONFIG` honored, else `/etc/rancher/k3s/k3s.yaml`); helm install if missing (the phase-3 recipe); Flux v2.10.1 + `--components-extra=source-watcher,image-reflector-controller,image-automation-controller` (skip-able via `SKIP_FLUX=1`; no GitRepository/repo-sync objects — phase 12); the firewall-ownership reminder
+- [ ] `verify.sh` — the env gate (die with usage when `ENGINE_HOST_IP` unset; no default/fallback literal); access receipt; direct pre-flight curl (200 + the Strata body); anonymous `helm pull` of the published chart; `helm upgrade --install chudmax-engine oci://ghcr.io/urmanac/chudmax-engine --version 0.1.0 -n chudmax-releases --create-namespace --set endpoint.host=$ENGINE_HOST_IP`; EndpointSlice-ready retry assert; `helm test`; PROBE A (service-name curl pod, create→wait→logs, never `--rm -i`) and PROBE B (address-literal curl pod) asserting 200 + `"status": "ok"` + `"service": "strata"`; the failure ladder (node-side curl, Host-variant pod probes; 403 = engine-env finding to escalate, refused/timeout = network finding) with nonzero exit + diagnostics; **the mask filter on ALL printed output** (address → `<ENGINE-HOST-IP>`)
+- [ ] `inventory-checklist.md` — the sections with exact commands + fill-in fields: k3s version/kernel/arch; CNI (flannel) + the kube-router netpol enforcement state honestly; Flux v2.10.1 + the three extra components; controllers (Traefik/servicelb ABSENT by the disables; local-path, metrics-server, coredns present); LoadBalancer state (none; MetalLB deferred 20+); the :80/:443/:6443 free-check receipts; host-firewall answer (full specifics private); the engine PROBE A/B receipts
 
-## B. Runbook + templates (agent; placeholders only, startable before the gates)
-- [ ] Author the phase-11 runbook (design §The runbook: access receipt → pre-flight → anonymous `helm pull` → install with `--set endpoint.host=<CARD-ADDRESS>` → EndpointSlice/endpoint-ready check → `helm test`), mode-agnostic, addresses as placeholders
-- [ ] Author the inventory template with one query per section (identity, CNI, Flux, controllers, LoadBalancer, storage, engine reachability) and its sanitization rules (strip server URLs/addresses before recording)
-- [ ] Record the receipts' shape in this task dir: install receipt, test receipt, ladder receipt (if any), inventory receipt — each labeled (`verified-here`/`handoff-reported`/`speculation`), sanitized
+## B. CI validation (`.github/workflows/placement-validate.yml`)
+- [ ] Workflow with the house shape (header comment, paths-scoped push-main/PR on `k8s/placement/**` + the workflow file): `bash -n` on both scripts; shellcheck on both scripts; a no-env `verify.sh` run asserting the fail-fast usage die (the cluster-free plumbing proof); `helm template` against the published OCI chart in both variants (endpoint set → the EndpointSlice renders; default → Service-only, asserted negative) + kubeconform v0.6.7 `-strict` on the renders; the RFC1918 hygiene grep over `k8s/placement/**` and the workflow file
+- [ ] CI green on the PR; merge to `main`
 
-## C. Live-fire run (after the gates)
-- [ ] Access receipt: `kubectl version` + current-context + `get nodes -o wide` from the operator seat (sanitized)
-- [ ] Pre-flight: direct `curl /health` to the card's address → 200 (if not, phase 11 waits on the engine — the box is never edited)
-- [ ] Anonymous `helm pull oci://ghcr.io/urmanac/chudmax-engine --version 0.1.0` (re-proves phase-10 publicness)
-- [ ] `helm install chudmax-engine … --namespace chudmax-releases --create-namespace --set endpoint.host=<CARD-ADDRESS>` — the address enters only here; never echoed, never committed
-- [ ] Assert the pointer is wired: EndpointSlice present with the endpoint ready (`kubectl -n chudmax-releases get service,endpointslice -o wide`, redacted)
-- [ ] `helm test chudmax-engine -n chudmax-releases` → the hook's `/health` curl → **200** (the phase's proof)
-- [ ] If not 200: run the ladder (engine direct → node-side → in-cluster debug pod with explicit Host variants; `kubectl run` + `kubectl logs`, never `--rm -i`); record the rung that won and the finding (403 = engine guard env, refused/timeout = network) — the receipt names the route that won
+## C. Text flips (ride the same PR — text only, no `templates/` edits, no chart re-publish)
+- [ ] `k8s/umbrella/chudmax/kind-smoke.sh` honest framing + `k8s/umbrella/chudmax/README.md` + `values.yaml` comments: the phase-11 pointers now name `k8s/placement/phase-11/` as the live-fire receipt source (forward-pointing until the run; the receipts then land in the spec task dir)
 
-## D. Inventory walk (the card's third gate)
-- [ ] Fill the inventory template from the live cluster: k8s version, node(s) + arch, CNI + policy enforcement, Flux presence/version (absence recorded as a fact), Traefik version + Gateway API CRDs/GatewayClass state, servicelb/klipper-lb, local-path, metrics-server, coredns, LoadBalancer state (MetalLB absent per the note), storage classes
-- [ ] Record whether the k3s node shares the host with the engine (the hairpin question — affects the receipt's route description)
+## D. The live-fire run (coordinator-executed, after the merge)
+- [ ] Bootstrap on the host: port checks pass, k3s up (single node Ready, version receipted), helm + flux receipts (v2.10.1, the three extra components)
+- [ ] `verify.sh` PASS: PROBE A + PROBE B → 200 + the Strata body; `helm test` green — the receipt records the route that won (Service-name and IP-literal shapes, the same-host DNAT narrative)
+- [ ] If the ladder fires: the rung results + the finding class recorded (engine-env 403 → escalated to the human with the exact fix; network → routing/firewall finding for the operator); rerun to PASS
+- [ ] The inventory checklist filled; the sanitized receipt lands in this task dir with labels; the full-fidelity copy (address, firewall specifics, kubeconfig location) goes to the private deployment record (owner-maintained)
 
-## E. Receipts and ripple
-- [ ] Sanitized receipts filed in this task dir; the full-fidelity copy (address, kubeconfig location, inventory specifics) flagged for the private deployment record (owner-maintained)
-- [ ] Optional (review's call) small doc-flip PR in `chudmax-mcp`: the kind-smoke honest framing + umbrella README pointers flip to receipted reality — text only, **no `templates/` edits, no chart re-publish**
-- [ ] `mark_task_complete` after the live-fire + inventory receipts are recorded
+## E. Close out
+- [ ] Receipts verified complete (bootstrap, verify, inventory) and public-safe; `mark_task_complete`
