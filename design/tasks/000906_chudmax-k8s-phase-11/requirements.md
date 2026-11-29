@@ -18,6 +18,7 @@ This phase changes no engine-chart logic: the chart already proves the Service�
 - [x] **k3s node = the engine host** — the pod dials the node's own LAN IP via the EndpointSlice: the **same-host DNAT-hairpin shape kind never rehearsed**. Routing/firewall checks (host firewall state, node-side vs pod-side probes) are part of the kit and the inventory.
 - [x] **Flux inventory target** (`handoff-reported`): Flux **v2.10.1** with `--components-extra=source-watcher,image-reflector-controller,image-automation-controller`. k3s's default CNI is **flannel** (which does not enforce NetworkPolicy by itself — k3s's embedded kube-router netpol controller is the enforcement path): the inventory documents CNI + enforcement state **honestly**.
 - [x] **The sandbox cannot reach the LAN** (`verified-here`): the kit's scripts take the address **only from an env var at run time** (`ENGINE_HOST_IP` — no fallback literal, the phase-5 `__RUNNER_HTTP__` render-at-runtime precedent), and all printed output is masked.
+- [x] **All five review questions answered (2026-11-29, review-approved):** (1) target = the unnamed single-node k3s on the host, the two disables; (2) mode = **B confirmed** — the coordinator runs from the LAN workstation and pastes sanitized receipts; (3) **k3s shares the machine with the engine** — the hairpin path is the scenario, and **ufw is active on the host**: the bootstrap opens the pod/service CIDR paths (derived live from the cluster — k3s's defaults are what the review named — no RFC1918 literals in any public artifact); (4) namespace `chudmax-releases` confirmed (matches `k8s/repo-sync/` and `k8s/monitoring/` — zero downstream namespace edits); (5) the engine pre-flight is **verified live**: `/health` → 200 AND an explicit `Host: chudmax-engine:8080` → 200 — the Service-name Host shape the hook sends is **already admitted**; the ladder's 403 branch is expected dead but stays for network findings.
 - [ ] **HUMAN GATE (the remaining one):** the coordinator executes the kit's run on the host — bootstrap → verify → inventory — and the receipts come back for recording.
 
 ## User stories
@@ -63,7 +64,4 @@ This phase changes no engine-chart logic: the chart already proves the Service�
 
 ## Open Questions
 
-1. **Flux in the bootstrap** — the guidance names Flux v2.10.1 + extras as the cluster's inventory target. I've made the bootstrap install it by default (skip-able via env), with the phase-11 proof Flux-independent. Confirm default-on, or keep the install for phase 12's wiring?
-2. **Namespace** — `chudmax-releases` (the repo-sync README's convention), release name `chudmax-engine`. Confirm, or another name for the lab?
-3. **k3s version pin** — the bootstrap installs the current stable channel (receipted at run time). OK, or do you want a pinned k3s version in the script?
-4. **helm auto-install in the bootstrap** — the script installs helm (the phase-3 recipe) if missing. OK, or check-and-instruct only?
+None — all five were answered at review (2026-11-29, `handoff-reported`; recorded in Preconditions): target = the single-node k3s on the host; mode = B (coordinator-run); same-host = yes (ufw active — the bootstrap opens the pod/service CIDR paths); namespace = `chudmax-releases`; engine pre-flight = verified live including the `Host: chudmax-engine:8080` shape.
