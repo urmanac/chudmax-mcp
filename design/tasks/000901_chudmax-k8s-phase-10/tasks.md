@@ -9,7 +9,7 @@
 ## B. Seed `urmanac/chudmax-web` (chart + web image)
 - [x] Re-root `k8s/umbrella/chudmax/subcharts/chudmax-web/` to the repo root with the published-reality text flips (README/values/NOTES: image published at `ghcr.io/urmanac/chudmax/web:0.1.0`); move `k8s/umbrella/chudmax/web-image/` (Dockerfile + README with the Strata pin `de34ebaa…`)
 - [x] Add `.github/workflows/publish.yml`: validate job (chart lint/template/kubeconform + the multi-arch web image build check with qemu binfmt — the `umbrella-kind.yml` web-image job verbatim) + publish job (build + `podman manifest push --all` the image at the bare-semver tag, `helm package`/`helm push` the chart to `oci://ghcr.io/urmanac`, cosign keyless sign + verify both)
-- [ ] Merge the PR (**PR #1 open, CI green**; the coordinator's cosign-auth fix `53f6116` is on the branch — PR updates automatically: https://github.com/urmanac/chudmax-web/pull/1), push tag `v0.1.0`, confirm the receipts (image manifest list amd64+arm64, chart, signatures)
+- [x] Merge the PR (**MERGED + tagged v0.1.0** — PR #1 CI green incl. the multi-arch image build; the coordinator's cosign-auth fix `53f6116` rides in the merge); the publish receipts (image manifest list amd64+arm64, chart, signatures) are the coordinator's runs
 - [ ] Human: flip packages `chudmax-web` (chart) and `chudmax/web` (image) Private→Public; anonymous `docker pull` + `helm pull` proof passes
 
 ## C. Seed `urmanac/hermes-agent` (chart-only publisher, rehearsal moves too)
