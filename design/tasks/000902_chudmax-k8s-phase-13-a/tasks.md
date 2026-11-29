@@ -9,6 +9,14 @@
 - [x] CI: a `phase-13` job in `.github/workflows/placement-validate.yml` — `bash -n` + shellcheck on both scripts; the no-env fail-fast usage-die run; kubeconform `-strict` on `gateway.yaml` + `httproute-tickets.yaml` + `networkpolicy-traefik-ingress.yaml` (the datreeio CRDs-catalog pattern); the existing RFC1918 hygiene grep rides (no change needed)
 - [x] Text flip: phase-12 README's forward note repointed — phase 13 rides this Traefik install and owns the widened Gateway shape (`k8s/placement/phase-13/`)
 - [x] Push the kit + CI + text flip to the task branch (`ad0cd6b`/`c87ea47`/`adb05a4`, mergeable) — **then PAUSE before the final PR** (the review's flow note): the coordinator runs `expose.sh` + `verify.sh` on the cluster, just like phase 12
+- [x] Live-fire fixes (the coordinator's 2026-11-29 run, 100% pass + three findings): both scripts wait on the HTTPRoute's **Accepted=True + ResolvedRefs=True** (Programmed is a GATEWAY condition — the route-side wait never returned) and receipt the Gateway's Programmed=True; the probe Pod's **args** is the one-item LIST shape (`args:` + `- |` — the string shape kubectl rejected); the headerless 401 legs POST an **empty body** (`--data ''` — the v0.1.0 keep-alive finding: a body-carrying 401 leaves unread bytes on Traefik's pooled backend connection, the next request 501s; exposed in expose.sh's smoke leg too)
+- [x] The upstream finding recorded: kit README ("The upstream finding" section) + receipts.md — the **v0.1.1 patch item for `ticket_mcp.py`** (drain Content-Length on 401 or set `self.close_connection = True` / send `Connection: close`) — upstream's file, NOT patched in this repo
+- [x] `receipts.md` recorded (the kit copy rides the PR; this task dir carries the sanitized copy)
+- [x] Local validation re-run after the fixes: bash -n + shellcheck (warning-clean) + kubeconform strict (3/3 valid) + the RFC1918 hygiene grep + the offline dry-run of BOTH fixed scripts (the probe Pod manifests re-validated: one-item args list, empty-body 401 legs, the webhook leg intact)
+- [x] Coordinator live-fire run: PASSED 100% (2026-11-29) — receipts pasted back and recorded sanitized into `receipts.md` in the kit + this task dir; the address recorded (in-LAN node IP :80 with `Host: chudmax`; outside the exported router address; the external LAN client check rode the same address)
+- [x] Final PR (#15) in `chudmax-mcp` opened as ready WITH the receipts included (kit + CI job + text flip + receipts); CI green; no chart template edits, no re-publish
+- [ ] Private-repo bookkeeping: the coordinator's merge records the phase-13 row close-out (the usual T-0037 discipline)
+- [ ] `mark_task_complete` after the receipts are recorded
 
 ## Implementation notes (2026-11-29, the build session)
 
@@ -18,7 +26,14 @@
 - **The fake-kubectl harness artifact (not a script bug):** a stub that exits without draining stdin makes `cat <<EOF | kubectl apply -f -` die via SIGPIPE under `pipefail` — real kubectl always drains `-f -`; the fake now drains.
 - **shellcheck + kubeconform ran LOCALLY (v0.10.0 / v0.6.7, the CI's exact versions): both scripts warning-clean; all three manifests validate strict** — including the bare-label hostname `chudmax` (valid RFC 1123 label; the Gateway API schema accepts it).
 - The route's `parentRefs` carries `namespace: flux-system` explicitly (a cross-namespace parentRef defaults to the route's own namespace — the explicit field is load-bearing).
+
+## Implementation notes (2026-11-29, the live-fire session)
+
+- **Gateway API v1 receipt contract (the live-fire catch):** an HTTPRoute's parent conditions are **Accepted + ResolvedRefs**; `Programmed` is a **Gateway** condition. A route-side `Programmed` wait NEVER returns under Traefik (both kits' first draft had it — caught only by live-firing). Every future HTTPRoute wait in these kits: check Accepted=True (+ ResolvedRefs=True) on the route and Programmed=True on the Gateway.
+- **A Pod container's `args` is a LIST of strings** — `args: |` (a bare string) is rejected by kubectl apply; the correct shape is `args:` + `- |` (the block scalar inside the list item). The offline fake kubectl never caught it because it does not validate manifests — only a real apply does. Mirror the phase-12 probe shape exactly.
+- **The upstream keep-alive finding (tickets-mcp:0.1.0, `verified-here`):** the 401-before-drain + no-`Connection: close` poisons Traefik's pooled backend connections — a body-carrying 401 makes the NEXT request on that pool return 501 (reproduced deterministically through the Gateway: 200 → 401-with-body → 501 → 200). The kit's workaround: every headerless 401 leg POSTs an empty body (`--data ''`). The v0.1.1 patch item is upstream's (`ticket_mcp.py`: drain Content-Length on 401 or set `self.close_connection = True` / send `Connection: close`) — the server file lives in the private source repo, published byte-exact, NOT patched in this repo.
+- **The live-fire run passed 100% after the fixes:** all three hostname receipts, the webhook coexistence (HTTP-W:400), exactly-two route inventory, both pod-move drills (the Traefik pod and the mcp pod — the node IP never moved, 0 manual fixes), and the external LAN client check (raw IP → 404, `Host: chudmax` → 401/200). The engine's :8080 and NockNock's :8081 stayed untouched throughout.
 - [ ] Coordinator live-fire run: receipts pasted back; recorded sanitized into `receipts.md` in the kit + this task dir; the address recorded (in-LAN node IP :80 with `Host: ${MCP_HOSTNAME}` for the tickets surface; outside the exported router address; the Gateway status-address cosmetic noted, not chased)
-- [ ] Final PR in `chudmax-mcp` opened as ready WITH the receipts included (kit + CI job + text flip + receipts); CI green; no chart template edits, no re-publish
+- [x] Final PR (#15) in `chudmax-mcp` opened as ready WITH the receipts included (kit + CI job + text flip + receipts); CI green; no chart template edits, no re-publish
 - [ ] Private-repo bookkeeping: the coordinator's merge records the phase-13 row close-out (the usual T-0037 discipline)
 - [ ] `mark_task_complete` after the receipts are recorded
