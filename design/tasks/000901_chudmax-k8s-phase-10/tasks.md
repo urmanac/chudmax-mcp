@@ -3,12 +3,12 @@
 ## A. Seed `urmanac/chudmax-engine` (chart-only publisher)
 - [x] Re-root `k8s/umbrella/chudmax/subcharts/chudmax-engine/` to the repo root (Chart.yaml, values.yaml, templates/, README — content verbatim, README adapted to the standalone repo + spec pointer); no LICENSE (deferred note in the PR description)
 - [x] Add `.github/workflows/publish.yml`: validate job (helm lint/template + kubeconform on push-main/PR, no push) + publish job (tag `v*`/dispatch: assert tag version == chart version, `helm package` + `helm push` to the flat prefix `oci://ghcr.io/urmanac`, cosign keyless sign + verify receipt); permissions `contents: read, packages: write, id-token: write`
-- [ ] Merge the PR (branch pushed — PR opening; was proposal prp_01m8h8b182g27tybj9pcfkrsx7), push tag `v0.1.0`, confirm the publish receipt (chart ref `ghcr.io/urmanac/chudmax-engine:0.1.0`, cosign verify OK)
+- [ ] Merge the PR (**PR #1 opened**: https://github.com/urmanac/chudmax-engine/pull/1), push tag `v0.1.0`, confirm the publish receipt (chart ref `ghcr.io/urmanac/chudmax-engine:0.1.0`, cosign verify OK)
 
 ## B. Seed `urmanac/chudmax-web` (chart + web image)
 - [x] Re-root `k8s/umbrella/chudmax/subcharts/chudmax-web/` to the repo root with the published-reality text flips (README/values/NOTES: image published at `ghcr.io/urmanac/chudmax/web:0.1.0`); move `k8s/umbrella/chudmax/web-image/` (Dockerfile + README with the Strata pin `de34ebaa…`)
 - [x] Add `.github/workflows/publish.yml`: validate job (chart lint/template/kubeconform + the multi-arch web image build check with qemu binfmt — the `umbrella-kind.yml` web-image job verbatim) + publish job (build + `podman manifest push --all` the image at the bare-semver tag, `helm package`/`helm push` the chart to `oci://ghcr.io/urmanac`, cosign keyless sign + verify both)
-- [ ] Merge the PR (branch pushed — PR opening; was proposal prp_01m8h8cj9yx63gqc42a2pxjs6w), push tag `v0.1.0`, confirm the receipts (image manifest list amd64+arm64, chart, signatures)
+- [ ] Merge the PR (**PR #1 opened**: https://github.com/urmanac/chudmax-web/pull/1), push tag `v0.1.0`, confirm the receipts (image manifest list amd64+arm64, chart, signatures)
 - [ ] Human: flip packages `chudmax-web` (chart) and `chudmax/web` (image) Private→Public; anonymous `docker pull` + `helm pull` proof passes
 
 ## C. Seed `urmanac/hermes-agent` (chart-only publisher, rehearsal moves too)
