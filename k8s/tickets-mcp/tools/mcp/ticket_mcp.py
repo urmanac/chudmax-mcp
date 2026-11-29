@@ -490,8 +490,13 @@ def serve_http(store: Tickets, host: str, port: int, token_file: str | None) -> 
 
         def do_POST(self):
             if not self._authorized():
+                # Close the HTTP/1.1 connection on 401 so unread POST body bytes cannot
+                # poison a reverse proxy's (Traefik) keep-alive backend pool and trigger
+                # HTTP 400/501 on the next pooled request (DoS-safe vs draining body).
+                self.close_connection = True
                 self._json(401, {"jsonrpc": "2.0", "id": None,
-                                 "error": {"code": -32001, "message": "unauthorized"}})
+                                 "error": {"code": -32001, "message": "unauthorized"}},
+                           close=True)
                 return
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length).decode("utf-8", "replace") if length else ""
@@ -530,11 +535,13 @@ def serve_http(store: Tickets, host: str, port: int, token_file: str | None) -> 
             self.end_headers()
             self.wfile.write(data)
 
-        def _json(self, code: int, obj: dict):
+        def _json(self, code: int, obj: dict, *, close: bool = False):
             data = (json.dumps(obj) + "\n").encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
+            if close:
+                self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(data)
 
