@@ -13,4 +13,4 @@
 - [ ] Live-fire run (coordinator): the webhook-leg receipt — a merge shows up within seconds (recorded, masked, labeled); or the honest fallback record naming the blocking item
 - [ ] Live-fire run (coordinator): the inventory filled (sanitized) into this task dir; the full-fidelity copy into the private deployment record
 - [x] Text flips (no template edits, no chart re-publish): the `k8s/repo-sync/README.md` phase-12 decisions section and the phase-11 kit's forward notes repointed at the sync receipts; the umbrella README's stale "mcp chart remains in-tree" note corrected to the published `oci://ghcr.io/urmanac/chudmax-mcp` ref
-- [ ] One PR via `propose_pull_request` (conventional commits, hygiene flags); `mark_task_complete` after the coordinator's receipts are recorded
+- [~] One PR via `propose_pull_request` (conventional commits, hygiene flags); `mark_task_complete` after the coordinator's receipts are recorded
