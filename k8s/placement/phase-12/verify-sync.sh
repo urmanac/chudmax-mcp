@@ -177,9 +177,9 @@ wait_for() { # wait_for <wait-seconds> <what-changed-check...> — runs the chec
 
 if [ "$MODE" = "webhook" ]; then
   log "== webhook mode: waiting for the Push Hook trigger (lastHandledReconcileAt moves) =="
-  fired_at="$(now)"
+  wait_started="$(now)"
   if wait_for "$WEBHOOK_WAIT" bash -c "t=\$(kubectl -n '$SOURCE_NS' get gitrepository chudmax-source -o jsonpath='{.status.lastHandledReconcileAt}' 2>/dev/null); [ -n \"\$t\" ] && [ \"\$t\" != \"$(printf '%s' "$gr_trigger" | sed 's/"/\\"/g')\" ]"; then
-    log "the webhook FIRED (lastHandledReconcileAt moved at ${fired_at}):"
+    log "the webhook FIRED (the wait started ${wait_started}; the Flux timestamp below is the delivery receipt):"
     run kubectl -n "$SOURCE_NS" get gitrepository chudmax-source -o jsonpath='{.status.lastHandledReconcileAt}{"\n"}'
   else
     log "== FALLBACK FRAMING: the webhook trigger never came within ${WEBHOOK_WAIT}s =="
