@@ -84,9 +84,10 @@ log "== anonymous chart pull (no login — proves the published package is publi
 run helm pull "$CHART_REF" --version "$CHART_VERSION" --destination /tmp
 
 # --- 4. install (upgrade --install: reruns and ladder iterations are safe) ---
-log "== install: release ${RELEASE} into ns ${NAMESPACE} =="
+log "== install: release ${RELEASE} into ns ${NAMESPACE} (fullnameOverride pinned — the stable name) =="
 run helm upgrade --install "$RELEASE" "$CHART_REF" \
   --version "$CHART_VERSION" --namespace "$NAMESPACE" --create-namespace \
+  --set "fullnameOverride=${RELEASE}" \
   --set "endpoint.host=${ENGINE_HOST}" --set "endpoint.port=${ENGINE_PORT}"
 run kubectl -n "$NAMESPACE" get service,endpoints -o wide
 

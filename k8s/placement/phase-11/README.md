@@ -72,6 +72,18 @@ Strata on `0.0.0.0:8080`; `GET /health` → 200 unauthenticated; **both Host
 shapes admitted** — the IP literal and `Host: chudmax-engine:8080` — so a 403
 would be a NEW finding (escalate, never "fix" as a network problem).
 
+**Naming:** the engine chart's helper renders `<release>-chudmax-engine` when
+`fullnameOverride` is empty (verified live: a standalone release named
+`chudmax-engine` renders the Service as `chudmax-engine-chudmax-engine` — the
+cordinator's first live-fire run proved the route through exactly that name).
+`verify.sh` pins `--set fullnameOverride=$RELEASE`, so the Service is the
+stable `chudmax-engine` name — the same name the umbrella's
+`engine.fullnameOverride` guarantees, so downstream consumers (phase 15's web
+attach, the engine ServiceMonitor) target one name on either install surface.
+Re-running `verify.sh` after a first bare install simply converges the release
+to that name (the upgrade deletes the doubled-name objects it no longer
+renders).
+
 **Forward notes:** the observed `api_key: true` means **`/v1/*` and `/metrics`
 require Bearer auth** — phase 15's web attach and the engine ServiceMonitor
 relabeling need it. k3s's flannel does not enforce NetworkPolicy itself; the
