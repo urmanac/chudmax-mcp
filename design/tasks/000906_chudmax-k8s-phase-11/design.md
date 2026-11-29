@@ -129,6 +129,16 @@ ALL output: piped through the mask filter (the address → `<ENGINE-HOST-IP>`)
 3. Receipts land in this task dir (sanitized, labeled) + the private deployment record (full-fidelity).
 4. `mark_task_complete` after the receipts.
 
+## Implementation notes (2026-11-29, the implementation session)
+
+- **All five review answers landed in the kit.** The operative deltas from the approved design: (a) **ufw is active on the host** — the bootstrap adds `allow 6443/tcp` + `allow from <pod-CIDR> to any` + `allow from <service-CIDR> to any` (the k3s-documented recipe; the CIDR literals are derived LIVE — the node's `podCIDR` and the `kubernetes` Service ClusterIP's /16 network — so no RFC1918 literal is committed while the review's named defaults still apply); (b) the Service-name Host shape is **verified-live admitted** (the review ran `Host: chudmax-engine:8080` → 200) — the ladder's 403 branch is expected dead and labeled as such; (c) namespace/release confirmed; (d) mode B confirmed — the coordinator runs from the LAN workstation.
+- **The ladder's verdict mechanism is proven, not assumed:** tested locally — `curl -fsS -w 'HTTP:%{http_code}'` on an HTTP error STILL writes the write-out (`HTTP:404` observed, exit 22) — so the probe pods' logs carry the status code on guarded/refused paths too, and the finding classes (000/timeout vs refused vs 403) are real distinctions, not guesses.
+- **Shellcheck clean required one fix:** `[ -n A ] && [ -n B ] || die` (SC2015) → an explicit `if [ -z ] || [ -z ]; then die; fi`. Shellcheck v0.10.0 (the koalaman static binary, the CI shape) now exits clean on both scripts.
+- **The sandbox is non-root (uid 1000)** — helm/kubeconform installed to `/tmp` for the local validation (the CI runner installs to `/usr/local/bin` fine); the bootstrap targets the host where the coordinator runs it with sudo.
+- **Fresh anonymous-pull receipt (2026-11-29, from the sandbox):** `helm pull`/`helm template` off `oci://ghcr.io/urmanac/chudmax-engine:0.1.0` succeeded with no login — digest `bd1f1f88c87c63bc0841511e7b11d3edef88b6122e996f1a334f4b05b3aa1389` — phase-10's publicness holds from a second vantage point.
+- **The generic RFC1918 masker beats per-variable masking:** the verify script masks `ENGINE_HOST_IP` explicitly AND any RFC1918 dotted quad (bare or /CIDR) in every printed line — node IPs, endpoint IPs, ufw rules all come out `<RFC1918>`; the receipts are paste-safe by construction. The bootstrap uses the same generic filter (it never handles the engine's address).
+- **The monitor's "phase 11+" alert text is a DIFFERENT phase numbering** (model placement on the engine — the monitoring card's own sequence): left untouched; only the pointer-address texts were flipped.
+
 ## Notes for future agents (learnings)
 
 - **Sandbox network position** (`verified-here`, 2026-11-29): TEST-NET fabric, no route to the engine's LAN, no kubeconfig — the placement-kit split (agent authors, coordinator runs) is the standing pattern for every LAN-touching phase (12–17 included, until a reachable path is offered).
