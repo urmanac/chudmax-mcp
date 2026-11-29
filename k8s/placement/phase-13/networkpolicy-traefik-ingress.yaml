@@ -1,0 +1,47 @@
+# The phase-13 additive ingress allowance: the Traefik pods (flux-system,
+# hostNetwork controller) must reach the ticket server's pod on :8080 for the
+# tickets route to carry traffic. The chart's own ingress policy
+# (chudmax-mcp-chudmax-mcp-ingress) admits SAME-NAMESPACE pods only
+# (networkPolicy.ingress.extra empty on the live install) — on an enforcing
+# CNI (kube-router here; Cilium on Cozystack) the route's backend would be
+# silently blocked without this rule (the :9090-allowance lesson: ingress
+# default-deny HOLDS; only pod→host-IP egress was excused on the scratch k3s).
+#
+# NetworkPolicy allow-rules are additive across policies — a standalone object
+# complements the chart's policy without touching it (the phase-12
+# chudmax-artifact-ingress precedent). Equivalent per-install alternative via
+# the chart's passthrough:
+#   helm upgrade chudmax-mcp oci://ghcr.io/urmanac/chudmax-mcp --version 0.1.0 \
+#     -n chudmax-releases --reuse-values \
+#     --set 'networkPolicy.ingress.extra[0].from[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=flux-system' \
+#     --set 'networkPolicy.ingress.extra[0].from[0].podSelector.matchLabels.app\.kubernetes\.io/name=traefik' \
+#     --set 'networkPolicy.ingress.extra[0].ports[0].protocol=TCP' \
+#     --set 'networkPolicy.ingress.extra[0].ports[0].port=8080'
+#
+# The podSelector uses the chart's STABLE name label
+# (app.kubernetes.io/name: chudmax-mcp) — instance-independent of the
+# fullname/Service-naming question. The Traefik pod label
+# (app.kubernetes.io/name=traefik — the mirrored chart's standard label) is
+# receipted live by expose.sh's preflight: the policy must match what runs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: chudmax-mcp-traefik-ingress
+  namespace: chudmax-releases
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: chudmax-mcp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8080

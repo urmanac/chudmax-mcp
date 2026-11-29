@@ -1,0 +1,44 @@
+# The phase-13 tickets route: tickets-mcp exposed through the phase-12
+# Gateway's :80 listener, HOSTNAME-GATED (the __MCP_HOSTNAME__ placeholder is
+# substituted AT RUN TIME by expose.sh; default chudmax) so raw WAN-IP /
+# unknown-Host requests get Traefik's 404 without reaching tickets-mcp —
+# defense-in-depth beside the mandatory bearer auth (:80 is WAN-forwarded for
+# the webhook, so the gate keeps drive-by scans off the server entirely).
+#
+# The server accepts any path — the PathPrefix /mcp match is what keeps the
+# exposed surface narrow, not the server.
+#
+# Cross-namespace pieces:
+#   route (chudmax-releases) → Gateway (flux-system): allowedRoutes-governed
+#     (phase-13's gateway.yaml widens admission — no ReferenceGrant for THIS
+#     direction; the parentRef carries the namespace explicitly).
+#   route → backend Service (SAME namespace chudmax-releases): no
+#     ReferenceGrant.
+#
+# __MCP_SERVICE_NAME__ defaults to the LIVE Service name
+# chudmax-mcp-chudmax-mcp (release chudmax-mcp + chart chudmax-mcp, no
+# fullnameOverride on the live install; the helper has no
+# release-contains-chart collapse). The preflight verifies the Service exists
+# live on :8080 before this route applies (a sync-install.sh re-run renames
+# the Service to chudmax-mcp — re-run expose.sh with the matching
+# MCP_SERVICE_NAME after any release re-install).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: chudmax-tickets
+  namespace: chudmax-releases
+spec:
+  parentRefs:
+    - name: chudmax-gateway
+      namespace: flux-system
+      sectionName: web
+  hostnames:
+    - __MCP_HOSTNAME__
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /mcp
+      backendRefs:
+        - name: __MCP_SERVICE_NAME__
+          port: 8080
