@@ -1,0 +1,31 @@
+# The phase-12 HTTPRoute TEMPLATE — the `__WEBHOOK_PATH__` placeholder is
+# substituted AT RUN TIME by webhook-ingress.sh from the Receiver's
+# `.status.webhookPath` (the path is /hook/sha256sum(token+name+namespace) —
+# it is read, never computed by hand, so the Receiver must exist first).
+#
+# The backendRef targets Service `webhook-receiver` port 80 in flux-system
+# (→ the notification-controller pod's :9292) — NOT the
+# `notification-controller` Service (that one serves the event APIs on
+# :80/:9090). The route rides the shipped `allow-webhooks` policy
+# (podSelector app=notification-controller, :9292).
+#
+# Same-namespace as the Gateway (no ReferenceGrant). PathPrefix matches the
+# hook path exactly-in-practice (the hash path has no subpaths) while staying
+# tolerant of a trailing slash in the configured webhook URL.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: chudmax-webhook-receiver
+  namespace: flux-system
+spec:
+  parentRefs:
+    - name: chudmax-gateway
+      sectionName: web
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: __WEBHOOK_PATH__
+      backendRefs:
+        - name: webhook-receiver
+          port: 80
