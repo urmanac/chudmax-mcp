@@ -13,7 +13,7 @@ image:
   # linux/amd64,linux/arm64 --manifest <registry>/<name>:<tag>
   # -f k8s/image/Dockerfile k8s).
   repository: ghcr.io/urmanac/chudmax/fetcher
-  tag: "0.1.0"
+  tag: "0.1.1"
   pullPolicy: IfNotPresent
   # Optional: pin by digest instead of tag (digest wins when set).
   digest: ""
@@ -54,7 +54,7 @@ server:
   enabled: true
   image:
     repository: ghcr.io/urmanac/chudmax/tickets-mcp
-    tag: "0.1.0"
+    tag: "0.1.1"
     pullPolicy: IfNotPresent
   # --host 0.0.0.0 matters: the Service reaches the POD IP, not the container's
   # localhost (caught by the phase-4b smoke test).
