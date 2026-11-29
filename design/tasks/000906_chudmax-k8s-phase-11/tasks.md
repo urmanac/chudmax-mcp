@@ -8,7 +8,7 @@
 
 ## B. CI validation (`.github/workflows/placement-validate.yml`)
 - [x] Workflow (**DONE** — the house shape; paths-scoped; bash -n + shellcheck v0.10.0 + the no-env fail-fast die + helm template vs the published OCI chart in both variants + kubeconform v0.6.7 `-strict` + the RFC1918 hygiene grep; every check **validated locally first**: shellcheck clean after one SC2015 fix, the no-env die exit 2 receipted, both template variants 5/5 kubeconform-strict valid, the anonymous OCI pull digest receipted)
-- [ ] CI green on the PR; merge to `main` (**PR opened — awaiting CI**; the live-fire run starts after the merge)
+- [ ] CI green on the PR; merge to `main` (**PR #13 OPEN: https://github.com/urmanac/chudmax-mcp/pull/13 — carries both commits (the kit `2336024` + the fullnameOverride fix `c113ebd`); awaiting CI**; the coordinator's live-fire receipts are already recorded — receipts.md)
 
 ## C. Text flips (ride the same PR — text only, no `templates/` edits, no chart re-publish)
 - [x] (**DONE**) `k8s/umbrella/chudmax/kind-smoke.sh` honest framing (header + the run receipt) + `k8s/umbrella/chudmax/README.md` (the engine bullet) + `values.yaml` (the endpoint comment): the phase-11 pointers now name `k8s/placement/phase-11/` as the live-fire receipt source; kind-smoke re-parsed (`bash -n` OK); the remaining "phase 11" mentions in the repo are the new kit-pointing texts + the monitoring alert's unrelated model-placement numbering (left alone)
