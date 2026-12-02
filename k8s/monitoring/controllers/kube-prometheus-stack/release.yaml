@@ -5,10 +5,24 @@
 # README documents the enabled path (values patch + grafana.admin.existingSecret,
 # a Secret referenced by name only, created out-of-band).
 #
-# The two *MonitorNamespaceSelectors are empty ({}) so PodMonitors and
-# ServiceMonitors are discovered in every namespace; the *MonitorSelectors
-# pick only objects labeled app.kubernetes.io/component: monitoring — the
-# label every chudmax configs/ object carries.
+# Discovery (live-verified on the scratch k3s install, 2026-12-02 — three
+# catches, each silent until receipted):
+#   - serviceDiscoveryRole: EndpointSlice — the chudmax-engine Service is
+#     SELECTORLESS with a modern discovery.k8s.io/v1 EndpointSlice (no legacy
+#     v1/Endpoints object); the operator's default role (endpoints) discovered
+#     0 engine targets until this was set.
+#   - serviceMonitor/podMonitor/ruleSelectorNilUsesHelmValues: false + the
+#     three selectors {} — the chart's release-scoped defaults
+#     (release=kube-prometheus-stack / component=monitoring) DROPPED
+#     kube-prometheus-stack-kube-state-metrics's own ServiceMonitor (labeled
+#     app.kubernetes.io/component: metrics) — gotk_resource_info stayed at 0 —
+#     and the chudmax PrometheusRule (labeled component: monitoring) — 0
+#     chudmax.* groups loaded. Open selectors + nilUsesHelmValues=false match
+#     the label discipline the chudmax objects carry (component: monitoring)
+#     without excluding the chart's own objects.
+# The *MonitorNamespaceSelectors stay {} (all namespaces) — the chudmax
+# monitors live in monitoring but select targets across namespaces (any: true
+# in each monitor).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -48,14 +62,15 @@ spec:
           requests:
             cpu: 200m
             memory: 200Mi
-        podMonitorNamespaceSelector: { }
-        podMonitorSelector:
-          matchLabels:
-            app.kubernetes.io/component: monitoring
+        serviceDiscoveryRole: EndpointSlice
         serviceMonitorNamespaceSelector: { }
-        serviceMonitorSelector:
-          matchLabels:
-            app.kubernetes.io/component: monitoring
+        serviceMonitorSelectorNilUsesHelmValues: false
+        serviceMonitorSelector: { }
+        podMonitorNamespaceSelector: { }
+        podMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelector: { }
+        ruleSelectorNilUsesHelmValues: false
+        ruleSelector: { }
     grafana:
       enabled: false
       defaultDashboardsEnabled: false
