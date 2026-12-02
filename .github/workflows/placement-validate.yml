@@ -399,3 +399,85 @@ jobs:
         run: |
           ! grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' k8s/placement/phase-16/
           echo 'bearer hygiene OK'
+
+  phase-18:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: Install shellcheck and kubeconform
+        run: |
+          curl -fsSL -o /tmp/shellcheck.tar.xz \
+            https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz
+          tar -xf /tmp/shellcheck.tar.xz -C /tmp
+          curl -fsSL -o /tmp/kubeconform.tgz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xf /tmp/kubeconform.tgz -C /tmp kubeconform
+      - name: the phase-18 scripts parse (bash -n) and pass shellcheck
+        run: |
+          bash -n k8s/placement/phase-18/install.sh
+          bash -n k8s/placement/phase-18/verify.sh
+          /tmp/shellcheck-v0.10.0/shellcheck k8s/placement/phase-18/install.sh k8s/placement/phase-18/verify.sh
+      - name: the no-cluster fail-fast (the kubectl/kubeconfig die — bounded, no hang)
+        run: |
+          # ubuntu-24.04 runners pre-install kubectl but have no kubeconfig:
+          # the die lands on the kubeconfig leg (the tools gate precedes every
+          # cluster call); the grep accepts every accepted die message.
+          out="$(timeout 60 bash k8s/placement/phase-18/install.sh 2>&1)" && { echo "install.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
+          out="$(timeout 60 bash k8s/placement/phase-18/verify.sh 2>&1)" && { echo "verify.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
+          echo "no-cluster fail-fast OK (exit nonzero inside the timeout, legible message)"
+      - name: the manifest asserts (the markers, the push branch, the credential isolation)
+        run: |
+          grep -q 'name: chudmax-mcp-push' k8s/image-automation/gitrepository-push.yaml
+          grep -q 'name: chudmax-mcp-push-auth' k8s/image-automation/gitrepository-push.yaml
+          # the automation sources the DEDICATED push GitRepository — never the
+          # read-only data repo (checked at the sourceRef block, comments aside)
+          grep -A2 'sourceRef:' k8s/image-automation/imageupdateautomation.yaml | grep -q 'name: chudmax-mcp-push'
+          ! grep -A2 'sourceRef:' k8s/image-automation/imageupdateautomation.yaml | grep -q 'name: chudmax-source'
+          grep -q 'branch: review/image-updates' k8s/image-automation/imageupdateautomation.yaml
+          for p in chudmax-fetcher chudmax-tickets-mcp chudmax-web; do
+            grep -q "flux-system:$p:name" k8s/image-automation/values-image-policy.yaml
+            grep -q "flux-system:$p:tag" k8s/image-automation/values-image-policy.yaml
+          done
+          echo 'manifest asserts OK'
+      - name: the image-automation module validates strict (the datreeio CRD catalog)
+        run: |
+          /tmp/kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            k8s/image-automation/imagerepository.yaml k8s/image-automation/imagepolicy.yaml \
+            k8s/image-automation/imageupdateautomation.yaml k8s/image-automation/gitrepository-push.yaml
+      - name: "the marked values file drives the render (the consumption contract) + kubeconform"
+        run: |
+          # The consumption contract, proven both ways on the published chart:
+          #   1. a scratch copy with the tags overridden renders the OVERRIDE
+          #      (the marked keys are REAL values keys, not dead weight);
+          #   2. the REAL file renders ITS tags (0.1.0) — not the chart's
+          #      0.1.1 defaults — the file wins, exactly what the release
+          #      leg's `-f` will deploy.
+          sed 's/tag: "0\.1\.0"/tag: "9.9.9"/' k8s/image-automation/values-image-policy.yaml > /tmp/values-override-test.yaml
+          grep -q 'tag: "9.9.9"' /tmp/values-override-test.yaml
+          helm template rel oci://ghcr.io/urmanac/chudmax-mcp --version 0.1.1 \
+            -f /tmp/values-override-test.yaml > /tmp/mcp-marked-rendered.yaml
+          grep -q 'ghcr.io/urmanac/chudmax/fetcher:9.9.9' /tmp/mcp-marked-rendered.yaml
+          grep -q 'ghcr.io/urmanac/chudmax/tickets-mcp:9.9.9' /tmp/mcp-marked-rendered.yaml
+          helm template rel oci://ghcr.io/urmanac/chudmax-mcp --version 0.1.1 \
+            -f k8s/image-automation/values-image-policy.yaml > /tmp/mcp-current-rendered.yaml
+          grep -q 'ghcr.io/urmanac/chudmax/fetcher:0.1.0' /tmp/mcp-current-rendered.yaml
+          grep -q 'ghcr.io/urmanac/chudmax/tickets-mcp:0.1.0' /tmp/mcp-current-rendered.yaml
+          /tmp/kubeconform -strict -summary /tmp/mcp-marked-rendered.yaml /tmp/mcp-current-rendered.yaml
+      - name: the RFC1918 hygiene grep (the kit + the module + this workflow)
+        run: |
+          ! grep -rnE '(^|[^0-9.])((10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})|(172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})|(192\.168\.[0-9]{1,3}\.[0-9]{1,3}))' \
+            k8s/placement/phase-18/ k8s/image-automation/ .github/workflows/placement-validate.yml
+          echo 'hygiene OK'
+      - name: the bearer hygiene grep (no real token value in any phase-18/module file)
+        run: |
+          ! grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' k8s/placement/phase-18/ k8s/image-automation/
+          echo 'bearer hygiene OK'
