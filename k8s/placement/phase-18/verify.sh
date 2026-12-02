@@ -139,9 +139,10 @@ if [ "$prog" = "True" ]; then
 else
   note_fail "Gateway ${GATEWAY} is not Programmed (${prog:-<none>})"
 fi
-for r in "$ROUTE_TICKETS" "$ROUTE_WEBHOOK"; do
-  acc="$(kubectl -n "$FLUX_NS" get httproute "$r" -o jsonpath='{.status.parents[*].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || true)"
-  res="$(kubectl -n "$FLUX_NS" get httproute "$r" -o jsonpath='{.status.parents[*].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || true)"
+for pair in "${SOURCE_NS}:${ROUTE_TICKETS}" "${FLUX_NS}:${ROUTE_WEBHOOK}"; do
+  rns="${pair%%:*}"; r="${pair#*:}"
+  acc="$(kubectl -n "$rns" get httproute "$r" -o jsonpath='{.status.parents[*].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || true)"
+  res="$(kubectl -n "$rns" get httproute "$r" -o jsonpath='{.status.parents[*].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || true)"
   if [ "$acc" = "True" ] && [ "$res" = "True" ]; then
     log "HTTPRoute ${r}: Accepted=True ResolvedRefs=True"
   else

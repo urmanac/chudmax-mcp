@@ -1,0 +1,30 @@
+# The negative-test pod (T-0037 phase 17): the SAME pod labels as the fetcher
+# pod (NetworkPolicy parity — any rule that admits the fetcher admits this
+# pod), but NO spiffe.io/identity label, so no ClusterSPIFFEID selects it and
+# no SVID exists: its fetch must be refused at the TLS HANDSHAKE — workload
+# identity, not the network, is what refuses it. install.sh seds the
+# __RELEASE_NS__ placeholder before apply.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: chudmax-unauthorized-fetcher
+  namespace: __RELEASE_NS__
+  labels:
+    app.kubernetes.io/name: chudmax-mcp
+    app.kubernetes.io/instance: chudmax-mcp
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: curl
+      image: curlimages/curl:8.10.1
+      imagePullPolicy: IfNotPresent
+      command: ["sleep", "3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]

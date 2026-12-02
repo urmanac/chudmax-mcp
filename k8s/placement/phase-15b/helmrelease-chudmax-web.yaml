@@ -1,0 +1,63 @@
+# chudmax-web 0.1.0 from the mirror, Flagger-managed:
+#   service.enabled: false  — Flagger generates the <name>, <name>-primary and
+#                             <name>-canary Services plus the HTTPRoute; the
+#                             chart's own Service would collide with them.
+#   fullnameOverride: chudmax-web — fixed object names so the Canary, the
+#                             allowlist and the metrics regex all agree.
+#   engineMode: mock        — the chart's only container-runnable mode (verified
+#                             from Strata's source: --engine strata spawns a
+#                             RESIDENT local engine process, which a web pod
+#                             cannot host); the hub reaches the outside world
+#                             through mcpConfig instead.
+#
+# THE BEARER RIDES valuesFrom (no credential in this manifest — CI greps):
+# install.sh creates Secret chudmax-web-mcp-values (key values.yaml, from
+# chudmax-releases/chudmax-mcp-auth's token without ever printing it) carrying
+# ONLY the mcpConfig value; helm-controller merges it under spec.values.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: chudmax-web
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: chudmax-web
+    namespace: flux-system
+  valuesFrom:
+    - kind: Secret
+      name: chudmax-web-mcp-values
+      valuesKey: values.yaml
+  values:
+    fullnameOverride: chudmax-web
+    image:
+      repository: ghcr.io/urmanac/chudmax/web
+      tag: 0.1.0
+    service:
+      enabled: false
+    engineMode: mock
+    port: 8080
+    # The DNS-rebinding guard is ACTIVE (no API key): every request's Host must
+    # match exactly (the port is stripped). The list covers: the route host the
+    # Gateway serves, the Flagger-generated Service DNS names in all three
+    # forms (short / .chudmax-releases / FQDN — an in-cluster curl sends the
+    # SHORT one, the webhook suite sends the mid one), and loopback for
+    # port-forwards. IP-literal Hosts (the kubelet's readiness probe sends
+    # podIP:8080) pass the guard by design (the phase-6/7 rehearsals proved it).
+    allowedHosts:
+      - web.chudmax
+      - chudmax-web
+      - chudmax-web.chudmax-releases
+      - chudmax-web.chudmax-releases.svc.cluster.local
+      - chudmax-web-primary
+      - chudmax-web-primary.chudmax-releases
+      - chudmax-web-primary.chudmax-releases.svc.cluster.local
+      - chudmax-web-canary
+      - chudmax-web-canary.chudmax-releases
+      - chudmax-web-canary.chudmax-releases.svc.cluster.local
+      - localhost
+      - 127.0.0.1

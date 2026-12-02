@@ -1,0 +1,53 @@
+# The three mirrored chart sources phase 15b installs — the SAME trust boundary
+# as the rest of the fleet (anonymous GHCR pulls, no upstream registry touched).
+# Exact-version pins: the live-fire proves THESE bytes, not a moving target.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: chudmax-web
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/chudmax-web
+  ref:
+    tag: "0.1.0"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: flagger
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/charts/flagger
+  ref:
+    tag: "1.45.0"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: loadtester
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/charts/loadtester
+  ref:
+    tag: "0.39.0"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy
