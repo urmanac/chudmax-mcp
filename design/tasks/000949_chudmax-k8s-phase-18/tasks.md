@@ -1,6 +1,6 @@
 # Implementation Tasks: Wire Live Flux Image Automation + Handover Runbook (Phase 18)
 
-- [ ] Finalize `k8s/image-automation/imageupdateautomation.yaml`: `sourceRef` → the new push GitRepository `chudmax-mcp-push`, `update.path` → `./k8s/image-automation`, `git.push.branch` stays `review/image-updates` (NEVER main)
+- [~] Finalize `k8s/image-automation/imageupdateautomation.yaml`: `sourceRef` → the new push GitRepository `chudmax-mcp-push`, `update.path` → `./k8s/image-automation`, `git.push.branch` stays `review/image-updates` (NEVER main)
 - [ ] Add `k8s/image-automation/gitrepository-push.yaml`: `GitRepository chudmax-mcp-push` (public chudmax-mcp URL, `ref.branch: main`, `secretRef: chudmax-mcp-push-auth`), applied `-n flux-system`, with the credential-isolation comment
 - [ ] Add `k8s/image-automation/values-image-policy.yaml`: marked `repository`/`tag` pairs per house image (`:name`/`:tag` marker forms; fetcher + tickets-mcp per the mcp chart's keys, web per the umbrella's values group — verify the keys against the chart sources first)
 - [ ] Write `k8s/placement/phase-18/install.sh`: preflight fail-fast (tools → kubeconfig → reachability) → receipt the two image controllers running → upsert Secret `chudmax-mcp-push-auth` (env-only, stdin manifest, never argv/printed, preserve-existing) → apply the module manifests `-n flux-system` → wait Ready → receipts incl. the boundary untouched
