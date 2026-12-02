@@ -165,3 +165,41 @@ install pulls images from quay.io/registry.k8s.io (public); the HelmRelease wait
   `serviceMonitor/monitoring/chudmax-engine...`.
 - **Honest framing** (phase-14 precedent): the scripts prove scraping/ingestion/alerts;
   they do NOT prove Grafana dashboards (disabled) or any Flagger analysis (15b).
+
+## Implementation notes (2026-12-02 — implemented on `feature/000950-phase-15a-live`)
+
+- Implemented + pushed as commit `814a9e4` (kit files + the `phase-15a` CI job);
+  `k8s/monitoring/` untouched (git status proof).
+- **The three approved live-verified catches are wired**: (1) `node-exporter-off-patch.yaml`
+  (HelmRelease merge patch, `nodeExporter.enabled=false`) applied immediately after the
+  controllers apply — before the chart artifact resolves; a lost race still converges
+  (the patch triggers an upgrade that removes the DaemonSet). (2) the metrics Secret
+  lives in `monitoring` (the ServiceMonitor's OWN namespace) with a preflight receipt;
+  (3) the engine Service label/port receipt (zero manifest edits needed).
+- **shellcheck SC1007 on the `CDPATH= cd` idiom** → replaced with an early
+  `unset CDPATH` + plain `cd -- "$(dirname -- "$0")"` (phase-13/14 avoid SCRIPT_DIR
+  entirely; keeping it was worth the two-line fix).
+- **Operator-precedence bug caught in review**: `"$(kubectl ... || true | grep x)`
+  parses as `kubectl || (true | grep x)` — the grep ONLY runs on the failure branch, so
+  the negative assert would never fire. Correct form: `"$(kubectl ... | grep x || true)`.
+- **The kubeconfig leg improved over the phase-14 idiom**: the copied shape exported
+  `/etc/rancher/k3s/k3s.yaml` unconditionally — breaking runs on hosts with ONLY
+  `~/.kube/config`. Now prefers whichever kubeconfig file exists; the accepted die
+  message (`no kubeconfig found`) is unchanged for CI.
+- **The mechanical deferral grep forced the metrictemplates FILENAME out of
+  install.sh entirely** (prose included) — it lives in the kit README only; install.sh
+  says "the Flagger MetricTemplates file". A grep over comments is not mechanical.
+- **The Prometheus CR's condition TYPE is a guess** (`Ready` may not exist across
+  operator versions) → verify.sh receipts the Prometheus STATEFULSET instead
+  (`readyReplicas`/`replicas` jsonpath) — guess-free.
+- **Local validation receipts**: bash -n ✓, shellcheck clean ✓, kustomize v5.4.3 build
+  + kubeconform v0.6.7 strict = 13/13 valid ✓, no-cluster fail-fast exercised on both
+  scripts (exit 2, accepted message, no hang) ✓, mask rules functionally proven
+  (RFC1918 classes + Bearer masked; public RFC5737 + ports untouched) ✓, the embedded
+  python parsers + query-pair splitting tested on synthetic JSON ✓.
+- **URL-encoding discipline for the Prometheus query API** (no curl; `kubectl get
+  --raw`): `(`=`%28`, `)`=`%29`, `{`=`%7B`, `}`=`%7D`, `"`=`%22`, `=`=`%3D`, `:`=`%3A`,
+  `+`=`%2B` (a literal `+` decodes as a SPACE). Family counts use `count({__name__=~"vllm:.+"})`.
+- **Query-pair parsing**: `label="${pair%%count%28*}"` + `q="count%28${pair#*count%28}"`
+  — labels carry prose/`:`; the encoded query carries no raw `:`, so the split is
+  unambiguous.
