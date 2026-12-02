@@ -3,7 +3,7 @@
 All work lands in `urmanac/chudmax-mcp` (the code repo, implementation phase):
 `k8s/placement/phase-16/` + one CI job. Nothing else in the repo changes.
 
-- [ ] Create `k8s/placement/phase-16/install.sh`:
+- [~] Create `k8s/placement/phase-16/install.sh`:
   - [ ] fail-fast preamble (kubectl + kubeconfig + helm checks, seconds, no hang; exit 2 on env/secrets)
   - [ ] require `STRATA_API_KEY` env (masked, out-of-band); preflight the engine (`chudmax-engine-chudmax-engine:8080`) and tickets (`chudmax-mcp-chudmax-mcp:8080`) Services in `chudmax-releases`
   - [ ] ensure Secret `hermes-api-key` (key `API_SERVER_KEY`) — generate + save 0600 when absent, print masked
