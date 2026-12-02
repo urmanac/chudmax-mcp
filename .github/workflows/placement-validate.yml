@@ -389,6 +389,9 @@ jobs:
           /tmp/kubeconform -strict -summary /tmp/hermes-rendered.yaml
       - name: the RFC1918 hygiene grep (the kit + this workflow)
         run: |
+          # The kit's mask rules need GNU sed (BSD/macOS sed lacks \b word
+          # boundaries) — the kit runs on the GNU-sed k3s host; a macOS local
+          # run would mangle the rules (the live-fire note).
           ! grep -rnE '(^|[^0-9.])((10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})|(172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})|(192\.168\.[0-9]{1,3}\.[0-9]{1,3}))' \
             k8s/placement/phase-16/ .github/workflows/placement-validate.yml
           echo 'hygiene OK'

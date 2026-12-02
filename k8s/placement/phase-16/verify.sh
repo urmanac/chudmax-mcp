@@ -42,7 +42,7 @@ SOURCE_NS="${SOURCE_NS:-chudmax-releases}"
 FLUX_NS="${FLUX_NS:-flux-system}"
 ENGINE_SERVICE="${ENGINE_SERVICE:-chudmax-engine-chudmax-engine}"
 ENGINE_PORT="${ENGINE_PORT:-8080}"
-ENGINE_MODEL="${ENGINE_MODEL:-Inkling-2-Mini-SQ-10.strata}"
+ENGINE_MODEL="${ENGINE_MODEL:-inkling-2-mini-sq-10}"   # the /v1/models id (`.strata` is the Prometheus-side suffix only)
 MCP_SERVICE_NAME="${MCP_SERVICE_NAME:-chudmax-mcp-chudmax-mcp}"
 HERMES_RELEASE="${HERMES_RELEASE:-hermes}"
 HERMES_PORT="${HERMES_PORT:-8642}"
@@ -90,12 +90,31 @@ wait_pod_ready() { # <pod> — bounded
   done
 }
 
+tighten_home() { # <pod> — the local-path 0777 catch + the config-key 0600 (self-healing, receipted)
+  local pod="$1" home_mode cfg_mode
+  home_mode="$(timeout 30 kubectl -n "$SOURCE_NS" exec "$pod" -- stat -c '%a' /opt/data 2>/dev/null || true)"
+  if [ "$home_mode" != "700" ]; then
+    run kubectl -n "$SOURCE_NS" exec "$pod" -- chmod 700 /opt/data
+    log "/opt/data mode was ${home_mode:-<none>} (k3s local-path mounts empty PVCs 0777 — Hermes's unsafe_control_permissions gate) — tightened to 700"
+  else
+    log "/opt/data mode: 700 (held)"
+  fi
+  cfg_mode="$(timeout 30 kubectl -n "$SOURCE_NS" exec "$pod" -- stat -c '%a' /opt/data/config.yaml 2>/dev/null || true)"
+  if [ "$cfg_mode" != "600" ]; then
+    run kubectl -n "$SOURCE_NS" exec "$pod" -- chmod 600 /opt/data/config.yaml
+    log "config.yaml mode was ${cfg_mode:-<none>} (a boot's config migration can reset it) — re-tightened to 600"
+  else
+    log "config.yaml mode: 600 (held)"
+  fi
+}
+
 log "== PHASE-16 VERIFY: hermes beside chudmax (masked — paste-safe) =="
 
 POD="$(resolve_pod)"
 [ -n "$POD" ] || die "no hermes pod found under label ${POD_LABEL} — run install.sh first" 3
 wait_pod_ready "$POD"
 log "pod ${POD}: Ready"
+tighten_home "$POD"
 
 # --- 1. the boundary receipt (phase 16 disturbed nothing) ---------------------
 gw_prog="$(kubectl -n "$FLUX_NS" get gateway "$GATEWAY" \
@@ -117,11 +136,14 @@ for route in "${FLUX_NS}/${ROUTE_WEBHOOK}" "${SOURCE_NS}/${ROUTE_TICKETS}"; do
 done
 
 # --- 2. THE REAL MODEL (the provider receipt + the completion) -----------------
-base_url="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD" -- hermes config get model.base_url 2>/dev/null | mask || true)"
-model_id="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD" -- hermes config get model.model 2>/dev/null | mask || true)"
+# `tail -n 1` strips the pnpm notice that can ride config-get output (live-fire)
+base_url="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD" -- hermes config get model.base_url 2>/dev/null | mask | tail -n 1 || true)"
+model_id="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD" -- hermes config get model.default 2>/dev/null | mask | tail -n 1 || true)"
 [ "$base_url" = "${ENGINE_URL}/v1" ] \
   || die "hermes model.base_url is '${base_url}' — expected ${ENGINE_URL}/v1 (run install.sh)" 4
-log "provider: model=${model_id:-<?>} base_url=${base_url}"
+[ "$model_id" = "$ENGINE_MODEL" ] \
+  || die "hermes model.default is '${model_id:-<none>}' — expected ${ENGINE_MODEL}; a stale stock default makes the status bar and system prompt LIE about the model (run install.sh)" 4
+log "provider: model.default=${model_id} base_url=${base_url}"
 
 health_out="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD" \
   -- sh -c "curl -fsS ${ENGINE_URL}/health" 2>&1 || true)"
@@ -185,22 +207,19 @@ log "replacement pod ${POD2}: Ready (the old pod ${POD} is gone)"
 marker2="$(timeout 30 kubectl -n "$SOURCE_NS" exec "$POD2" -- cat /opt/data/.chudmax-phase16-marker 2>/dev/null || true)"
 [ "$marker2" = "phase16-survived ${marker}" ] \
   || die "the marker did not survive the pod delete ('${marker2}') — the home was NOT on the PVC" 4
-base_url2="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD2" -- hermes config get model.base_url 2>/dev/null | mask || true)"
+base_url2="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD2" -- hermes config get model.base_url 2>/dev/null | mask | tail -n 1 || true)"
 [ "$base_url2" = "${ENGINE_URL}/v1" ] \
   || die "the provider config did not survive the pod delete ('${base_url2}')" 4
+model_id2="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD2" -- hermes config get model.default 2>/dev/null | mask | tail -n 1 || true)"
+[ "$model_id2" = "$ENGINE_MODEL" ] \
+  || die "model.default did not survive the pod delete ('${model_id2:-<none>}' — expected ${ENGINE_MODEL})" 4
 mcp2="$(timeout 90 kubectl -n "$SOURCE_NS" exec "$POD2" -- hermes mcp list 2>&1 || true)"
 printf '%s\n' "$mcp2" | mask | grep -q chudmax-tickets \
   || die "the MCP registration did not survive the pod delete — mcp list lost chudmax-tickets" 4
 volume_after="$(kubectl -n "$SOURCE_NS" get pvc "$HERMES_RELEASE" -o jsonpath='{.spec.volumeName}')"
 [ "$volume_after" = "$volume_before" ] \
   || die "the PVC's volume changed across the delete (${volume_before} → ${volume_after})" 4
-mode="$(timeout 30 kubectl -n "$SOURCE_NS" exec "$POD2" -- stat -c '%a' /opt/data/config.yaml 2>/dev/null || true)"
-if [ "$mode" != "600" ]; then
-  run kubectl -n "$SOURCE_NS" exec "$POD2" -- chmod 600 /opt/data/config.yaml
-  log "config.yaml mode was ${mode:-<none>} — re-tightened to 600 (receipt; not a failure)"
-else
-  log "config.yaml mode: 600 (held)"
-fi
+tighten_home "$POD2"
 
-log "SURVIVAL OK: marker + provider config + MCP registration on the SAME PV (${volume_before}) across pod delete ${POD} → ${POD2}"
+log "SURVIVAL OK: marker + provider config (model.default + model.base_url) + MCP registration on the SAME PV (${volume_before}) across pod delete ${POD} → ${POD2}"
 log "VERIFY OK — all three proofs green (real model, MCP tool call, pod-delete PVC survival)"

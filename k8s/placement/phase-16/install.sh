@@ -26,8 +26,10 @@
 #   3. THE ENGINE: Service chudmax-engine-chudmax-engine:8080 — the live
 #      Strata GPU model, OpenAI-compatible /v1 with `Authorization: Bearer
 #      <STRATA_API_KEY>` (api_key=true). /health is unauthenticated;
-#      /v1/models REQUIRES the bearer. The live preset runs 81920 context, so
-#      the 65536 floor fits comfortably.
+#      /v1/models REQUIRES the bearer and advertises the id
+#      `inkling-2-mini-sq-10` (lowercase, NO `.strata` suffix — that suffix
+#      is the Prometheus-side job shape only). The live preset runs 81920
+#      context, so the 65536 floor fits comfortably.
 #   4. THE MCP: Service chudmax-mcp-chudmax-mcp:8080/mcp — bearer token from
 #      Secret chudmax-mcp-auth (key `token`). The pod reads the token via the
 #      CHUDMAX_TICKETS_TOKEN env (extraEnv valueFrom → that Secret) and
@@ -40,6 +42,17 @@
 #      (the phase-9 rehearsal's finding) — install.sh waits only for the pod
 #      Running + the stage2-seeded config.yaml, seeds IMMEDIATELY, then
 #      restarts for the one deterministic converged boot.
+#   6. THE SEED MECHANICS (live-fire 2026-12-02): the image ships
+#      `ruamel.yaml`, NOT PyYAML (`import yaml` → ModuleNotFoundError), and
+#      plain `python3` execs run as ROOT — root-written config.yaml is
+#      unreadable to the supervised UID 10000. The seed therefore execs
+#      `/command/s6-setuidgid hermes /opt/hermes/.venv/bin/python3 -`. The
+#      active model reads/writes `model.default` (NOT `model.model`; the
+#      stock default is anthropic/claude-opus-4.6 — left alone, the TUI
+#      status bar and system prompt LIE about which model is talking). And
+#      k3s local-path mounts EMPTY PVCs as mode 0777, tripping Hermes's
+#      security gate (`unsafe_control_permissions`) — the seed tightens
+#      HERMES_HOME to 0700 beside config.yaml's 0600.
 set -euo pipefail
 
 die() { printf 'FATAL: %s\n' "$1" >&2; exit "${2:-1}"; }
@@ -64,7 +77,7 @@ run() { set +e; "$@" 2>&1 | mask; local rc=${PIPESTATUS[0]}; set -e; return "$rc
 SOURCE_NS="${SOURCE_NS:-chudmax-releases}"
 ENGINE_SERVICE="${ENGINE_SERVICE:-chudmax-engine-chudmax-engine}"
 ENGINE_PORT="${ENGINE_PORT:-8080}"
-ENGINE_MODEL="${ENGINE_MODEL:-Inkling-2-Mini-SQ-10.strata}"
+ENGINE_MODEL="${ENGINE_MODEL:-inkling-2-mini-sq-10}"   # the /v1/models id (`.strata` is the Prometheus-side suffix only)
 MCP_SERVICE_NAME="${MCP_SERVICE_NAME:-chudmax-mcp-chudmax-mcp}"
 MCP_PORT="${MCP_PORT:-8080}"
 MCP_AUTH_SECRET="${MCP_AUTH_SECRET:-chudmax-mcp-auth}"
@@ -210,14 +223,19 @@ log "stage2 seed landed (config.yaml exists)"
 # --- 6. the seed: one stdin script (the key NEVER rides argv — the reviewer
 #        note: kubectl exec -i via stdin, umask 077 — no kubectl cp) ---------
 SEED_PY="$(cat <<PY
-import os, yaml
+import os
+from ruamel.yaml import YAML
 home = os.environ.get("HERMES_HOME", "/opt/data")
 p = os.path.join(home, "config.yaml")
+yml = YAML()
+yml.preserve_quotes = True
 with open(p) as f:
-    cfg = yaml.safe_load(f) or {}
-cfg.setdefault("model", {})
+    cfg = yml.load(f) or {}
+stale = cfg.setdefault("model", {}).pop("model", None)
+if stale is not None:
+    print("removed stale model.model:", stale)
 cfg["model"]["provider"] = "custom"
-cfg["model"]["model"] = "${ENGINE_MODEL}"
+cfg["model"]["default"] = "${ENGINE_MODEL}"
 cfg["model"]["base_url"] = "${ENGINE_URL}/v1"
 cfg["model"]["api_key"] = "${STRATA_API_KEY}"
 cfg["model"]["ollama_num_ctx"] = 65536
@@ -227,8 +245,9 @@ cfg.setdefault("mcp_servers", {})["chudmax-tickets"] = {
     "headers": {"Authorization": "Bearer \${CHUDMAX_TICKETS_TOKEN}"},
 }
 with open(p, "w") as f:
-    yaml.safe_dump(cfg, f, sort_keys=False)
+    yml.dump(cfg, f)
 os.chmod(p, 0o600)
+os.chmod(home, 0o700)
 print("seeded:", p)
 PY
 )"
@@ -238,14 +257,15 @@ printf 's/%s/<MASKED>/g\n' "$esc_strata" >> "$MASK_FILE"
 
 seeded=""
 for _ in 1 2 3; do
-  if printf '%s' "$SEED_PY" | timeout 60 kubectl -n "$SOURCE_NS" exec -i "$POD" -- python3 - 2>&1 | mask | grep -q seeded; then
+  if printf '%s' "$SEED_PY" | timeout 60 kubectl -n "$SOURCE_NS" exec -i "$POD" -- \
+    /command/s6-setuidgid hermes /opt/hermes/.venv/bin/python3 - 2>&1 | mask | grep -q seeded; then
     seeded="ok"
     break
   fi
   sleep 5
 done
-[ -n "$seeded" ] || die "the config seed failed after retries (python3/yaml missing in the pod?) — see the output above" 3
-log "seeded: provider=${ENGINE_MODEL} @ ${ENGINE_URL}/v1, mcp_servers.chudmax-tickets=${MCP_URL} (token via \${CHUDMAX_TICKETS_TOKEN}), 65536 ctx floor, config.yaml 0600"
+[ -n "$seeded" ] || die "the config seed failed after retries (ruamel.yaml / the venv python missing in the pod?) — see the output above" 3
+log "seeded: model.default=${ENGINE_MODEL} @ ${ENGINE_URL}/v1, mcp_servers.chudmax-tickets=${MCP_URL} (token via \${CHUDMAX_TICKETS_TOKEN}), 65536 ctx floor, HERMES_HOME 0700 + config.yaml 0600 (s6-setuidgid hermes — hermes-owned, not root)"
 
 # --- 7. the model-id confirmation (the engine's bearer-gated /v1/models —
 #        through stdin, not argv) ---------------------------------------------
@@ -287,6 +307,8 @@ run kubectl -n "$SOURCE_NS" rollout status deployment "$HERMES_RELEASE" --timeou
 
 # --- 10. the receipts ----------------------------------------------------------
 pod2="$(resolve_pod)"
+home_mode="$(timeout 30 kubectl -n "$SOURCE_NS" exec "$pod2" -- stat -c '%a' /opt/data 2>/dev/null || true)"
+[ "$home_mode" = "700" ] || { timeout 30 kubectl -n "$SOURCE_NS" exec "$pod2" -- chmod 700 /opt/data || true; }
 mode="$(timeout 30 kubectl -n "$SOURCE_NS" exec "$pod2" -- stat -c '%a' /opt/data/config.yaml 2>/dev/null || true)"
 [ "$mode" = "600" ] || { timeout 30 kubectl -n "$SOURCE_NS" exec "$pod2" -- chmod 600 /opt/data/config.yaml || true; }
 base_url="$(timeout 30 kubectl -n "$SOURCE_NS" exec "$pod2" -- hermes config get model.base_url 2>/dev/null | mask || true)"

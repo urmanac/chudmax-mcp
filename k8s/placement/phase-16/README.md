@@ -6,10 +6,11 @@ installs beside the chudmax stack on the live scratch k3s cluster — release
 StorageClass (`local-path`), the OpenAI-compatible API server (:8642)
 cluster-internal behind a bearer Secret, the provider pointed at the LIVE
 Strata engine Service, and the live bearer-authenticated tickets MCP server
-registered. The kit proves, on the real cluster: **Hermes answers from
-chudmax's real model**, **an MCP tool call actually executes through the
-agent**, and **a pod delete loses no HERMES_HOME state on the PVC**. Spec:
-helix-specs `design/tasks/000947_chudmax-k8s-phase-16/`.
+registered. The kit PROVED, on the real cluster (live-fire 2026-12-02,
+sanitized receipts in `receipts.md`): **Hermes answers from chudmax's real
+model**, **an MCP tool call actually executes through the agent**, and **a
+pod delete loses no HERMES_HOME state on the PVC** — with the Gateway
+boundary undisturbed. Spec: helix-specs `design/tasks/000947_chudmax-k8s-phase-16/`.
 
 **The chart decision (receipted 2026-12-02): STAY on
 `oci://ghcr.io/urmanac/hermes-agent:0.1.0`** — the phase-9 MVP chart,
@@ -68,11 +69,13 @@ default ingress NetworkPolicy admits hermes unchanged):
   hermes gateway ──(Streamable HTTP /mcp)───────► Service chudmax-mcp-chudmax-mcp :8080/mcp
 ```
 
-The engine is the live Strata GPU model (`Inkling-2-Mini-SQ-10.strata`;
-`/v1` requires `Authorization: Bearer <STRATA_API_KEY>`, `/health` is
-unauthenticated, live preset runs 81920 context — the seeded 65536 floor
-fits). The tickets MCP token comes from Secret `chudmax-mcp-auth` (key
-`token`) — DISTINCT from the STRATA key (the phase-14/15a boundary).
+The engine is the live Strata GPU model (`/v1/models` advertises the id
+`inkling-2-mini-sq-10` — lowercase, NO `.strata` suffix; that suffix is the
+Prometheus-side job shape only; `/v1` requires `Authorization: Bearer
+<STRATA_API_KEY>`, `/health` is unauthenticated, live preset runs 81920
+context — the seeded 65536 floor fits). The tickets MCP token comes from
+Secret `chudmax-mcp-auth` (key `token`) — DISTINCT from the STRATA key (the
+phase-14/15a boundary).
 
 ## The two secrets and where they live (the phase's hygiene design)
 
@@ -81,24 +84,27 @@ fits). The tickets MCP token comes from Secret `chudmax-mcp-auth` (key
   `chudmax-mcp-auth`) and config.yaml stores ONLY the `${ENV}` ref —
   `Authorization: Bearer ${CHUDMAX_TICKETS_TOKEN}` (the upstream
   header-template shape; upstream's own MCP redaction code is built around
-  exactly this shape). **Fallback** (receipted-by-construction gate): if the
-  live v0.23.5 does not resolve the ref at connect time, `hermes mcp test
-  chudmax-tickets` 401s and install.sh dies with the instruction — re-seed
-  the header with the LITERAL token (the same stdin seed; chmod 600 after).
+  exactly this shape). **LIVE-RECEIPTED: the ref resolved on v0.23.5**
+  (`hermes mcp test chudmax-tickets` → connected); the literal-token
+  fallback remains documented for future upgrades.
 - **The STRATA key rides config.yaml on the PVC** (`model.api_key` is a
   config value; there is no verified env-ref path for it) — the phase-14
   install-record discipline applies: `chmod 600` after the seed (install.sh
   does it; verify.sh re-tightens if a boot's config migration reset it).
   The key reaches the pod through `kubectl exec -i` stdin (never argv).
 
-The seed itself is ONE python heredoc through `kubectl exec -i -- python3 -`
-(the image is python-native; pyyaml aboard) writing the receipted key shapes
-from the phase-9 rehearsal + the upstream MCP docs:
+The seed itself is ONE python heredoc through `kubectl exec -i --
+/command/s6-setuidgid hermes /opt/hermes/.venv/bin/python3 -` — the image
+ships `ruamel.yaml`, NOT PyYAML, and plain `python3` execs run as root
+(root-written config.yaml is unreadable to the supervised UID 10000; the
+s6-setuidgid + venv-python shape keeps the file hermes-owned). It writes the
+receipted key shapes (phase-9 rehearsal + the upstream MCP docs + the
+live-fire catches):
 
 ```yaml
 model:
   provider: custom
-  model: Inkling-2-Mini-SQ-10.strata
+  default: inkling-2-mini-sq-10          # the ACTIVE model reads/writes model.default
   base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
   api_key: <the STRATA key — 0600 file>
   ollama_num_ctx: 65536
@@ -111,6 +117,12 @@ mcp_servers:
     headers:
       Authorization: "Bearer ${CHUDMAX_TICKETS_TOKEN}"
 ```
+
+and tightens permissions in the same write: `HERMES_HOME` → 0700 (k3s
+local-path mounts EMPTY PVCs as 0777, which trips Hermes's
+`unsafe_control_permissions` security gate) and `config.yaml` → 0600. A
+stale `model.model` key (the pre-fix seed's spelling) is popped and
+receipted.
 
 ## The boot race (why install.sh seeds before readiness)
 
@@ -128,7 +140,7 @@ the deterministic converged boot. Reruns are the same flow (idempotent).
 |---|---|---|
 | `SOURCE_NS` | `chudmax-releases` | the install namespace (with the mcp release) |
 | `ENGINE_SERVICE` / `ENGINE_PORT` | `chudmax-engine-chudmax-engine` / `8080` | the live engine Service |
-| `ENGINE_MODEL` | `Inkling-2-Mini-SQ-10.strata` | confirmed against the engine's bearer-gated `/v1/models` |
+| `ENGINE_MODEL` | `inkling-2-mini-sq-10` | confirmed against the engine's bearer-gated `/v1/models` (the id there has NO `.strata` suffix) |
 | `STRATA_API_KEY` | (env, or Secret `chudmax-engine-metrics-auth` in `monitoring`) | the engine bearer — never printed, never in argv |
 | `MCP_SERVICE_NAME` / `MCP_PORT` | `chudmax-mcp-chudmax-mcp` / `8080` | the live tickets server |
 | `MCP_AUTH_SECRET` | `chudmax-mcp-auth` | the token Secret (key `token`) |
@@ -154,6 +166,8 @@ reachability, seconds, no hang).
    mcp_chudmax_tickets_repo_facts …" --run-budget 240 --max-turns 8`
    (non-TTY under exec → answers and exits); the transcript must contain the
    `mcp_chudmax_tickets_*` tool name — a model-driven act, not a scripted one.
+   LIVE-RECEIPTED: 29s, 8 messages, 6 tool calls, the verbatim
+   `origin revision: main@sha1:…` (the cluster's artifact).
 3. **Pod-delete PVC survival** — the PV identity, a 0600 marker, the provider
    config and the MCP registration read back IDENTICAL from the replacement
    pod; the PVC's volumeName unchanged; config.yaml re-tightened to 600.
@@ -162,9 +176,27 @@ Plus the boundary receipt: Gateway `chudmax-gateway` Programmed=True and
 BOTH existing HTTPRoutes (`flux-webhook-receiver`, `chudmax-tickets`)
 Accepted/ResolvedRefs=True — phase 16 disturbed nothing.
 
-## The gotchas (each one sourced)
+## The gotchas (each one receipted — three by the 2026-12-02 live-fire)
 
 - **The image tag carries the `v`** — `v0.23.5`; a bare `0.23.5` 404s.
+- **The image ships `ruamel.yaml`, NOT PyYAML** — a seed script doing
+  `import yaml` dies with ModuleNotFoundError; and a plain `python3` exec
+  runs as ROOT, leaving root-owned files the supervised UID 10000 cannot
+  read. The seed execs `/command/s6-setuidgid hermes
+  /opt/hermes/.venv/bin/python3 -` (the `hermes` CLI shim drops privileges
+  on its own — only raw python3 needed the fix).
+- **The active model key is `model.default`** (NOT `model.model`) — the
+  stock default is `anthropic/claude-opus-4.6`; left alone, the TUI status
+  bar and the system prompt claim claude-opus-4.6 while the wire talks to
+  Strata `inkling-2-mini-sq-10`. The seed sets `model.default` and pops a
+  stale `model.model`; verify.sh asserts the readback (`tail -n 1` strips
+  the pnpm notice that can ride `hermes config get` output).
+- **k3s local-path mounts EMPTY PVCs as mode 0777** — Hermes's security
+  gate (`unsafe_control_permissions: /opt/data has mode 0777, writable by
+  another user`) trips on it; the seed tightens `/opt/data` to 0700 beside
+  config.yaml's 0600 (verify.sh re-tightens + receipts if a boot resets it).
+- **The mask rules need GNU sed** — BSD/macOS sed lacks `\b` word
+  boundaries and would mangle the rules; fine on the GNU-sed k3s host.
 - **`Recreate`, never RollingUpdate** — two gateways on one SQLite data
   directory is upstream-forbidden; the RWO PVC enforces it anyway.
 - **No mounted config.yaml** — hermes runs config migrations against it and
@@ -182,13 +214,14 @@ Accepted/ResolvedRefs=True — phase 16 disturbed nothing.
 
 ## Honest framing
 
-The scripts prove (on the live cluster): the release/image actually aboard,
+PROVEN LIVE (2026-12-02, `receipts.md`): the release/image actually aboard,
 the provider pointed at the live engine with a real completion returned, an
-MCP tool call executing through the agent, the boundary undisturbed, and the
-pod-delete survival of the whole HERMES_HOME on the same PV. **NOT proven by
-the scripts:** the STRATA key actually reaching the wire as a Bearer header
-(the `/v1/models` confirmation proves the key VALID, the completion proves
-the path end-to-end); long-run memory/cron behavior (a durable-resident
-phase); TLS on :443 (phase 15's surface, unchanged); node-loss survival
-(phase 20+, the MetalLB/BGP trade). The coordinator pastes the sanitized
-receipts back; the final PR opens only after live-fire.
+MCP tool call executing through the agent (the verbatim cluster-artifact
+receipt), the boundary undisturbed, and the pod-delete survival of the whole
+HERMES_HOME on the same PV — with the `${ENV}` MCP header resolving on
+v0.23.5 and the local-path 0777 catch handled. **NOT proven (unchanged
+facts):** long-run memory/cron behavior (a durable-resident phase), TLS on
+:443 (phase 15's surface, unchanged), node-loss survival (phase 20+, the
+MetalLB/BGP trade), and the STRATA key's wire shape beyond the end-to-end
+proof (the completion covers it). The PR opens with these receipts; the
+coordinator re-runs the kit only if the cluster drifts.
