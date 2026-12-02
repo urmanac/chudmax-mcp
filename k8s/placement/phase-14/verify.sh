@@ -7,7 +7,7 @@
 # Rerunnable. Printed output is masked (the node IP + any RFC1918 + ANY
 # `Bearer <value>`); the bearer token NEVER prints — the probe pods mount the
 # Secret (the phase-12 pattern), list_tickets response bodies (private data)
-# never print — the body check runs in-pod, and the launch-config check greps
+# never print — the body check runs in-pod, and the install-record check greps
 # presence only.
 #
 # The receipts:
@@ -29,8 +29,10 @@
 #   drills      — delete the Traefik pod AND the mcp pod in turn: the address
 #                 (the node IP) is unchanged, the surface recovers (re-proven
 #                 at 0.1.1 — the upgrade is exactly the change that could break it)
-#   config      — the human's ACTIVE launch config carries the chudmax-tickets
-#                 entry (url + the Bearer header; the value never prints)
+#   config      — the human's MODEL INSTALL RECORD
+#                 (~/.local/share/strata/install/strata-<model>.json) carries
+#                 the chudmax-tickets entry (url + the Bearer header; the value
+#                 never prints) and is chmod 600 (the perms receipt)
 #
 # Exit codes: 2 = env/usage, 3 = preflight/gate, 4 = a receipt failed.
 set -euo pipefail
@@ -45,11 +47,11 @@ ROUTE="${ROUTE:-chudmax-tickets}"
 GATEWAY="${GATEWAY:-chudmax-gateway}"
 CHART_VERSION="${CHART_VERSION:-0.1.1}"
 NODE_IP="${NODE_IP:-}"
-LAUNCH_CONFIG="${LAUNCH_CONFIG:-}"
+INSTALL_RECORD="${INSTALL_RECORD:-}"
 
 die() { printf 'FATAL: %s\n' "$1" >&2; exit "${2:-1}"; }
 
-# The mask rules: the RFC1918 catch-alls + the bearer rule (the launch config
+# The mask rules: the RFC1918 catch-alls + the bearer rule (the install record
 # carries the real token — nothing that ever touches it may print it). The
 # node-IP rule is APPENDED when the address is derived. `sed -f` reads the
 # rules from the temp file — the script and its input must not share stdin.
@@ -333,30 +335,37 @@ fi
 log "drill 2/2 PASSED: the mcp pod moved; the address unchanged; the surface recovered bearer-authenticated"
 
 # --- 6. the config check: the human's one edit, verified --------------------------
-log "== the config check: the engine's ACTIVE launch config carries the chudmax-tickets entry =="
-launch_dir="${HOME}/.local/state/strata/launch"
-if [ -z "$LAUNCH_CONFIG" ]; then
-  for f in "$launch_dir"/*.json; do
+# The DURABLE edit target is the MODEL INSTALL RECORD
+# (~/.local/share/strata/install/strata-<model>.json — the active installs are
+# the ones ~/.config/strata/settings.json lists under 'installs'). The launch
+# file (~/.local/state/strata/launch/<preset>.json) is REBUILT by 'strata
+# launch' from the record on every run (the T-0023 lesson, verified live) —
+# it is never the target and never checked.
+log "== the config check: the engine's MODEL INSTALL RECORD carries the chudmax-tickets entry =="
+install_dir="${HOME}/.local/share/strata/install"
+if [ -z "$INSTALL_RECORD" ]; then
+  for f in "$install_dir"/strata-*.json; do
     [ -e "$f" ] || continue
-    case "$(basename "$f")" in strata-*) continue ;; esac
-    LAUNCH_CONFIG="$f"
-    break
+    if grep -qs 'chudmax-tickets' "$f"; then
+      INSTALL_RECORD="$f"
+      break
+    fi
   done
 fi
-if [ -z "$LAUNCH_CONFIG" ] || [ ! -f "$LAUNCH_CONFIG" ]; then
-  die "no active launch config found (${launch_dir}/<preset>.json; set LAUNCH_CONFIG=<path> if the engine runs as another user) — the generated strata-*.json files are NOT the target ('strata launch' overwrites them)" 3
+if [ -z "$INSTALL_RECORD" ] || [ ! -f "$INSTALL_RECORD" ]; then
+  die "no install record carrying the chudmax-tickets entry found (${install_dir}/strata-<model>.json; set INSTALL_RECORD=<path> if the engine runs as another user; the ACTIVE installs are the ones ~/.config/strata/settings.json lists under 'installs'). THE LAUNCH FILE ~/.local/state/strata/launch/<preset>.json IS NOT THE TARGET — 'strata launch' rebuilds it from the record on every run (the T-0023 lesson)" 3
 fi
-log "the launch config: ${LAUNCH_CONFIG}"
+log "the install record: ${INSTALL_RECORD}"
 
-# Presence checks — grep only; the file carries the real token, nothing prints.
-grep -q 'chudmax-tickets' "$LAUNCH_CONFIG" \
-  || die "the launch config carries no chudmax-tickets entry — merge the cutover.sh snippet (under mcp_servers / mcpServers / mcp — adopt.py preserves all three spellings) and restart the engine" 4
-grep -q "http://${MCP_HOSTNAME}/mcp" "$LAUNCH_CONFIG" \
-  || die "the launch config carries no http://${MCP_HOSTNAME}/mcp url — the phase-13 route is hostname-gated (Host: ${MCP_HOSTNAME}); other URLs do not match the route" 4
+# Presence checks — grep only; the record carries the real token, nothing prints.
+grep -q 'chudmax-tickets' "$INSTALL_RECORD" \
+  || die "the install record carries no chudmax-tickets entry — merge the cutover.sh snippet (under mcp_servers / mcpServers / mcp — adopt.py preserves all three spellings) and restart the engine" 4
+grep -q "http://${MCP_HOSTNAME}/mcp" "$INSTALL_RECORD" \
+  || die "the install record carries no http://${MCP_HOSTNAME}/mcp url — the phase-13 route is hostname-gated (Host: ${MCP_HOSTNAME}); other URLs do not match the route" 4
 
 if command -v python3 >/dev/null 2>&1; then
   want_url="http://${MCP_HOSTNAME}/mcp"
-  if python3 - "$LAUNCH_CONFIG" "$want_url" <<'PY'
+  if python3 - "$INSTALL_RECORD" "$want_url" <<'PY'
 import json, sys
 path, want_url = sys.argv[1], sys.argv[2]
 with open(path) as fh:
@@ -380,19 +389,29 @@ PY
   then
     log "config receipt: the chudmax-tickets entry is present and JSON-valid (url + the Bearer header; the value never printed)"
   else
-    die "the launch config does not parse as JSON, or the chudmax-tickets entry is malformed (the merge went wrong?) — fix the edit and re-run" 4
+    die "the install record does not parse as JSON, or the chudmax-tickets entry is malformed (the merge went wrong?) — fix the edit and re-run" 4
   fi
 else
-  grep -q 'Bearer' "$LAUNCH_CONFIG" \
-    || die "the launch config carries no Bearer-shaped Authorization header (python3 absent — the grep-shape fallback)" 4
+  grep -q 'Bearer' "$INSTALL_RECORD" \
+    || die "the install record carries no Bearer-shaped Authorization header (python3 absent — the grep-shape fallback)" 4
   log "config receipt (grep-shape — python3 absent on this host): the entry, the url, and the Bearer header are present (the value never printed)"
 fi
+
+# The perms invariant: the record now holds the bearer header (the Secret's
+# value) — group/other must be closed (chmod 600; the cutover instructions ask
+# for it, and the already-carrying records were chmod'd on the way in).
+rec_perm="$(stat -c '%a' "$INSTALL_RECORD" 2>/dev/null || true)"
+case "$rec_perm" in
+  *00) log "perms receipt: the install record is ${rec_perm} (group/other closed — the bearer header's home is 600)" ;;
+  *) die "the install record's perms are ${rec_perm}, not 600 — the file holds the Authorization: Bearer header (the Secret's value): chmod 600 ${INSTALL_RECORD}, then re-run" 4 ;;
+esac
 
 # --- 7. the engine-side receipt (the human's tool call — the live-fire proof) -----
 log "== the engine-side receipt (the human runs this — the scripts cannot drive the engine) =="
 log "the cutover's final proof is a tool call THROUGH the restarted engine:"
 log "  1. in a Strata session on the host, ask the engine to list tickets via chudmax-tickets"
-log "     (the hub's registered-by-url server — the restart must have picked the entry up)"
+log "     (the hub's registered-by-url server — the restart rebuilt the launch file from the"
+log "     install record, which is how the entry reached the hub)"
 log "  2. the answer's repo_facts origin should report the CLUSTER's artifact revision (the pod's"
 log "     mounted copy — the Flux-synced main@sha1:…), NOT the host clone's HEAD: that is the"
 log "     T-0024/T-0027 close-out's proof point — the engine no longer depends on the host clone's"
@@ -403,6 +422,6 @@ log "     receipts record codes + facts, never bodies, never tokens)"
 # --- the receipt -----------------------------------------------------------------
 log "== RECEIPT (masked — paste-safe) =="
 log "PROVEN: the release on ${CHART_VERSION} (the image receipt), the desync fix through the Gateway (200/401/200 on ONE pooled connection), the boundary re-proven at ${CHART_VERSION} (a/a2:404, b-with-body:401, c:200+body, d:404), the webhook coexistence (fail-closed 400), exactly-two route inventory, pod-move survival (both pods, the address unchanged)"
-log "CONFIG: the active launch config (${LAUNCH_CONFIG}) carries the chudmax-tickets url entry (shape-verified; the token never printed)"
+log "CONFIG: the model install record (${INSTALL_RECORD}) carries the chudmax-tickets url entry (shape-verified, chmod 600; the token never printed)"
 log "NOT proven here: the engine actually CALLING through the hub (the human's tool-call receipt — the instructions above); node-loss survival (the MetalLB/BGP trade, phase 20+); TLS on :443 (phase 15); mTLS (phase 17)"
 log "exit 0: the post-cutover proof is in the receipts above"

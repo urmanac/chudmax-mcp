@@ -16,11 +16,17 @@ helix-specs `design/tasks/000945_chudmax-k8s-phase-14/`.
    with `url` + `headers` (`Authorization: Bearer <token>`), accepts plain
    `application/json` without `Mcp-Session-Id`, and handles 202 empty-body
    notifications. **No engine code change exists in this phase.**
-2. **The edit survives re-adopts** (`verified-here`, Strata 0.1.70):
-   `strata_cli/launch/adopt.py` preserves `mcp_servers`/`mcpServers`/`mcp`
-   across re-adopts **in the ACTIVE launch config**
-   (`~/.local/state/strata/launch/<preset>.json`) — NOT the generated
-   `strata-<preset>.json` that `strata launch` overwrites.
+2. **The durable edit target is the MODEL INSTALL RECORD** (the T-0023 lesson,
+   verified live 2026-12-02): the launch file
+   `~/.local/state/strata/launch/<preset>.json` is **REBUILT by `strata launch`
+   from the model's install record on EVERY run** — an edit there survives
+   nothing. The install records
+   (`~/.local/share/strata/install/strata-<model>.json`; the active ones are
+   listed in `~/.config/strata/settings.json` under `installs`) persist across
+   launches, and `strata_cli/launch/adopt.py` preserves the
+   `mcp_servers`/`mcpServers`/`mcp` keys across re-adopts (`verified-here`,
+   Strata 0.1.70). The record holds the bearer header after the edit —
+   **chmod 600 it**.
 3. **tickets-mcp v0.1.1 fixes the keep-alive desync** (PR #16): the 401 path
    closes the HTTP/1.1 connection, so a body-carrying unauthorized POST no
    longer poisons Traefik's pooled backend connections (the phase-13
@@ -39,7 +45,8 @@ IP and any RFC1918 address print as `<RFC1918>`/`<NODE-IP>`, and ANY
 `Bearer <value>` prints as `Bearer <MASKED>`** — pasting is safe by
 construction. Still: never type a raw address or token into any file, commit,
 or screenshot; the snippet file (below) carries the real token and is **never
-pasted**.
+pasted**. The install record carries the token too after the edit —
+`chmod 600` it (enforced by `verify.sh`).
 
 ## The run order
 
@@ -47,9 +54,11 @@ pasted**.
 # 1. the upgrade + the desync proof + the edit prep (rerunnable)
 ./cutover.sh
 
-# 2. THE HUMAN'S ONE EDIT: merge the snippet into the active launch config,
-#    make sure `chudmax` resolves (the /etc/hosts line if not), restart the
-#    engine — cutover.sh prints the exact instructions
+# 2. THE HUMAN'S ONE EDIT: merge the snippet into the MODEL INSTALL RECORD
+#    (~/.local/share/strata/install/strata-<model>.json — NEVER the launch
+#    file, which 'strata launch' rebuilds from the record), chmod 600 the
+#    record, make sure `chudmax` resolves (the /etc/hosts line if not),
+#    restart the engine — cutover.sh prints the exact instructions
 
 # 3. the post-cutover proof (rerunnable)
 ./verify.sh
@@ -59,9 +68,13 @@ pasted**.
 
 ```
 the engine host (Strata — the k3s node itself)
-  │  NEW: the ACTIVE launch config (~/.local/state/strata/launch/<preset>.json)
+  │  NEW: the MODEL INSTALL RECORD
+  │       (~/.local/share/strata/install/strata-<model>.json; the active installs
+  │       are listed in ~/.config/strata/settings.json under 'installs')
   │       mcp_servers.chudmax-tickets = { url: http://chudmax/mcp,
   │                                      headers: { Authorization: Bearer <the Secret's token> } }
+  │       (the launch file is REBUILT from the record by 'strata launch' —
+  │        the record is the durable home; chmod 600 after the edit)
   ▼
 http://chudmax/mcp  (the phase-13 stable address — the node IP :80, UNCHANGED)
   ──► Traefik (hostNetwork :80 — the phase-12 install)
@@ -95,11 +108,15 @@ home — default `~/chudmax-phase14-snippet.json`, override with
 }
 ```
 
-Merge it into the ACTIVE launch config under whichever of the three preserved
-key spellings the file already uses — `mcp_servers`, `mcpServers`, or `mcp`
-(create `mcp_servers` if absent). **The generated-file trap:** an edit in the
-generated `strata-<preset>.json` survives nothing — `strata launch` overwrites
-it on every run; only the active config's preserved keys survive re-adopts.
+Merge it into the MODEL INSTALL RECORD of the model you run —
+`~/.local/share/strata/install/strata-<model>.json` — under whichever of the
+three preserved key spellings the record already uses — `mcp_servers`,
+`mcpServers`, or `mcp` (create `mcp_servers` if absent). **The launch-file
+trap (the T-0023 lesson, verified live):** `strata launch` REBUILDS
+`~/.local/state/strata/launch/<preset>.json` from the install record on every
+run — editing the launch file directly survives nothing. **chmod 600 the
+record after the edit:** it now holds the `Authorization: Bearer` header (the
+Secret's value); `verify.sh` enforces the perms.
 
 No `transport` field is needed (HttpTransport is the native Streamable-HTTP
 client), no session-id handshake (plain `application/json` accepted), 202
@@ -169,7 +186,7 @@ works (an `/etc/hosts` line or the LAN resolver).
 | `CHART_REF` / `CHART_VERSION` | `oci://ghcr.io/urmanac/chudmax-mcp` / `0.1.1` | the published package |
 | `RELEASE` | `chudmax-mcp` | the helm release |
 | `SNIPPET_PATH` | `~/chudmax-phase14-snippet.json` | the ready-to-merge entry (0600) |
-| `LAUNCH_CONFIG` | auto-detected | verify.sh: the active launch config's path (set when the engine runs as another user) |
+| `INSTALL_RECORD` | auto-detected | verify.sh: the install record's path (set when the engine runs as another user) |
 | `NODE_IP` | derived | the node's InternalIP (the dialable address); override to pin |
 
 Exit codes: 2 = environment/secrets, 3 = gate/convergence, 4 = a receipt
@@ -178,9 +195,15 @@ reachability, seconds, no hang).
 
 ## The gotchas (each one receipted somewhere)
 
-- **The generated-file trap:** `strata launch` regenerates
-  `strata-<preset>.json` — only the ACTIVE launch config's preserved keys
-  (`mcp_servers`/`mcpServers`/`mcp`) survive re-adopts.
+- **The launch-file trap (the T-0023 lesson, verified live):** `strata launch`
+  rebuilds `~/.local/state/strata/launch/<preset>.json` from the model install
+  record on EVERY run — never edit the launch file; the install record is the
+  durable home of the entry (and the rebuild is how the entry reaches the hub
+  after the restart).
+- **The bearer-header perms invariant:** the install record holds the
+  `Authorization: Bearer` header after the edit — `chmod 600` it (the kit
+  chmod's already-carrying records on the way in); `verify.sh` dies on a
+  group/other-readable record.
 - **The values-mode trap:** `--reuse-values` on a chart-default change keeps
   the old images (the 501 lesson). The image assertion is the gate.
 - **The Service-name trap:** any `sync-install.sh` re-run (the
@@ -199,7 +222,8 @@ This kit proves (all through the real Gateway): the release actually on 0.1.1
 (the image assertion), the desync fix (200/401/200 on one pooled connection),
 the phase-13 boundary re-proven at 0.1.1 with bodies (404/401/200/404), the
 webhook coexistence, the exactly-two route inventory, and pod-move survival at
-0.1.1. **NOT proven by the scripts:** the engine actually CALLING through the
+0.1.1; plus the model install record carrying the entry (shape-verified,
+chmod 600). **NOT proven by the scripts:** the engine actually CALLING through the
 hub after the restart — that is the human's tool-call receipt (verify.sh
 prints the instructions; `repo_facts`' origin should report the CLUSTER's
 artifact revision, not the host clone's HEAD — the T-0024/T-0027 proof point).
