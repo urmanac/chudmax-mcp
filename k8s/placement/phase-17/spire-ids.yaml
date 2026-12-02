@@ -1,0 +1,34 @@
+# ClusterSPIFFEIDs for phase 17 (T-0037): the SPIRE chart's default
+# ClusterSPIFFEID is DISABLED at install (least privilege — exactly two
+# identities are minted). install.sh seds the __TRUST_DOMAIN__ and
+# __RELEASE_NS__ placeholders before apply; the className must match the
+# spire chart's SPIRE server class (the Flux e2e's value: spire-system-spire).
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: flux-source-watcher
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://__TRUST_DOMAIN__/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels:
+      app: source-watcher
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: flux-system
+---
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: chudmax-fetcher
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://__TRUST_DOMAIN__/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  # The chart adds this label ONLY when fetcher.tls.enabled — mTLS-off
+  # installs are never selected, never minted an SVID.
+  podSelector:
+    matchLabels:
+      spiffe.io/identity: "true"
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: __RELEASE_NS__

@@ -7,6 +7,6 @@ dependencies:
   version: 0.1.0
 - name: chudmax-mcp
   repository: file://../../chart/chudmax-mcp
-  version: 0.1.1
-digest: sha256:0d6c23d0fd4b162382b68f3626f4a782c6bfe0536224b528b883a685eb890d76
-generated: "2026-11-29T12:36:46.842453-05:00"
+  version: 0.2.0
+digest: sha256:d9503fb55dfd21b3766740e4c1c8b65bfd6588771883e554f7f031744682dc34
+generated: "2026-12-02T03:29:37.352969295Z"
