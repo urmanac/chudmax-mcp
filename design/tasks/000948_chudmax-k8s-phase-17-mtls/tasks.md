@@ -32,4 +32,4 @@
 ## Handoff
 
 - [x] Verify live facts: the reviewer provided the live cluster facts (SA chudmax-mcp-chudmax-mcp, Service already carries both ports); the flag spelling is verified against RFC-0014 + the Flux v2.10 e2e, and install.sh re-receipts the live args/SA/ports at preflight
-- [~] Pause before opening the final PR — coordinator runs install.sh + verify.sh live-fire on chudmax, pastes sanitized receipts into `receipts.md`, then the PR is opened
+- [~] Pause before opening the final PR — PR #20 is OPEN with CI green (2026-12-02, all checks passed; branch now also carries the phase-16 merge with my phase-17 CI job byte-identical); still waiting on the coordinator's live-fire: install.sh + verify.sh sanitized into receipts.md
