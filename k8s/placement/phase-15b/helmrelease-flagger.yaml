@@ -1,0 +1,46 @@
+# Flagger 1.45.0 from the mirror, wired to the LIVE Prometheus (phase 15a's
+# kube-prometheus-stack) and the Gateway API mesh (Traefik, ADR 001).
+#
+# Two value keys carry the phase's whole point:
+#   crd.create: true        — installs the flagger.app/v1beta1 CRDs (Canary +
+#                             MetricTemplate). WITHOUT it metrictemplates.yaml
+#                             cannot apply; phase 15a deferred those objects
+#                             exactly for this reason.
+#   prometheus.install: false — the one-pod flagger-prometheus stays OFF; the
+#                             canary's MetricTemplates address the live stack
+#                             directly (their own provider.address).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flagger
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: flagger
+      version: 1.45.0
+      sourceRef:
+        kind: OCIRepository
+        name: flagger
+      interval: 1h
+  values:
+    image:
+      repository: ghcr.io/urmanac/fluxcd/flagger
+      tag: 1.45.0
+    meshProvider: gatewayapi:v1
+    metricsServer: http://kube-prometheus-stack-prometheus.monitoring:9090
+    crd:
+      create: true
+    prometheus:
+      install: false
+    # The monitoring card's idle PodMonitor (monitoring/flagger, namespaceSelector
+    # any: true) selects the legacy label `app: flagger` + port name http — the
+    # 1.45.0 chart's pods carry only app.kubernetes.io/* labels, so WITHOUT this
+    # passthrough the pool would idle empty for ever (the label 15b's verify.sh
+    # receipts as an UP target).
+    podLabels:
+      app: flagger

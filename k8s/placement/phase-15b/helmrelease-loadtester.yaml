@@ -1,0 +1,27 @@
+# The loadtester 0.39.0 from the mirror — Flagger's webhook server: it answers
+# the Canary's pre-rollout smoke suite (type: bash) and the rollout load-test
+# (no type -> a background task answered with 202, the phase-7 mechanic).
+# Default values otherwise: the chart's Service (loadtester.flux-system:80) is
+# what the Canary webhook URLs point at.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: loadtester
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: loadtester
+      version: 0.39.0
+      sourceRef:
+        kind: OCIRepository
+        name: loadtester
+      interval: 1h
+  values:
+    image:
+      repository: ghcr.io/urmanac/fluxcd/flagger-loadtester
+      tag: 0.39.0

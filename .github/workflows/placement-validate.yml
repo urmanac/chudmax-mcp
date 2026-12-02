@@ -325,3 +325,96 @@ jobs:
         run: |
           ! grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' k8s/placement/phase-15a/
           echo 'bearer hygiene OK'
+
+  phase-15b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck and kubeconform v0.6.7
+        run: |
+          curl -fsSL -o /tmp/shellcheck.tar.xz \
+            https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz
+          tar -xf /tmp/shellcheck.tar.xz -C /tmp
+          curl -fsSL -o /tmp/kubeconform.tgz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xf /tmp/kubeconform.tgz -C /tmp kubeconform
+      - name: the phase-15b scripts parse (bash -n) and pass shellcheck
+        run: |
+          bash -n k8s/placement/phase-15b/install.sh
+          bash -n k8s/placement/phase-15b/verify.sh
+          /tmp/shellcheck-v0.10.0/shellcheck k8s/placement/phase-15b/install.sh k8s/placement/phase-15b/verify.sh
+      - name: the no-cluster fail-fast (the kubectl/kubeconfig die — bounded, no hang)
+        run: |
+          out="$(timeout 60 bash k8s/placement/phase-15b/install.sh 2>&1)" && { echo "install.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
+          out="$(timeout 60 bash k8s/placement/phase-15b/verify.sh 2>&1)" && { echo "verify.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
+          echo "no-cluster fail-fast OK (exit nonzero inside the timeout, legible message)"
+      - name: the bearer rides valuesFrom only (no mcpConfig key, no credential in any manifest)
+        run: |
+          grep -q 'chudmax-web-mcp-values' k8s/placement/phase-15b/helmrelease-chudmax-web.yaml
+          grep -q 'valuesKey: values.yaml' k8s/placement/phase-15b/helmrelease-chudmax-web.yaml
+          # the mcpConfig value must come from the Secret — the HelmRelease itself
+          # carries no such key (comments may mention it; a real key does not)
+          ! grep -qE '^ +mcpConfig:' k8s/placement/phase-15b/helmrelease-chudmax-web.yaml
+          grep -q 'service:' k8s/placement/phase-15b/helmrelease-chudmax-web.yaml
+          grep -q 'enabled: false' k8s/placement/phase-15b/helmrelease-chudmax-web.yaml
+          grep -q 'fullnameOverride: chudmax-web' k8s/placement/phase-15b/helmrelease-chudmax-web.yaml
+          grep -q 'web.chudmax' k8s/placement/phase-15b/helmrelease-chudmax-web.yaml
+          grep -q 'chudmax-web-canary.chudmax-releases' k8s/placement/phase-15b/helmrelease-chudmax-web.yaml
+          grep -q 'chudmax-mcp-auth' k8s/placement/phase-15b/install.sh
+          echo 'valuesFrom hygiene OK (the Secret is name-only; zero credential material)'
+      - name: the canary and the broken upgrade carry the reviewed shape (names/values only)
+        run: |
+          grep -q 'name: chudmax-gateway' k8s/placement/phase-15b/canary-chudmax-web.yaml
+          grep -q 'namespace: flux-system' k8s/placement/phase-15b/canary-chudmax-web.yaml
+          grep -q 'web.chudmax' k8s/placement/phase-15b/canary-chudmax-web.yaml
+          grep -q 'chudmax-http-success-rate' k8s/placement/phase-15b/canary-chudmax-web.yaml
+          grep -q 'chudmax-http-p99-latency' k8s/placement/phase-15b/canary-chudmax-web.yaml
+          grep -q '\${TRAEFIK_URL}' k8s/placement/phase-15b/canary-chudmax-web.yaml
+          grep -q 'chudmax-web-mcp-config-broken' k8s/placement/phase-15b/broken-upgrade-patch.yaml
+          grep -q 'args/6' k8s/placement/phase-15b/broken-upgrade-patch.yaml
+          grep -q 'args/7' k8s/placement/phase-15b/broken-upgrade-patch.yaml
+          grep -q 'chudmax-mcp-unreachable' k8s/placement/phase-15b/mcp-config-broken.yaml
+          echo 'canary/broken-upgrade shape OK'
+      - name: the flagger release carries the CRD + mesh + pod-monitor contract
+        run: |
+          grep -q 'meshProvider: gatewayapi:v1' k8s/placement/phase-15b/helmrelease-flagger.yaml
+          grep -q 'create: true' k8s/placement/phase-15b/helmrelease-flagger.yaml
+          grep -q 'install: false' k8s/placement/phase-15b/helmrelease-flagger.yaml
+          grep -q 'app: flagger' k8s/placement/phase-15b/helmrelease-flagger.yaml
+          grep -q 'ghcr.io/urmanac/fluxcd/flagger' k8s/placement/phase-15b/helmrelease-flagger.yaml
+          grep -q 'ghcr.io/urmanac/fluxcd/flagger-loadtester' k8s/placement/phase-15b/helmrelease-loadtester.yaml
+          echo 'flagger/loadtester release contract OK'
+      - name: the manifests validate strict (kubeconform — Flux + Flagger CRDs + core)
+        run: |
+          /tmp/kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            k8s/placement/phase-15b/ocirepositories.yaml \
+            k8s/placement/phase-15b/helmrelease-flagger.yaml \
+            k8s/placement/phase-15b/helmrelease-loadtester.yaml \
+            k8s/placement/phase-15b/helmrelease-chudmax-web.yaml \
+            k8s/placement/phase-15b/canary-chudmax-web.yaml \
+            k8s/placement/phase-15b/mcp-config-broken.yaml
+      - name: the metrictemplates fix holds (the template-variable regression tripwire)
+        run: |
+          grep -q '{{ target }}' k8s/monitoring/configs/metrictemplates.yaml
+          grep -q '{{ interval }}' k8s/monitoring/configs/metrictemplates.yaml
+          grep -q 'or vector(0)' k8s/monitoring/configs/metrictemplates.yaml
+          grep -q 'or vector(1)' k8s/monitoring/configs/metrictemplates.yaml
+          grep -q '@kubernetesgateway' k8s/monitoring/configs/metrictemplates.yaml
+          ! grep -q '{{ .TargetService.Name }}' k8s/monitoring/configs/metrictemplates.yaml
+          ! grep -q '@kubernetescrd' k8s/monitoring/configs/metrictemplates.yaml
+          echo 'metrictemplates tripwire OK (Flagger variables + the live label anatomy + the 0/0 guards)'
+      - name: the RFC1918 hygiene grep (the kit + this workflow)
+        run: |
+          ! grep -rnE '(^|[^0-9.])((10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})|(172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})|(192\.168\.[0-9]{1,3}\.[0-9]{1,3}))' \
+            k8s/placement/phase-15b/ .github/workflows/placement-validate.yml
+          echo 'hygiene OK'
+      - name: the bearer hygiene grep (no real token value in any phase-15b file)
+        run: |
+          ! grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' k8s/placement/phase-15b/
+          echo 'bearer hygiene OK'
