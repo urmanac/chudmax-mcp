@@ -75,7 +75,7 @@ done
 # Priority: an existing Secret WINS (rerunnable; never overwritten) →
 # PUSH_SSH_KEY_FILE (the zero-PAT path) → PUSH_TOKEN (the HTTPS form).
 log "== the push credential: Secret ${SECRET_NAME} (${FLUX_NS}) — key names only, never values =="
-secret_keys() { kubectl -n "$FLUX_NS" get secret "$SECRET_NAME" -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}'; }
+secret_keys() { kubectl -n "$FLUX_NS" get secret "$SECRET_NAME" -o "go-template={{range \$k, \$v := .data}}{{\$k}} {{end}}"; }
 MODE=""
 if kubectl -n "$FLUX_NS" get secret "$SECRET_NAME" >/dev/null 2>&1; then
   keys="$(secret_keys)"
@@ -141,7 +141,7 @@ if [ "$MODE" = ssh ]; then
   run kubectl apply -n "$FLUX_NS" -f "$IMAGE_AUTO/gitrepository-push.yaml" || die "applying gitrepository-push.yaml failed" 2
   log "the automation reconciles urmanac/chudmax-mcp over SSH (the write-enabled deploy key + the pinned github.com host keys)"
 else
-  sed 's|ssh://git@github.com/urmanac/chudmax-mcp.git|https://github.com/urmanac/chudmax-mcp.git|' \
+  sed "s|${SSH_URL}|${PUBLIC_URL}|" \
     "$IMAGE_AUTO/gitrepository-push.yaml" > "$TMPD/gitrepository-push-https.yaml"
   run kubectl apply -n "$FLUX_NS" -f "$TMPD/gitrepository-push-https.yaml" || die "applying the https-form gitrepository-push failed" 2
   log "RUNTIME DELTA (receipted): the GitRepository applied with the HTTPS form (PUSH_TOKEN mode) — the committed manifest keeps the SSH form"
@@ -172,7 +172,7 @@ run_at="$(kubectl -n "$FLUX_NS" get imageupdateautomation chudmax-image-updates 
 last_push="$(kubectl -n "$FLUX_NS" get imageupdateautomation chudmax-image-updates -o jsonpath='{.status.lastPushCommit}' 2>/dev/null || true)"
 log "automation status: lastAutomationRunTime=${run_at:-<none yet>} lastPushCommit=${last_push:-<none yet — the first changed tag produces the review commit>}"
 if kubectl -n "$SOURCE_NS" get secret chudmax-repo-auth >/dev/null 2>&1; then
-  log "UNTOUCHED (receipt): Secret chudmax-repo-auth (${SOURCE_NS}) present, keys: $(kubectl -n "$SOURCE_NS" get secret chudmax-repo-auth -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}')— the read-only data path"
+  log "UNTOUCHED (receipt): Secret chudmax-repo-auth (${SOURCE_NS}) present, keys: $(kubectl -n "$SOURCE_NS" get secret chudmax-repo-auth -o "go-template={{range \$k, \$v := .data}}{{\$k}} {{end}}")— the read-only data path"
 else
   log "UNTOUCHED (receipt): Secret chudmax-repo-auth ABSENT in ${SOURCE_NS} (the data path's credential — flag to the coordinator if this cluster should carry it)"
 fi
