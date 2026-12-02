@@ -29,7 +29,7 @@ PROM_ADDRESS="${PROM_ADDRESS:-http://kube-prometheus-stack-prometheus.monitoring
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"
 
 KIT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "${KIT_DIR}/../.." && pwd)"
+REPO_ROOT="$(cd "${KIT_DIR}/../../.." && pwd)"
 METRICTEMPLATES="${REPO_ROOT}/k8s/monitoring/configs/metrictemplates.yaml"
 
 die() { printf '%s\n' "$1" >&2; exit "${2:-1}"; }
@@ -54,12 +54,12 @@ kubectl -n "$FLUX_NS" get deploy helm-controller --request-timeout=15s >/dev/nul
 # The TRAEFIK_URL is derived from the live cluster, never assumed (the
 # reviewer's catch: the live Service in $FLUX_NS is 'traefik', the web
 # entrypoint on port 80).
-TRAEFIK_IP="$(kubectl -n "$FLUX_NS" get svc "$TRAEFIK_SERVICE" -o jsonpath='{.spec.clusterIP}' 2>/dev/null)" \
+kubectl -n "$FLUX_NS" get svc "$TRAEFIK_SERVICE" >/dev/null 2>&1 \
   || die "the Traefik Service $TRAEFIK_SERVICE is missing in $FLUX_NS — phase 12's install owns it" 3
 TRAEFIK_PORT="$(kubectl -n "$FLUX_NS" get svc "$TRAEFIK_SERVICE" -o jsonpath='{.spec.ports[?(@.name=="web")].port}' 2>/dev/null)"
 [ -n "$TRAEFIK_PORT" ] || TRAEFIK_PORT="$(kubectl -n "$FLUX_NS" get svc "$TRAEFIK_SERVICE" -o jsonpath='{.spec.ports[0].port}' 2>/dev/null)"
 [ -n "$TRAEFIK_PORT" ] || TRAEFIK_PORT="80"
-TRAEFIK_URL="http://${TRAEFIK_IP}:${TRAEFIK_PORT}"
+TRAEFIK_URL="http://${TRAEFIK_SERVICE}.${FLUX_NS}.svc.cluster.local:${TRAEFIK_PORT}"
 receipt "TRAEFIK_URL (derived live): ${TRAEFIK_URL}"
 
 wait_for() { # wait_for <description> <budget-s> <cmd...>
@@ -137,6 +137,7 @@ receipt "Secret ${RELEASE_NS}/${WEB_VALUES_SECRET} upserted (key values.yaml, mc
 
 # ------------------------------------------------- 4) chudmax-web
 echo "applying the chudmax-web HelmRelease (service.enabled=false, Flagger owns the Services/HTTPRoute)"
+kubectl apply -f "$KIT_DIR/networkpolicy-chudmax-web-canary-ingress.yaml"
 kubectl apply -f "$KIT_DIR/helmrelease-chudmax-web.yaml"
 wait_for "HelmRelease chudmax-web" "$WAIT_TIMEOUT" ready_helmrelease chudmax-web "$RELEASE_NS"
 receipt "web image: $(kubectl -n "$RELEASE_NS" get deploy chudmax-web -o jsonpath='{.spec.template.spec.containers[0].image}')"

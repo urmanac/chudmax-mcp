@@ -47,10 +47,7 @@ echo "preflight OK (kubectl + kubeconfig + reachable)"
 # is percent-encoded by hand; no curl, no ingress, no node IPs).
 prom_query() { # prom_query <promql> -> the JSON response on stdout
   local q_enc
-  q_enc="$(printf '%s' "$1" \
-    | sed -e 's/%/%25/g' -e 's/{/%7B/g' -e 's/}/%7D/g' -e 's/"/%22/g' \
-          -e 's/|/%7C/g' -e 's/!/%21/g' -e 's/@/%40/g' -e 's/ /%20/g' \
-          -e 's/\[/%5B/g' -e 's/\]/%5D/g')"
+  q_enc="$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$1")"
   kubectl get --raw "/api/v1/namespaces/${MONITORING_NS}/services/http:${PROM_SERVICE}:${PROM_PORT}/proxy/api/v1/query?query=${q_enc}" 2>/dev/null
 }
 
@@ -115,11 +112,11 @@ receipt "live Prometheus reachable via the service-proxy (the 15a technique)"
 MT_QUERY="$(kubectl -n "$FLUX_NS" get metrictemplate chudmax-http-success-rate -o jsonpath='{.spec.query}')"
 Q="$(printf '%s' "$MT_QUERY" \
   | sed -e "s|{{ namespace }}|${RELEASE_NS}|g" -e "s|{{ target }}|${WEB_TARGET}|g" -e "s|{{ interval }}|2m|g" \
-        -e 's/[[:space:]]\+/ /g' | tr -d '\n')"
+        -e 's/[[:space:]][[:space:]]*/ /g' | tr -d '\n')"
 SR_JSON="$(prom_query "$Q" || true)"
 printf '%s' "$SR_JSON" | grep -q '"status":"success"' || fail "the success-rate template query failed to execute: ${SR_JSON}"
 if printf '%s' "$SR_JSON" | grep -qE '"value":\[[0-9.]+,"[0-9.eE+-]+"\]'; then
-  SR_VAL="$(printf '%s' "$SR_JSON" | grep -oE '"value":\[[0-9.]+,"[0-9.eE+-]+"\]' | grep -oE '[0-9.eE+-]+"$' | tr -d '"')"
+  SR_VAL="$(printf '%s' "$SR_JSON" | grep -oE '"value":\[[0-9.]+,"[0-9.eE+-]+"\]' | grep -oE '"[0-9.eE+-]+"\]$' | tr -d '"]')"
   receipt "success-rate template evaluates LIVE: ${SR_VAL} (a real number — the template fix holds)"
 else
   fail "the success-rate template returned no numeric value: ${SR_JSON}"
@@ -129,7 +126,7 @@ fi
 # anatomy, live) — receipted with the count; 0 before the first rollout is fine.
 SVC_PATTERN=".*svc-${RELEASE_NS}-${WEB_TARGET}-(primary|canary)[^@]*@kubernetesgateway"
 CNT_JSON="$(prom_query "count(traefik_service_requests_total{service=~\"${SVC_PATTERN}\"})" || true)"
-CNT="$(printf '%s' "$CNT_JSON" | grep -oE '"value":\[[0-9.]+,"[0-9]+"\]' | grep -oE '[0-9]+"$' || echo 0)"
+CNT="$(printf '%s' "$CNT_JSON" | grep -oE '"value":\[[0-9.]+,"[0-9]+"\]' | grep -oE '"[0-9]+"\]$' | tr -d '"]' || echo 0)"
 if [ -n "$CNT" ] && [ "$CNT" -ge 1 ]; then
   receipt "canary-service request series (Traefik @kubernetesgateway labels): ${CNT} series matched"
 else
@@ -142,10 +139,10 @@ fi
 P99_QUERY="$(kubectl -n "$FLUX_NS" get metrictemplate chudmax-http-p99-latency -o jsonpath='{.spec.query}')"
 Q2="$(printf '%s' "$P99_QUERY" \
   | sed -e "s|{{ namespace }}|${RELEASE_NS}|g" -e "s|{{ target }}|${WEB_TARGET}|g" -e "s|{{ interval }}|2m|g" \
-        -e 's/[[:space:]]\+/ /g' | tr -d '\n')"
+        -e 's/[[:space:]][[:space:]]*/ /g' | tr -d '\n')"
 P99_JSON="$(prom_query "$Q2" || true)"
 if printf '%s' "$P99_JSON" | grep -qE '"value":\[[0-9.]+,"[0-9.eE+-]+"\]'; then
-  P99_VAL="$(printf '%s' "$P99_JSON" | grep -oE '"value":\[[0-9.]+,"[0-9.eE+-]+"\]' | grep -oE '[0-9.eE+-]+"$' | tr -d '"')"
+  P99_VAL="$(printf '%s' "$P99_JSON" | grep -oE '"value":\[[0-9.]+,"[0-9.eE+-]+"\]' | grep -oE '"[0-9.eE+-]+"\]$' | tr -d '"]')"
   receipt "p99-latency template evaluates LIVE: ${P99_VAL}s (traffic is flowing)"
 else
   warn "the p99 template has no data (no traffic in the window — expected between live-fire legs; the canary's analysis fails on it, by design)"
@@ -153,8 +150,8 @@ fi
 
 # 5d. the flagger PodMonitor's pool is UP (15a left it an empty pool by design;
 # the chart's pods now carry the podLabels app: flagger the monitor selects).
-FLG_JSON="$(prom_query 'count(up{job=~"podMonitor/monitoring/flagger.*"} == 1)' || true)"
-FLG_UP="$(printf '%s' "$FLG_JSON" | grep -oE '"value":\[[0-9.]+,"[0-9]+"\]' | grep -oE '[0-9]+"$' || echo 0)"
+FLG_JSON="$(prom_query 'count(up{job="monitoring/flagger"} == 1)' || true)"
+FLG_UP="$(printf '%s' "$FLG_JSON" | grep -oE '"value":\[[0-9.]+,"[0-9]+"\]' | grep -oE '"[0-9]+"\]$' | tr -d '"]' || echo 0)"
 [ -n "$FLG_UP" ] && [ "$FLG_UP" -ge 1 ] \
   || fail "the PodMonitor monitoring/flagger pool has no UP target (expected after Flagger lands with podLabels app: flagger) — got: ${FLG_JSON}"
 receipt "PodMonitor monitoring/flagger: ${FLG_UP} UP target(s) (the 15a empty pool is live now)"

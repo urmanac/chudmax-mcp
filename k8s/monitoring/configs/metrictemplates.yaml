@@ -62,7 +62,7 @@ spec:
       1 - (
         (sum(rate(traefik_service_requests_total{service=~".*svc-{{ namespace }}-{{ target }}-(primary|canary)[^@]*@kubernetesgateway", code=~"5.."}[{{ interval }}])) or vector(0))
         /
-        (sum(rate(traefik_service_requests_total{service=~".*svc-{{ namespace }}-{{ target }}-(primary|canary)[^@]*@kubernetesgateway"}[{{ interval }}])) or vector(1))
+        clamp_min(sum(rate(traefik_service_requests_total{service=~".*svc-{{ namespace }}-{{ target }}-(primary|canary)[^@]*@kubernetesgateway"}[{{ interval }}])) or vector(1), 1e-9)
       )
     )
 ---

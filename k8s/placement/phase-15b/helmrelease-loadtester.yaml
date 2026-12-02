@@ -13,14 +13,9 @@ metadata:
     app.kubernetes.io/component: placement
 spec:
   interval: 1h
-  chart:
-    spec:
-      chart: loadtester
-      version: 0.39.0
-      sourceRef:
-        kind: OCIRepository
-        name: loadtester
-      interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: loadtester
   values:
     image:
       repository: ghcr.io/urmanac/fluxcd/flagger-loadtester

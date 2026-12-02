@@ -25,17 +25,17 @@ asserting HTTP 200 (GET alone is a 405) — sending the mounted bearer token
 when `server.auth.enabled` — so the pod is Ready only when the MCP surface
 actually answers.
 
-Both default image tags (`ghcr.io/urmanac/chudmax/fetcher:0.1.0`,
-`ghcr.io/urmanac/chudmax/tickets-mcp:0.1.0`) are published by this repo's CI:
+Both default image tags (`ghcr.io/urmanac/chudmax/fetcher:0.2.0`,
+`ghcr.io/urmanac/chudmax/tickets-mcp:0.1.1`) are published by this repo's CI:
 on a `v<semver>` tag, the `publish` workflow builds the amd64+arm64 manifest
 lists, pushes them to ghcr.io and cosign-signs them keylessly. Until the first
 tag lands — or for a local run — build and load them yourself:
 
 ```
 podman build --platform linux/amd64,linux/arm64 \
-  --manifest ghcr.io/urmanac/chudmax/fetcher:0.1.0 -f k8s/image/Dockerfile k8s
+  --manifest ghcr.io/urmanac/chudmax/fetcher:0.2.0 -f k8s/image/Dockerfile k8s
 podman build --platform linux/amd64,linux/arm64 \
-  --manifest ghcr.io/urmanac/chudmax/tickets-mcp:0.1.0 \
+  --manifest ghcr.io/urmanac/chudmax/tickets-mcp:0.1.1 \
   -f k8s/tickets-mcp/Dockerfile k8s/tickets-mcp
 ```
 ## Bring your own server
@@ -69,6 +69,22 @@ reads the file PER REQUEST, so rotating the Secret needs no restart. The
 token VALUE never appears in values — only the Secret's name. (The bearer
 token is what `kubernetes/mcp.md` specifies for the hub-facing deployment:
 it identifies a caller, not a person.)
+
+## Optional SPIFFE mTLS for the artifact fetch
+
+`fetcher.tls.{enabled,spiffeSocket,serverSpiffeID}` — opt-in (T-0037 phase 17,
+Flux RFC-0014). When `enabled: true` the fetcher authenticates to the artifact
+server with its X509-SVID: the pod gets the `spiffe.io/identity: "true"` label
+(the SPIRE ClusterSPIFFEID's selector), a CSI volume (`csi.spiffe.io`) projects
+the SPIFFE Workload API socket at `/spiffe-workload-api`, and the fetch upgrades
+the artifact URL `http://` → `https://` in memory (the ExternalArtifact status
+URL is never modified). `serverSpiffeID` is REQUIRED when enabled — the
+authorized server identity, e.g.
+`spiffe://<trust-domain>/ns/flux-system/sa/source-watcher` (exact, or a prefix
+ending in `/`). DEFAULT OFF: a default install renders exactly as before and
+needs no SPIRE in the cluster (the kind/helm CI renders both variants). The
+NetworkPolicy needs NO change when mTLS is on: both Service ports still target
+the same pod port (9090), which is what the policy already allows.
 
 ## The egress knobs
 

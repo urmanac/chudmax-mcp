@@ -24,14 +24,10 @@ metadata:
     app.kubernetes.io/component: placement
 spec:
   interval: 1h
-  chart:
-    spec:
-      chart: chudmax-web
-      version: 0.1.0
-      sourceRef:
-        kind: OCIRepository
-        name: chudmax-web
-      interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: chudmax-web
+    namespace: flux-system
   valuesFrom:
     - kind: Secret
       name: chudmax-web-mcp-values

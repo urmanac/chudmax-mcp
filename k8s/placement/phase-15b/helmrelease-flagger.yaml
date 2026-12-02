@@ -19,14 +19,9 @@ metadata:
     app.kubernetes.io/component: placement
 spec:
   interval: 1h
-  chart:
-    spec:
-      chart: flagger
-      version: 1.45.0
-      sourceRef:
-        kind: OCIRepository
-        name: flagger
-      interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: flagger
   values:
     image:
       repository: ghcr.io/urmanac/fluxcd/flagger

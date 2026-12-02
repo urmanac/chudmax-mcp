@@ -1,0 +1,28 @@
+# Additive Ingress NetworkPolicy for chudmax-web (T-0037 phase 15b live-fire catch):
+# Phase 15a's allow-monitoring-scrape-web selects app.kubernetes.io/name=chudmax-web
+# with policyTypes: [Ingress] admitting only namespace monitoring, which implicitly
+# default-denies all other ingress (blocking both Traefik and loadtester in flux-system).
+# This additive policy admits flux-system -> chudmax-web:8080 so Gateway traffic and
+# Flagger pre-rollout smoke tests reach the canary and primary pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: chudmax-web-canary-ingress
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: chudmax-web
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+      ports:
+        - protocol: TCP
+          port: 8080
