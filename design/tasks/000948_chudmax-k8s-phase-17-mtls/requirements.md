@@ -62,22 +62,25 @@ or the monitoring stack.
 
 ## Open Questions
 
+Resolved at review (2026-12-02, with live-cluster facts): the source-watcher
+Service ALREADY carries both ports (idempotent check kept); the deployed
+fetcher SA is `chudmax-mcp-chudmax-mcp` (the default `FETCHER_SPIFFE_ID`);
+the live mcp install is a DIRECT Helm release — install.sh upgrades it via
+`helm upgrade --reset-then-reuse-values` (not a Flux HelmRelease patch); and
+the published 0.2.0 chart/image only exist after merge+tag, so install.sh
+takes `CHART_REF`/`FETCHER_IMAGE` rehearsal overrides. The transient
+enablement window (requirements story 3's ordering) is accepted as designed.
+
+Still open:
+
 1. The request cites `kubernetes/phases.md` for the phase-17 plan, but no such
-   file exists in the local clone (the phase trail lives in `k8s/placement/phase-N/README.md`s).
-   Should the phase-17 README follow the per-phase convention (assumed), and is a
-   `phases.md` update expected somewhere?
+   file exists in the local clone (the phase trail lives in
+   `k8s/placement/phase-N/README.md`s). Should the phase-17 README follow the
+   per-phase convention (assumed), and is a `phases.md` update expected
+   somewhere?
 2. Trust domain value for the scratch cluster (default proposal:
    `chudmax.scratch`) — any stable string works; confirm preference.
-3. The enablement ordering accepts a transient window where the fetcher retries
-   (mTLS client up before the server gate flips, or plain client against a gated
-   server); `/data/current` keeps serving the previous complete revision
-   throughout. Acceptable?
-4. Is the certless negative test sufficient, or is the stronger "valid but
-   unauthorized SVID is also refused" variant (impostor ClusterSPIFFEID)
-   required as part of AC2?
-5. The live HelmRelease consumes the published OCI chart — confirm the
-   coordinator will publish the fetcher image + chart tag (0.2.0) before
-   live-fire, and that `CHART_VERSION` default 0.2.0 is the right bump.
-6. source-watcher v2.3.1's flag names are verified against RFC-0014 and the Flux
-   v2.10 e2e; confirm the exact spelling against the live Deployment at
-   implementation time (small residual risk of release-drift).
+3. Is the certless negative test sufficient, or is the stronger "valid but
+   unauthorized SVID is also refused" variant (impostor ClusterSPIFFEID + a
+   SPIFFE-aware impostor client) required as part of AC2? (Documented as a
+   follow-up in the phase-17 README; the certless refusal is implemented.)
