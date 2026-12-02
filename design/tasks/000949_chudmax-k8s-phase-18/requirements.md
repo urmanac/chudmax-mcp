@@ -73,18 +73,19 @@ deploy key** (Secret `chudmax-repo-auth`) that must not be compromised.
 
 ## Open Questions
 
-1. **Marker home / MR remote:** we recommend the marked values file in
-   `urmanac/chudmax-mcp`, so the review MR lands on **GitHub** (`chudmax-mcp`).
-   The alternative is the private GitLab repo's `kubernetes/` tree (matching
-   the old `update.path` pin), which would need a GitLab write-scoped deploy
-   key and keeps the review private. Confirm GitHub/chudmax-mcp?
-2. **Push credential form:** we recommend a GitHub **fine-grained PAT**
-   (contents read/write, scoped to `urmanac/chudmax-mcp` only) delivered as an
-   env var to `install.sh` and stored as the Secret. Alternative: a
-   write-enabled deploy key. Which will you provision?
-3. **The web leg:** `chudmax-web` has **no live pods** (phase-15a receipted it
-   as a no-op). Wire web's markers anyway (complete loop, dormant consumer) or
-   defer web's marker wiring to phase 15b when its deployment surface lands?
-4. **MR authorship in the rehearsed release:** does chudmax/Hermes open the MR
-   with its own approved GitHub credential (needing provisioning), or does the
-   coordinator open/merge while the agent carries the remaining release legs?
+RESOLVED AT REVIEW/APPROVAL: (1) the marker home + MR remote is
+GitHub/urmanac/chudmax-mcp (the design was approved as written); (2) the push
+credential — BOTH forms are supported by install.sh, the SSH deploy key is
+the preferred zero-PAT path (the reviewer's note); (3) web's markers are
+wired now (dormant consumer — web has no live pods; the deployment leg is a
+15b surface).
+
+Still open (resolved at run time, no code impact):
+
+1. **MR authorship in the rehearsed release:** does chudmax/Hermes open the
+   MR with its own approved GitHub credential, or does the coordinator
+   open/merge while the agent carries the remaining release legs?
+2. **The live-fire sequence:** which tag triggers the first review commit
+   (a fresh 0.1.2 push, or the already-published 0.1.1 resolving against the
+   seeded 0.1.0 values file — the latter happens automatically at the first
+   automation tick and IS the first real bump).

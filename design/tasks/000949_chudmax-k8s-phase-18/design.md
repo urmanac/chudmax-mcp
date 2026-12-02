@@ -87,6 +87,41 @@ incident/rollback paths (`flux suspend image update`; pin the semver range
 down — the docs' revert pattern) and the explicit phase-20+ deferrals
 (multi-node Cozystack + MetalLB BGP).
 
+## Implementation Notes (the phase-18 build record)
+
+- **The reviewer's two notes, absorbed:** (1) `install.sh` supports BOTH
+  credential forms — SSH deploy key (`PUSH_SSH_KEY_FILE` →
+  identity/identity.pub + ssh-keyscan-pinned known_hosts; the committed
+  manifest keeps the SSH URL) OR HTTPS token (`PUSH_TOKEN` →
+  username/password; the URL swap is a receipted runtime delta via the
+  phase-12 `GITREPO_URL_MODE` idiom); an existing Secret wins and is never
+  overwritten. SSH is the preferred zero-PAT path. (2) The `phase-18` CI job
+  is cleanly appended at the workflow's tail — phase-15b/17 jobs merge to
+  main shortly, so a tail-touching conflict at PR time is expected; resolve
+  by keeping BOTH jobs.
+- **The live tags (the phase-12 receipt):** fetcher 0.1.0 + tickets-mcp 0.1.0
+  (chart `oci://ghcr.io/urmanac/chudmax-mcp` 0.1.0, plus the recorded
+  service-cidrs pin — run-time only, never committed). The marked values file
+  seeds 0.1.0 everywhere — the first policy resolution (0.1.1 IS published,
+  digest `sha256:14b33b82…`) produces the first REAL review-branch bump.
+- **The render contract, proven locally both ways:** chart 0.1.1 renders with
+  the file's tags (the file beats the chart's 0.1.1 defaults) and with a
+  scratch 9.9.9 override (the marked keys are REAL values keys). Note: the
+  tickets-mcp image line renders QUOTED — the greps are substring-based, safe.
+- **kubeconform:** 8/8 module manifests valid with the datreeio CRD catalog;
+  14/14 render resources valid.
+- **shellcheck clean** — the fixes worth remembering: a go-template with
+  `$vars` inside single quotes trips SC2016 (use the escaped double-quote
+  form); the unused `run()` helper in verify.sh was removed (SC2317);
+  `A && B || C` replaced with if/else (SC2015); the automation receipt reads
+  its OWN Ready condition (a stale-variable bug caught in review).
+- **The no-cluster fail-fast proven locally:** both scripts die rc=2 with the
+  accepted messages before any cluster call.
+- `k8s/image-automation/` is clean of RFC1918 literals → the phase-18 job's
+  hygiene grep covers the kit + the module + the workflow.
+- The module README carries a PHASE 18 FINALIZATION note superseding the
+  old same-named-Secret mapping row.
+
 ## Learnings / notes for future agents
 
 - The live releases are **helm-CLI-installed** (phase-11's
