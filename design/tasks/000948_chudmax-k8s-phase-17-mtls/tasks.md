@@ -2,12 +2,12 @@
 
 ## Fetcher (k8s/fetcher)
 
-- [~] Add `github.com/spiffe/go-spiffe/v2` to `k8s/fetcher/go.mod` and vendor `go.sum`
-- [ ] Add `mtls.go`: `TLSSpec{Enabled, Socket, ServerID}`, URL rewrite (scheme `http://`→`https://` in memory, https URLs pass through), pure `clientTLSConfig(cert, key, bundle, serverID)` (exact-or-trailing-slash-prefix server ID authorization), and the thin X509Source socket wrapper
-- [ ] Add flags `--mtls`, `--spiffe-socket`, `--spiffe-server-id` to both modes in `main.go` (register in `coreFlags` before reading values, keeping the regression-tested order); validate: `--spiffe-server-id` required with `--mtls`
-- [ ] Wire the TLS config into `core.go`'s `unpack` via `fetch.WithTLSConfig` (no-op when disabled); open the X509Source once per process in watch mode, close on shutdown
-- [ ] Unit tests `mtls_test.go`: handshake matrix against an in-process TLS server with a synthetic URI-SAN cert (no client cert → refuse, unauthorized SVID → refuse, authorized SVID → fetch OK), URL rewrite cases, flag validation cases
-- [ ] Update `k8s/fetcher/README.md` with the mTLS mode and flags
+- [x] Add `github.com/spiffe/go-spiffe/v2` to `k8s/fetcher/go.mod` and vendor `go.sum` (v2.10.0)
+- [x] Add `mtls.go`: `TLSSpec{Enabled, Socket, ServerID}`, URL rewrite (scheme `http://`→`https://` in memory, https URLs pass through), pure `clientTLSConfig(cert, key, bundle, serverID)` (exact-or-trailing-slash-prefix server ID authorization), and the thin X509Source socket wrapper
+- [x] Add flags `--mtls`, `--spiffe-socket`, `--spiffe-server-id` to both modes in `main.go` (register in `coreFlags` before reading values, keeping the regression-tested order); validate: `--spiffe-server-id` required with `--mtls`
+- [x] Wire the TLS config into `core.go`'s `unpack` via `fetch.WithTLSConfig` (no-op when disabled); open the X509Source once per process in watch mode, close on shutdown
+- [x] Unit tests `mtls_test.go`: handshake matrix against an in-process TLS server with a synthetic URI-SAN cert (no client cert → refuse, unauthorized SVID → refuse, authorized SVID → fetch OK), URL rewrite cases, flag validation cases
+- [x] Update `k8s/fetcher/README.md` with the mTLS mode and flags
 
 ## Chart (k8s/chart/chudmax-mcp)
 
