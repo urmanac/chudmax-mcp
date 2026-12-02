@@ -203,3 +203,44 @@ install pulls images from quay.io/registry.k8s.io (public); the HelmRelease wait
 - **Query-pair parsing**: `label="${pair%%count%28*}"` + `q="count%28${pair#*count%28}"`
   — labels carry prose/`:`; the encoded query carries no raw `:`, so the split is
   unambiguous.
+
+## Round-2 learnings (the live-fire's four operator-semantics lessons — 2026-12-02)
+
+The live run (verify.sh exit 0, 100% pass) exposed four bugs ONLY a live
+Prometheus Operator + k3s run could show — fixed DIRECTLY in `k8s/monitoring/`
+(per the coordinator: so Flux cannot revert them at the 15b turn-on). These are
+the transferable lessons for any future monitoring module work:
+
+1. **Empty `namespaceSelector: {}` in monitoring.coreos.com/v1 means ONLY the
+   monitor's own namespace — NOT all namespaces.** (Unlike a k8s NetworkPolicy,
+   where empty selectors match everything.) Cross-namespace monitors need
+   `namespaceSelector: {any: true}`. Fixed in podmonitor-gateway,
+   podmonitor-flagger, servicemonitor-chudmax-engine, servicemonitor-chudmax-web.
+2. **The operator's default service discovery role is `endpoints` (the legacy
+   v1/Endpoints object).** A selectorless Service whose targets exist only as a
+   modern `discovery.k8s.io/v1` EndpointSlice is INVISIBLE to default discovery
+   — set `prometheusSpec.serviceDiscoveryRole: EndpointSlice`.
+3. **The chart's release-scoped selector defaults hide objects**: without
+   `*SelectorNilUsesHelmValues: false`, `ruleSelector` defaults to
+   `release: kube-prometheus-stack` (the chudmax PrometheusRule — labeled
+   `component: monitoring` — was dropped, 0 groups loaded) and the label-restricted
+   `serviceMonitorSelector` dropped the chart's OWN kube-state-metrics
+   ServiceMonitor (labeled `component: metrics` — `gotk_resource_info` stayed 0).
+   Use open selectors + `NilUsesHelmValues: false` for all three (monitor/podMonitor/rule).
+4. **Prometheus relabels `labels.job`** — the targets API's stable operator
+   names live in `scrapePool` (`podMonitor/monitoring/flux-system/0`), while
+   `labels.job` reads `monitoring/flux-system` / `chudmax-engine-chudmax-engine`.
+   Assert on `scrapePool`.
+
+Script-level round-2 fixes (receipt shapes, live-verified): the Flux controller
+pod label is `app=<name>` (not `app.kubernetes.io/name=`); Gateway API ROUTE
+conditions live under `.status.parents[0].conditions` (`.status.conditions` is
+absent on HTTPRoute — the Gateway CR itself keeps top-level conditions); and
+**`chudmax-mcp-auth` ≠ the engine's API key** (the tickets-mcp bearer is a
+DIFFERENT credential from Strata's `/metrics` key — the donor fallback was a
+design error, now removed).
+
+Chart-source note (unchanged in 15a, raised for 15b): the live install pulled
+from the mirrored `oci://ghcr.io/urmanac/charts/kube-prometheus-stack` (69.8.2)
+while `repository.yaml` pins upstream — re-pointing before the Flux turn-on is
+the pending 15b decision (receipts.md records it).

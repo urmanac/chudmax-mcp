@@ -78,28 +78,30 @@
 
 ## Round 2 — the live-fire fixes (2026-12-02: verify.sh exit 0, 100% pass)
 
-- [ ] k8s/monitoring/configs/ (4 files): `namespaceSelector: { }` →
+- [x] k8s/monitoring/configs/ (4 files): `namespaceSelector: { }` →
       `namespaceSelector: { any: true }` (podmonitor-gateway, podmonitor-flagger,
       servicemonitor-chudmax-engine, servicemonitor-chudmax-web) — empty {} means ONLY
       the monitor's own namespace in the Prometheus operator (unlike NetworkPolicy);
-      update podmonitor-flagger/gateway comments
-- [ ] k8s/monitoring/controllers/kube-prometheus-stack/release.yaml:
+      podmonitor-flagger/gateway comments updated
+- [x] k8s/monitoring/controllers/kube-prometheus-stack/release.yaml:
       serviceDiscoveryRole: EndpointSlice (the selectorless engine Service has no legacy
       Endpoints) + serviceMonitor/podMonitor/ruleSelectorNilUsesHelmValues: false + the
       three selectors {} (the release-scoped defaults dropped the chart's own KSM
       ServiceMonitor [labeled component: metrics] and the chudmax PrometheusRule)
-- [ ] install.sh: helm-controller preflight selector `-l app=helm-controller` (Flux
+- [x] install.sh: helm-controller preflight selector `-l app=helm-controller` (Flux
       v2.10.1's label, matching podmonitor-flux.yaml)
-- [ ] install.sh: REMOVE the chudmax-mcp-auth donor fallback — STRATA_API_KEY or an
+- [x] install.sh: REMOVE the chudmax-mcp-auth donor fallback — STRATA_API_KEY or an
       existing monitoring/chudmax-engine-metrics-auth Secret, else die exit 2 (the
       tickets-mcp bearer is DISTINCT from the engine's API key — live-verified)
-- [ ] verify.sh: HTTPRoute condition jsonpath → `.status.parents[0].conditions` (Gateway
+- [x] verify.sh: HTTPRoute condition jsonpath → `.status.parents[0].conditions` (Gateway
       API puts Accepted/ResolvedRefs under status.parents, not status.conditions)
-- [ ] verify.sh: check_targets keys pools by `scrapePool` (the operator pool names) not
-      `labels.job` (relabeled to 'monitoring/flux-system' etc. live)
-- [ ] Fill `receipts.md` with the sanitized live-fire receipts (2026-12-02, 100% pass)
-- [ ] Update README.md (token source: STRATA_API_KEY or existing Secret — the donor is
+- [x] verify.sh: check_targets keys pools by `scrapePool` (the operator pool names) not
+      `labels.job` (relabeled to 'monitoring/flux-system' etc. live) — parser re-tested
+      against the live-shaped synthetic JSON
+- [x] Fill `receipts.md` with the sanitized live-fire receipts (2026-12-02, 100% pass)
+- [x] Update README.md (token source: STRATA_API_KEY or existing Secret — the donor is
       gone) + design.md learnings + requirements.md open-question resolutions
-- [ ] Re-run local validation (bash -n, shellcheck, kustomize build + strict kubeconform
-      on both monitoring profiles, hygiene + deferral greps, CI assertion check)
-- [ ] Merge origin/main, push, and open the PR via propose_pull_request
+- [x] Re-run local validation (bash -n, shellcheck clean, kustomize build BOTH profiles
+      + strict kubeconform 16/16, hygiene + deferral greps clean, fail-fast exercised,
+      release.yaml values + any:true receipts grepped in the builds)
+- [~] Merge origin/main, push, and open the PR via propose_pull_request

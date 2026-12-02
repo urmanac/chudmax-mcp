@@ -100,21 +100,25 @@ Acceptance criteria:
 
 ## Open Questions
 
-1. **Chart source stays upstream?** Verified: `repository.yaml` pins upstream
-   `oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack` (semver `69.x`) —
-   NOT the mirrored `oci://ghcr.io/urmanac/charts/kube-prometheus-stack`. Plan keeps
-   upstream (public, anonymous pull, the manifest is the reviewed contract). Confirm — or
-   does the urmanac mirror exist for 69.x and supply-chain policy wants it now?
-2. **Token donor assumption:** plan assumes the live Strata `api_key` is the SAME secret
-   guarding `/mcp` (i.e. Secret `chudmax-mcp-auth`, key `token` — the credential
-   tickets-mcp already uses), so install.sh copies it. If `/metrics` is guarded by a
-   different key, the coordinator supplies `STRATA_API_KEY` at run time. Confirm?
-3. **Secret name/namespace:** `chudmax-engine-metrics-auth` in namespace `monitoring`
-   (matches the base file's commented block; the operator resolves credentials Secrets in
-   the ServiceMonitor's namespace). OK?
-4. **Dashboard ConfigMap included?** Plan applies `dashboards-configmap.yaml` for parity
-   with the configs profile even though Grafana is off (dormant ConfigMap). Leaner
-   alternative: exclude it too and let 15b backfill. Preference?
-5. **Flux turn-on ownership:** plan keeps `kustomization-flux.yaml` unapplied in 15a
-   (kubectl-driven install; Flux would fail reconciling `configs/` on the missing
-   MetricTemplate CRD) and hands the turn-on to 15b. Confirm 15b owns it?
+Resolved by the live-fire (2026-12-02, 100% pass — receipts in the kit):
+
+2. ~~Token donor~~ — **ANSWERED (the assumption was WRONG):** the engine's API key
+   authenticating `/metrics` is DISTINCT from `chudmax-mcp-auth`'s tickets-mcp
+   bearer. install.sh round 2 accepts `STRATA_API_KEY` or preserves an existing
+   `monitoring/chudmax-engine-metrics-auth` Secret (no donor fallback, exit 2
+   otherwise). The live Secret carries 42 chars — value never printed.
+3. ~~Secret name/namespace~~ — confirmed live (`monitoring/chudmax-engine-metrics-auth`,
+   key `token`, in the ServiceMonitor's namespace).
+4. ~~Dashboard ConfigMap~~ — confirmed: applied live (parity won; dormant with
+   Grafana off, receipted).
+5. ~~Flux turn-on ownership~~ — confirmed 15b (the fleet GitRepository is receipted
+   Ready; the Kustomization wiring stays off).
+
+Still open (carried to 15b):
+
+1. **Chart source:** `repository.yaml` still pins upstream
+   `oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack` (semver 69.x),
+   but the live-fire pulled the chart from the **mirrored**
+   `oci://ghcr.io/urmanac/charts/kube-prometheus-stack` (69.8.2) — recorded in
+   receipts.md. Re-pointing `repository.yaml` to the mirror before the 15b Flux
+   turn-on is the pending decision (raised in the PR).
