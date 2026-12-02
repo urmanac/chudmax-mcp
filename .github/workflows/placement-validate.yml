@@ -610,9 +610,12 @@ jobs:
           grep -A2 'sourceRef:' k8s/image-automation/imageupdateautomation.yaml | grep -q 'name: chudmax-mcp-push'
           ! grep -A2 'sourceRef:' k8s/image-automation/imageupdateautomation.yaml | grep -q 'name: chudmax-source'
           grep -q 'branch: review/image-updates' k8s/image-automation/imageupdateautomation.yaml
+          # update.path must stay scoped to ./k8s/image-automation/values so the
+          # recursive Setters walker never touches rehearsal/values-fixture.yaml (T-0042)
+          grep -q 'path: \./k8s/image-automation/values$' k8s/image-automation/imageupdateautomation.yaml
           for p in chudmax-fetcher chudmax-tickets-mcp chudmax-web; do
-            grep -q "flux-system:$p:name" k8s/image-automation/values-image-policy.yaml
-            grep -q "flux-system:$p:tag" k8s/image-automation/values-image-policy.yaml
+            grep -q "flux-system:$p:name" k8s/image-automation/values/values-image-policy.yaml
+            grep -q "flux-system:$p:tag" k8s/image-automation/values/values-image-policy.yaml
           done
           echo 'manifest asserts OK'
       - name: the image-automation module validates strict (the datreeio CRD catalog)
@@ -625,21 +628,24 @@ jobs:
       - name: "the marked values file drives the render (the consumption contract) + kubeconform"
         run: |
           # The consumption contract, proven both ways on the published chart:
-          #   1. a scratch copy with the tags overridden renders the OVERRIDE
+          #   1. a scratch copy with any semver tags overridden to 9.9.9 renders 9.9.9
           #      (the marked keys are REAL values keys, not dead weight);
-          #   2. the REAL file renders ITS tags (0.1.0) — not the chart's
-          #      0.1.1 defaults — the file wins, exactly what the release
-          #      leg's `-f` will deploy.
-          sed 's/tag: "0\.1\.0"/tag: "9.9.9"/' k8s/image-automation/values-image-policy.yaml > /tmp/values-override-test.yaml
+          #   2. the REAL file renders ITS declared tags (tag-agnostic, so automated
+          #      0.2.0 / 0.2.x / 0.3.0 Flux PRs pass without hardcoding 0.1.0).
+          values_file="k8s/image-automation/values/values-image-policy.yaml"
+          sed -E 's/tag: "[0-9]+\.[0-9]+\.[0-9]+"/tag: "9.9.9"/' "$values_file" > /tmp/values-override-test.yaml
           grep -q 'tag: "9.9.9"' /tmp/values-override-test.yaml
           helm template rel oci://ghcr.io/urmanac/chudmax-mcp --version 0.1.1 \
             -f /tmp/values-override-test.yaml > /tmp/mcp-marked-rendered.yaml
           grep -q 'ghcr.io/urmanac/chudmax/fetcher:9.9.9' /tmp/mcp-marked-rendered.yaml
           grep -q 'ghcr.io/urmanac/chudmax/tickets-mcp:9.9.9' /tmp/mcp-marked-rendered.yaml
+          fetcher_tag="$(awk '/chudmax-fetcher:tag/ { gsub(/"/, "", $2); print $2 }' "$values_file")"
+          server_tag="$(awk '/chudmax-tickets-mcp:tag/ { gsub(/"/, "", $2); print $2 }' "$values_file")"
+          [ -n "$fetcher_tag" ] && [ -n "$server_tag" ]
           helm template rel oci://ghcr.io/urmanac/chudmax-mcp --version 0.1.1 \
-            -f k8s/image-automation/values-image-policy.yaml > /tmp/mcp-current-rendered.yaml
-          grep -q 'ghcr.io/urmanac/chudmax/fetcher:0.1.0' /tmp/mcp-current-rendered.yaml
-          grep -q 'ghcr.io/urmanac/chudmax/tickets-mcp:0.1.0' /tmp/mcp-current-rendered.yaml
+            -f "$values_file" > /tmp/mcp-current-rendered.yaml
+          grep -q "ghcr.io/urmanac/chudmax/fetcher:${fetcher_tag}" /tmp/mcp-current-rendered.yaml
+          grep -q "ghcr.io/urmanac/chudmax/tickets-mcp:${server_tag}" /tmp/mcp-current-rendered.yaml
           /tmp/kubeconform -strict -summary /tmp/mcp-marked-rendered.yaml /tmp/mcp-current-rendered.yaml
       - name: the RFC1918 hygiene grep (the kit + the module + this workflow)
         run: |

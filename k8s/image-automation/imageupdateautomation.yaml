@@ -42,9 +42,7 @@ spec:
       branch: review/image-updates
   update:
     strategy: Setters
-    # The marked values file's directory (values-image-policy.yaml): the
-    # Setters walk every file under this path and rewrite only the marked
-    # lines. FINALIZED AT PHASE 18 (was the phase-8 ./kubernetes speculation —
-    # the markers live in urmanac/chudmax-mcp, the repo the automation pushes
-    # to and the one the 15b Flux turn-on reconciles).
-    path: ./k8s/image-automation
+    # Scoped strictly to the dedicated values/ directory so the recursive
+    # Setters walker rewrites ONLY values/values-image-policy.yaml and never
+    # touches k8s/image-automation/rehearsal/values-fixture.yaml (T-0042).
+    path: ./k8s/image-automation/values

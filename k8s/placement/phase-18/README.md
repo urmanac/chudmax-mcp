@@ -145,7 +145,7 @@ git ls-remote https://github.com/urmanac/chudmax-mcp.git refs/heads/review/image
 # 2. INSPECT — fetch the review branch and read the diff (the one file the
 #    automation is allowed to touch):
 git fetch https://github.com/urmanac/chudmax-mcp.git review/image-updates
-git diff main...FETCH_HEAD -- k8s/image-automation/values-image-policy.yaml
+git diff main...FETCH_HEAD -- k8s/image-automation/values/values-image-policy.yaml
 
 # 3. OPEN THE MR — review/image-updates → main (the agent's approved GitHub
 #    credential, or the coordinator's per the PR policy). Title the MR with
@@ -162,7 +162,7 @@ helm upgrade --install chudmax-mcp oci://ghcr.io/urmanac/chudmax-mcp \
   --set fullnameOverride=chudmax-mcp \
   --set server.auth.enabled=true --set server.auth.secretName=chudmax-mcp-auth \
   --set networkPolicy.egress.apiServer.cidrs=<the recorded service-cidr pin — RUN-TIME ONLY, never committed> \
-  -f k8s/image-automation/values-image-policy.yaml
+  -f k8s/image-automation/values/values-image-policy.yaml
 
 # 6. WATCH + VERIFY + RECEIPT:
 kubectl -n chudmax-releases rollout status deploy/chudmax-mcp

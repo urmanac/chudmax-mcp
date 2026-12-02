@@ -172,7 +172,7 @@ fi
 log "== RECEIPT (masked — paste-safe) =="
 if [ "$fails" -eq 0 ]; then
   log "PASS: scan → policy → automation receipts${last_push:+ + the review-branch commit receipt}; the boundary intact; the read-only data path untouched"
-  log "next (the runbook): the review-branch commit → the MR → the merge → the release upgrade with -f k8s/image-automation/values-image-policy.yaml → (15b) the Flagger canary → T-0037 closes"
+  log "next (the runbook): the review-branch commit → the MR → the merge → the release upgrade with -f k8s/image-automation/values/values-image-policy.yaml → (15b) the Flagger canary → T-0037 closes"
   exit 0
 fi
 log "FAIL: ${fails} receipt(s) failed — see the RECEIPT FAILED lines above"

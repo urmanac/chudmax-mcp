@@ -58,8 +58,9 @@ jobs:
           head_sha="$(git rev-parse --short HEAD)"
           commit_msg="$(git log -1 --format=%B)"
           diff_stat="$(git diff --stat "origin/${BASE_BRANCH}..HEAD")"
-          values_diff="$(git diff "origin/${BASE_BRANCH}..HEAD" -- k8s/image-automation/values-image-policy.yaml || true)"
-          extra_files="$(git diff --name-only "origin/${BASE_BRANCH}..HEAD" | grep -v '^k8s/image-automation/values-image-policy\.yaml$' || true)"
+          values_file="k8s/image-automation/values/values-image-policy.yaml"
+          values_diff="$(git diff "origin/${BASE_BRANCH}..HEAD" -- "$values_file" || true)"
+          extra_files="$(git diff --name-only "origin/${BASE_BRANCH}..HEAD" | grep -v "^${values_file//./\\.}$" || true)"
 
           body_file="$(mktemp)"
           {
@@ -67,10 +68,10 @@ jobs:
             printf '### Latest Flux bot commit\n\n```text\n%s\n```\n\n' "$commit_msg"
             printf '### Diff summary vs `%s`\n\n```text\n%s\n```\n\n' "$BASE_BRANCH" "$diff_stat"
             if [ -n "$values_diff" ]; then
-              printf '### `k8s/image-automation/values-image-policy.yaml`\n\n```diff\n%s\n```\n\n' "$values_diff"
+              printf '### `%s`\n\n```diff\n%s\n```\n\n' "$values_file" "$values_diff"
             fi
             if [ -n "$extra_files" ]; then
-              printf '> [!NOTE]\n> Additional files outside `values-image-policy.yaml` were also modified on this branch:\n'
+              printf '> [!NOTE]\n> Additional files outside `%s` were also modified on this branch:\n' "$values_file"
               while IFS= read -r f; do
                 [ -n "$f" ] && printf '> - `%s`\n' "$f"
               done <<< "$extra_files"
