@@ -7,7 +7,9 @@ in `urmanac/chudmax-mcp` that installs the Hermes agent (upstream
 in namespace `chudmax-releases`, with persistent `HERMES_HOME` storage on the
 k3s default StorageClass (`local-path`), wired to:
 
-- the live Strata GPU engine (real model `Inkling-2-Mini-SQ-10.strata`) at
+- the live Strata GPU engine (real model id `inkling-2-mini-sq-10` — the
+  `/v1/models` id; the `.strata` suffix is the Prometheus-side job shape
+  only) at
   `http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1`
   (OpenAI-compatible, `Authorization: Bearer <STRATA_API_KEY>`), and
 - the live bearer-authenticated tickets MCP server at
@@ -101,6 +103,9 @@ stays cluster-internal (no Gateway route in this phase).
   `k8s/placement/phase-16/`.
 - [ ] Nothing outside `k8s/placement/phase-16/` and
   `.github/workflows/placement-validate.yml` changes in `chudmax-mcp`.
+- [ ] `k8s/placement/phase-16/receipts.md` carries the sanitized live-fire
+  receipts (2026-12-02: all three proofs green, boundary intact, the four
+  catches recorded).
 - [ ] The final PR is NOT opened by this task: the coordinator first runs
   live-fire on the cluster and returns sanitized receipts; the PR opens after.
 

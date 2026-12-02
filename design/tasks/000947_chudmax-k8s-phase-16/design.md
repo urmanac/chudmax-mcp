@@ -176,3 +176,38 @@ live-fire (NOT before — the pause is part of the deliverable).
   0600 surviving a boot's config migration (verify re-tightens + receipts),
   and whether the gateway genuinely refuses pre-provider (the ordering
   handles both cases).
+
+## Live-fire results (2026-12-02 — PASSED 100%, the four catches folded in)
+
+All three proofs green on the real cluster (`receipts.md` carries the
+sanitized record); verify.sh exited 0. Four real-world details the sandbox
+could NOT catch — each now in the kit:
+
+1. **The image ships `ruamel.yaml`, NOT PyYAML** (`import yaml` →
+   ModuleNotFoundError) **and plain `python3` execs run as ROOT** (the
+   `hermes` CLI shim drops privileges, raw python3 does not) — root-written
+   config.yaml was unreadable to the supervised UID 10000. The seed now
+   execs `/command/s6-setuidgid hermes /opt/hermes/.venv/bin/python3 -`
+   with `ruamel.yaml` (`preserve_quotes`, load-or-{}, dump).
+2. **The active model reads/writes `model.default`** (NOT `model.model`; a
+   stale stock default `anthropic/claude-opus-4.6` made the TUI status bar
+   and system prompt LIE while the wire talked to Strata) — the seed sets
+   `model.default`, pops a stale `model.model`, and verify.sh asserts the
+   readback. **And the `/v1/models` id is `inkling-2-mini-sq-10`**
+   (lowercase, no `.strata` suffix — that suffix is the Prometheus job
+   shape); ENGINE_MODEL's default now matches it.
+3. **k3s local-path mounts EMPTY PVCs as mode 0777**, tripping Hermes's
+   `unsafe_control_permissions` security gate — the seed tightens
+   `HERMES_HOME` to 0700 beside config.yaml's 0600; verify.sh re-tightens
+   and receipts (both files) via the `tighten_home` helper.
+4. **The mask rules need GNU sed** (BSD/macOS sed lacks `\b`) — a README/CI
+   note; the k3s host is GNU.
+
+Also receipted live: the `${ENV}` MCP header RESOLVED on v0.23.5 (`hermes
+mcp test` → connected — the fallback never fired); the one-shot MCP proof
+ran 29s / 8 messages / 6 tool calls with the verbatim
+`origin revision: main@sha1:…` (the cluster's artifact — the T-0024/T-0027
+proof point); the pod-delete survival rode PV `pvc-67e605e7-…` (name
+receipted in receipts.md); the Gateway boundary stayed intact. The seed
+harness was re-run post-fix (stale-model pop, ref intact, 0700/0600,
+existing keys preserved) with a real `ruamel.yaml` on PYTHONPATH.
