@@ -30,7 +30,11 @@ metadata:
     app.kubernetes.io/part-of: chudmax
     app.kubernetes.io/component: monitoring
 spec:
-  namespaceSelector: { }
+  # any: true — CROSS-NAMESPACE discovery (live-verified: an EMPTY
+  # namespaceSelector: {} means ONLY the monitor's own namespace in
+  # monitoring.coreos.com/v1; the engine's Service lives in chudmax-releases)
+  namespaceSelector:
+    any: true
   selector:
     matchLabels:
       app.kubernetes.io/name: chudmax-engine

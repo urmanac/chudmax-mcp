@@ -1,0 +1,23 @@
+# The Bearer authorization block for the engine's metrics scrape (T-0037
+# phase 15a). The live Strata engine has api_key=true — /metrics requires
+# Authorization: Bearer. This patch turns the commented-out shape in
+# k8s/monitoring/configs/servicemonitor-chudmax-engine.yaml ON without editing
+# the module (k8s/monitoring/ stays byte-identical).
+#
+# THE SECRET IS REFERENCED BY NAME ONLY — the token VALUE never appears in any
+# committed file (CI greps for it). install.sh creates Secret
+# chudmax-engine-metrics-auth in namespace "monitoring" — the ServiceMonitor's
+# OWN namespace, which is where the Prometheus operator resolves
+# authorization.credentials (NOT chudmax-releases; live-verified catch #2).
+#
+# Applied as: kubectl -n monitoring patch servicemonitor chudmax-engine
+#   --type=json --patch-file engine-metrics-auth-patch.yaml
+# JSON-Patch `add` on an existing object member replaces it — idempotent on
+# re-runs.
+- op: add
+  path: /spec/endpoints/0/authorization
+  value:
+    type: Bearer
+    credentials:
+      name: chudmax-engine-metrics-auth
+      key: token
