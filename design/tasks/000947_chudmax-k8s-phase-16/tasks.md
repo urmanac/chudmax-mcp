@@ -28,4 +28,4 @@ All work lands in `urmanac/chudmax-mcp` (the code repo, implementation phase):
   PUBLISHED 0.1.0 chart (12/12 assertions, kubeconform strict 4/4); the seed
   heredoc executed against a mock HERMES_HOME (`${ENV}` ref intact, existing
   keys preserved); RFC1918 + bearer hygiene greps clean; workflow parses (6 jobs)
-- [~] Push the implementation branch and STOP — do NOT open the final PR; hand the kit to the coordinator for live-fire, await sanitized receipts (real-model completion, MCP tool call, pod-delete survival), then the PR opens
+- [x] Push the implementation branch and STOP — do NOT open the final PR; hand the kit to the coordinator for live-fire, await sanitized receipts (real-model completion, MCP tool call, pod-delete survival), then the PR opens
