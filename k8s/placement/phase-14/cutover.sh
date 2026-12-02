@@ -33,7 +33,12 @@
 #      (prints the exact /etc/hosts line when missing — the box-change
 #      inventory item; the edit is the human's);
 #   6. writes the ready-to-merge JSON snippet (the chudmax-tickets entry, the
-#      real token, 0600) and prints the merge + restart instructions.
+#      real token, 0600) and prints the merge + restart instructions — the
+#      merge targets the model INSTALL RECORD (~/.local/share/strata/install/
+#      strata-<model>.json; chmod 600 after the edit — it holds the bearer
+#      header), NEVER the launch file (~/.local/state/strata/launch/<preset>.json:
+#      'strata launch' REBUILDS it from the record on every run — the T-0023
+#      lesson, verified live).
 #
 # Exit codes: 2 = environment/secrets, 3 = gate/convergence, 4 = a receipt
 # failed (the desync proof).
@@ -327,12 +332,11 @@ log "{
   }
 }"
 
-launch_dir="${HOME}/.local/state/strata/launch"
+install_dir="${HOME}/.local/share/strata/install"
 candidates=""
-if [ -d "$launch_dir" ]; then
-  for f in "$launch_dir"/*.json; do
+if [ -d "$install_dir" ]; then
+  for f in "$install_dir"/strata-*.json; do
     [ -e "$f" ] || continue
-    case "$(basename "$f")" in strata-*) continue ;; esac
     candidates="${candidates}${candidates:+ }${f}"
   done
 fi
@@ -340,6 +344,9 @@ already=""
 if [ -n "$candidates" ]; then
   for f in $candidates; do
     if grep -qs 'chudmax-tickets' "$f"; then
+      # The record carries (or is about to carry) the bearer header — close its
+      # perms now (the human-requested hygiene; content is never touched here).
+      chmod 600 "$f" 2>/dev/null || true
       already="${already} ${f##*/}"
     fi
   done
@@ -347,21 +354,28 @@ fi
 
 log "-- the merge + restart instructions (the plan's one box change) --"
 log "  1. merge the entry in ${SNIPPET_PATH} (0600 — the real token inside; do NOT paste it) into the"
-log "     ACTIVE launch config of the user running the engine: ${launch_dir}/<preset>.json"
+log "     MODEL INSTALL RECORD of the model you run: ${install_dir}/strata-<model>.json"
 if [ -n "$candidates" ]; then
-  log "     detected candidate(s): ${candidates}"
-  log "     (the generated strata-*.json files are NOT targets — 'strata launch' overwrites them;"
-  log "     adopt.py preserves mcp_servers/mcpServers/mcp in the ACTIVE config across re-adopts)"
+  log "     detected install record(s): ${candidates}"
+  log "     (the ACTIVE installs are the ones ~/.config/strata/settings.json lists under 'installs')"
 else
-  log "     (no active launch config detected under ${launch_dir} for THIS user — the engine may run"
-  log "     as another user; the path shape is ~/.local/state/strata/launch/<preset>.json in the engine user's home)"
+  log "     (no install record detected under ${install_dir} for THIS user — the engine may run as"
+log "     another user; the path shape is ~/.local/share/strata/install/strata-<model>.json in the engine user's home)"
 fi
 log "     place the entry under the existing mcp_servers / mcpServers / mcp key (create mcp_servers if absent)"
+log "     THE TARGET IS THE INSTALL RECORD — NOT ~/.local/state/strata/launch/<preset>.json:"
+log "     'strata launch' REBUILDS that launch file from the install record on EVERY run (the"
+log "     T-0023 lesson, verified live) — an edit in the launch file survives nothing; the"
+log "     record's mcp_servers/mcpServers/mcp keys persist across re-adopts AND launches"
 if [ -n "$already" ]; then
-  log "     NOTE: the chudmax-tickets entry ALREADY appears in:${already} — the edit may be done (verify.sh re-checks)"
+  log "     NOTE: the chudmax-tickets entry ALREADY appears in:${already} — the edit may be done (verify.sh re-checks;"
+log "     the detected record(s) were chmod 600'd just now — the token's home stays closed)"
 fi
+log "  1b. the record now holds a bearer header — chmod 600 it (as the user running the engine):"
+log "      chmod 600 ${install_dir}/strata-<model>.json   (verify.sh enforces this)"
 log "  2. ${MCP_HOSTNAME} must resolve on this host (the check above) — the engine's URL is http://${MCP_HOSTNAME}/mcp"
-log "  3. restart the engine (your usual way)"
+log "  3. restart the engine (your usual way — the launch file is rebuilt FROM the install record,"
+log "     which is exactly how the entry reaches the hub)"
 log "  4. then run ./verify.sh"
 log "  (a fully hand-done alternative: read the token yourself with"
 log "   kubectl -n ${SOURCE_NS} get secret ${MCP_AUTH_SECRET} -o jsonpath='{.data.token}' | base64 -d"
