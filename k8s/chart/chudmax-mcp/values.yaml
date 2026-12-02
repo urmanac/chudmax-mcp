@@ -13,7 +13,7 @@ image:
   # linux/amd64,linux/arm64 --manifest <registry>/<name>:<tag>
   # -f k8s/image/Dockerfile k8s).
   repository: ghcr.io/urmanac/chudmax/fetcher
-  tag: "0.1.1"
+  tag: "0.2.0"
   pullPolicy: IfNotPresent
   # Optional: pin by digest instead of tag (digest wins when set).
   digest: ""
@@ -39,6 +39,18 @@ fetcher:
   root: /data
   resync: 1m
   resources: {}
+  # Opt-in SPIFFE mTLS for the artifact fetch (T-0037 phase 17, Flux RFC-0014):
+  # when enabled the fetcher authenticates to source-watcher with its X509-SVID
+  # (Workload API socket mounted via the spiffe-csi-driver CSI volume) and the
+  # artifact URL upgrades http:// -> https:// in memory. The pod gets the label
+  # spiffe.io/identity: "true" so the ClusterSPIFFEID selects it. DEFAULT OFF —
+  # a default install renders exactly as before and needs no SPIRE. When
+  # enabled, serverSpiffeID is REQUIRED: the authorized server identity (the
+  # value source-watcher's --authorized-artifact-client-spiffe-id admits).
+  tls:
+    enabled: false
+    spiffeSocket: unix:///spiffe-workload-api/spire-agent.sock
+    serverSpiffeID: ""
 
 # The pod's MCP server container. The default is this repo's published canonical
 # server (k8s/tickets-mcp/): the source-of-truth server's own file, byte-exact, on
