@@ -105,4 +105,5 @@
       + strict kubeconform 16/16, hygiene + deferral greps clean, fail-fast exercised,
       release.yaml values + any:true receipts grepped in the builds)
 - [x] Merge origin/main (up to date), push, and open the PR via propose_pull_request
-      — proposal `prp_01m8tb4jrtsnmxhcy0yv8bsj2h` submitted, awaiting approval
+      — **PR #18 open**: https://github.com/urmanac/chudmax-mcp/pull/18
+      (feature/000950-phase-15a-live → main; awaiting the user's merge)
