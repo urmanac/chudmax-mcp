@@ -2,12 +2,12 @@
 
 ## Kit files (k8s/placement/phase-15a/)
 
-- [ ] Create `k8s/placement/phase-15a/README.md`: run order (install.sh → coordinator
+- [x] Create `k8s/placement/phase-15a/README.md`: run order (install.sh → coordinator
       live-fire → verify.sh → sanitized receipts.md), the env contract
       (`STRATA_API_KEY` override, secret-name vars, exit codes 2/3/4), the
       MetricTemplate→15b deferral note, the `kustomization-flux.yaml`-stays-off note,
       and the honest-framing section (phase-14 precedent)
-- [ ] Create `k8s/placement/phase-15a/install.sh`: no-cluster fail-fast accepting
+- [x] Create `k8s/placement/phase-15a/install.sh`: no-cluster fail-fast accepting
       `(kubectl not found|no kubeconfig found)` (no hang); preflight receipts
       (flux-system pods, Traefik, engine Service + EndpointSlice, Secret
       `chudmax-mcp-auth`, GitRepository `chudmax-mcp` — apply phase-12's
@@ -19,12 +19,18 @@
       excluded; `kubectl patch servicemonitor/chudmax-engine -n monitoring --type=json
       --patch-file engine-metrics-auth-patch.yaml`; wait pods Ready; negative assert no
       `alertmanager-*`/`grafana-*` workloads; print the verify.sh pointer
-- [ ] Create `k8s/placement/phase-15a/engine-metrics-auth-patch.yaml`: json6902 patch
+- [x] Create `k8s/placement/phase-15a/engine-metrics-auth-patch.yaml`: json6902 patch
       adding `spec.endpoints[0].authorization` = `{type: Bearer, credentials: {name:
       chudmax-engine-metrics-auth, key: token}}` — Secret NAME only, nothing else
-- [ ] Create `k8s/placement/phase-15a/verify.sh`: no-cluster fail-fast (same die
-      message); stack receipts (HelmRelease Ready, Prometheus pod Ready, negative
-      alertmanager/grafana assert); live targets via `kubectl get --raw` service-proxy
+- [x] Create `k8s/placement/phase-15a/node-exporter-off-patch.yaml` (the approved
+      spec's live-verified catch #1): merge patch `spec.values.nodeExporter.enabled=false`
+      — hostNetwork Traefik already binds *:9100; the chart's default node-exporter
+      would CrashLoopBackOff and hang the HelmRelease rollout. Applied immediately after
+      the controllers apply, before the chart artifact resolves
+- [x] Create `k8s/placement/phase-15a/verify.sh`: no-cluster fail-fast (same die
+      message); stack receipts (HelmRelease Ready, Prometheus STATEFULSET readyReplicas
+      receipt — guess-free, the Prometheus CR's condition type varies by operator
+      version — negative alertmanager/grafana assert); live targets via `kubectl get --raw` service-proxy
       (`/api/v1/targets`): the three pools (`podMonitor/monitoring/flux-system`,
       `podMonitor/monitoring/gateway-traefik`, `serviceMonitor/monitoring/chudmax-engine`)
       present with every target `health:"up"` (prefix-matched job labels); ingestion
@@ -33,33 +39,42 @@
       re-receipts (GitRepository Ready, phase-13 route objects still
       Accepted/ResolvedRefs); ALL output through the mask helper (RFC1918 →
       `<RFC1918>`/`<NODE-IP>`, `Bearer <v>` → `Bearer <MASKED>`)
-- [ ] Create `k8s/placement/phase-15a/receipts.md` stub (filled by the coordinator after
+- [x] Create `k8s/placement/phase-15a/receipts.md` stub (filled by the coordinator after
       live-fire, sanitized)
-- [ ] Mask helper + fail-fast shared shape consistent with the phase-13/14 scripts
-      (read those two scripts' helpers for the exact idiom — they are small)
+- [x] Mask helper + fail-fast shared shape consistent with the phase-13/14 scripts
+      (phase-14's `die`/`log`/`run`/`MASK_FILE` idiom reused; the kubeconfig leg
+      improved to prefer whichever of /etc/rancher/k3s/k3s.yaml or ~/.kube/config exists)
 
 ## CI (placement-validate.yml)
 
-- [ ] Add a `phase-15a` job: install shellcheck + kustomize v5.4.3 + kubeconform v0.6.7
+- [x] Add a `phase-15a` job: install shellcheck + kustomize v5.4.3 + kubeconform v0.6.7
       (same pin pattern as the phase-13/14 jobs)
-- [ ] `bash -n` + shellcheck on `phase-15a/install.sh` and `phase-15a/verify.sh`
-- [ ] No-cluster fail-fast proof: run both scripts under `timeout 60`, expect nonzero
-      exit + output matching `(kubectl not found|no kubeconfig found)`
-- [ ] Mechanical deferral proof: grep-assert `install.sh`'s applied-file list does NOT
-      contain `metrictemplates.yaml` (and DOES list the eight applied files)
-- [ ] Patch-file proof: `engine-metrics-auth-patch.yaml` references
+- [x] `bash -n` + shellcheck on `phase-15a/install.sh` and `phase-15a/verify.sh`
+      (shellcheck clean locally; the deferral grep forced the metrictemplates FILENAME
+      out of install.sh's prose — the README carries it)
+- [x] No-cluster fail-fast proof: run both scripts under `timeout 60`, expect nonzero
+      exit + output matching `(kubectl not found|no kubeconfig found)` (exercised
+      locally: both die exit 2 with the accepted message, no hang)
+- [x] Mechanical deferral proof: grep-assert `install.sh`'s applied-file list does NOT
+      contain `metrictemplates.yaml` (and DOES list the eight applied files) — proven
+      locally
+- [x] Patch-file proof: `engine-metrics-auth-patch.yaml` references
       `chudmax-engine-metrics-auth` + key `token` and contains no credential value
-- [ ] Render proofs: `kustomize build k8s/monitoring/controllers` + strict kubeconform
-      (datreeio CRDs catalog) on the eight config files
-- [ ] Hygiene: RFC1918 grep + bearer-value grep over `k8s/placement/phase-15a/` and the
-      workflow file itself
+- [x] Render proofs: `kustomize build k8s/monitoring/controllers` + strict kubeconform
+      (datreeio CRDs catalog) on the eight config files — 13/13 valid locally
+- [x] Hygiene: RFC1918 grep + bearer-value grep over `k8s/placement/phase-15a/` and the
+      workflow file itself — both clean locally
 
 ## Repo hygiene
 
-- [ ] Confirm NO changes under `k8s/monitoring/` (the module stays byte-identical; the
-      auth block rides the patch file)
-- [ ] Run the existing hygiene/validators locally if available (bash -n, shellcheck,
-      kustomize build, kubeconform) before handing to the coordinator
-- [ ] STOP before opening the final PR — the coordinator runs live-fire on the k3s
-      cluster and returns sanitized receipts for `receipts.md`; the PR opens after
-      receipts land
+- [x] Confirm NO changes under `k8s/monitoring/` (git status: only phase-15a/ + the
+      workflow; the auth block rides the patch file)
+- [x] Run the existing hygiene/validators locally (bash -n, shellcheck clean,
+      kustomize build + kubeconform 13/13 strict, fail-fast exercised, mask rules
+      functionally proven, python parsers tested on synthetic JSON)
+- [~] STOP before opening the final PR — the coordinator runs live-fire on the k3s
+      cluster (install.sh → verify.sh from `feature/000950-phase-15a-live`) and returns
+      sanitized receipts for `receipts.md`; the PR opens after receipts land
+- [ ] Fold the coordinator's sanitized live-fire receipts into `receipts.md` + record
+      any spec deviations in design.md
+- [ ] Open the final PR via `propose_pull_request` (only after the receipts land)
