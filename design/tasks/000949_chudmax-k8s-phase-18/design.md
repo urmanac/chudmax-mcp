@@ -122,6 +122,31 @@ down — the docs' revert pattern) and the explicit phase-20+ deferrals
 - The module README carries a PHASE 18 FINALIZATION note superseding the
   old same-named-Secret mapping row.
 
+## Merge state (2026-12-02, PR #22 merged)
+
+- The coordinator pushed two refinements to the branch before merging
+  (`40a5625` + the boundary fix inside it): (1) the install.sh shellcheck
+  fixes my local round had applied but not committed (the go-template
+  escaped-double-quote form + the ${SSH_URL}/${PUBLIC_URL} sed) — a reminder
+  to commit script fixes in the same commit as their proof; (2) a LIVE-TOPOLOGY
+  catch in verify.sh: **HTTPRoute `chudmax-tickets` lives in
+  `chudmax-releases` (SOURCE_NS), only `flux-webhook-receiver` is in
+  `flux-system`** — the boundary receipt now queries each route in its own
+  namespace. My local proofs could not catch that (no cluster); the
+  coordinator's live knowledge did.
+- The merge also carried the phase-15b kit (Flagger + loadtester HelmReleases,
+  the chudmax-web HelmRelease + Canary, sanitized Leg 1+2 receipts) and the
+  phase-17 kit (SPIFFE mTLS + receipts), plus `docs/RELEASING.md` (the
+  cross-repo release/promotion policy: tags from green main, cosign OIDC,
+  Keep-a-Changelog, the prerelease-vs-Latest gate) and `CHANGELOG.md`.
+- The mcp chart moved on main (the phase-17 mTLS values keys) — the runbook's
+  release-upgrade contract stays "the ESTABLISHED sets + `-f` the values
+  file"; the release persona re-derives the exact sets from the current
+  receipt chain at run time.
+- Still pending (the coordinator's live-fire): the phase-18 receipts
+  (`k8s/placement/phase-18/receipts.md`) — they land as a post-merge docs
+  commit when the live-fire output returns.
+
 ## Learnings / notes for future agents
 
 - The live releases are **helm-CLI-installed** (phase-11's
