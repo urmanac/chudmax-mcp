@@ -13,6 +13,11 @@ spec:
     metadata:
       labels:
         {{- include "chudmax-mcp.selectorLabels" . | nindent 8 }}
+        {{- if .Values.fetcher.tls.enabled }}
+        # The SPIRE ClusterSPIFFEID selects this pod by this label (T-0037
+        # phase 17): the fetcher's X509-SVID is minted only when mTLS is on.
+        spiffe.io/identity: "true"
+        {{- end }}
     spec:
       serviceAccountName: {{ include "chudmax-mcp.serviceAccountName" . }}
       # Pod-level (the only level this field exists at — F3, T-0037 phase 4b).
@@ -39,14 +44,32 @@ spec:
             - {{ .Values.fetcher.root }}
             - --resync
             - {{ .Values.fetcher.resync }}
+            {{- if .Values.fetcher.tls.enabled }}
+            - --mtls
+            - --spiffe-socket
+            - {{ .Values.fetcher.tls.spiffeSocket | quote }}
+            - --spiffe-server-id
+            - {{ required "fetcher.tls.serverSpiffeID is required when fetcher.tls.enabled" .Values.fetcher.tls.serverSpiffeID | quote }}
+            {{- end }}
           env:
             - name: POD_NAMESPACE
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            {{- if .Values.fetcher.tls.enabled }}
+            - name: SPIFFE_ENDPOINT_SOCKET
+              value: {{ .Values.fetcher.tls.spiffeSocket | quote }}
+            {{- end }}
           volumeMounts:
             - name: data
               mountPath: {{ .Values.fetcher.root }}
+            {{- if .Values.fetcher.tls.enabled }}
+            # The SPIFFE Workload API socket, projected by the spiffe-csi-driver
+            # (RFC-0014: the SVID source for the mTLS fetch; no RBAC involved).
+            - name: spiffe-workload-api
+              mountPath: /spiffe-workload-api
+              readOnly: true
+            {{- end }}
             # The projected token: short-lived (kubelet-refreshed) plus the
             # cluster CA, mounted at the standard path so the in-cluster
             # client config keeps working. The pod-level automount above is
@@ -142,6 +165,13 @@ spec:
                   items:
                     - key: ca.crt
                       path: ca.crt
+        {{- if .Values.fetcher.tls.enabled }}
+        # The SPIFFE Workload API UDS, projected by the SPIFFE CSI driver.
+        - name: spiffe-workload-api
+          csi:
+            driver: csi.spiffe.io
+            readOnly: true
+        {{- end }}
         {{- if .Values.server.auth.enabled }}
         - name: mcp-auth
           secret:
