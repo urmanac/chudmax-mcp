@@ -94,8 +94,8 @@ scans off the server entirely. The webhook route stays hostless (its GitLab
 config sends the exported address as Host — changing it would break phase 12
 for no gain). **Phase-14 note:** the cutover URL becomes
 `http://<MCP_HOSTNAME>/mcp` — `<MCP_HOSTNAME>` must resolve on the engine host
-(the k3s node itself: an `/etc/hosts` line or the LAN resolver); that edit
-belongs to phase 14's box-change inventory, not here.
+(the k3s node itself: an `/etc/hosts` line or the LAN resolver); that edit is
+phase 14's box-change inventory — its kit lives at `k8s/placement/phase-14/`.
 
 ## The policy (the one network path that needs opening)
 
@@ -145,6 +145,12 @@ either drain Content-Length before responding or set
 framing never survives on a pooled connection. Until that patch ships, ANY
 Traefik-fronted unauthenticated-401 probe against tickets-mcp must send an
 empty body.
+
+**Update (phase 14):** the patch SHIPPED — tickets-mcp v0.1.1 (PR #16) closes
+the connection on 401. The empty-body workaround above applies only while the
+release is on 0.1.0; at 0.1.1+ real bodies are safe (the phase-14 kit
+(`k8s/placement/phase-14/`) proves 401-with-body → the immediate next 200
+through the Gateway).
 
 ## Honest framing (also printed by verify.sh)
 
