@@ -144,9 +144,10 @@ receipt "web image: $(kubectl -n "$RELEASE_NS" get deploy chudmax-web -o jsonpat
 receipt "web args: $(kubectl -n "$RELEASE_NS" get deploy chudmax-web -o jsonpath='{.spec.template.spec.containers[0].args}' | tr -d '\n')"
 # The broken-upgrade patch's precondition (the two ops test index 6/7 — a shape
 # drift must fail HERE, loudly, not silently break the wrong arg).
-[ "$(kubectl -n "$RELEASE_NS" get deploy chudmax-web -o jsonpath='{.spec.template.spec.containers[0].args[6]}')" = "--mcp-config" ] \
-  && [ "$(kubectl -n "$RELEASE_NS" get deploy chudmax-web -o jsonpath='{.spec.template.spec.containers[0].args[7]}')" = "/etc/strata/mcp-config.json" ] \
-  || die "the rendered web args do not match the broken-upgrade patch's pinned indexes (6/7) — re-derive the patch" 3
+if ! { [ "$(kubectl -n "$RELEASE_NS" get deploy chudmax-web -o jsonpath='{.spec.template.spec.containers[0].args[6]}')" = "--mcp-config" ] \
+  && [ "$(kubectl -n "$RELEASE_NS" get deploy chudmax-web -o jsonpath='{.spec.template.spec.containers[0].args[7]}')" = "/etc/strata/mcp-config.json" ]; }; then
+  die "the rendered web args do not match the broken-upgrade patch's pinned indexes (6/7) — re-derive the patch" 3
+fi
 receipt "args shape OK: --mcp-config at index 6/7 (the broken patch's precondition)"
 
 # ------------------------------------------------- 5) the Canary

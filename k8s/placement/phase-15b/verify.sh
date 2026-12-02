@@ -80,7 +80,9 @@ for route in "$FLUX_NS/flux-webhook-receiver" "$RELEASE_NS/chudmax-tickets"; do
   ns="${route%%/*}"; name="${route#*/}"
   acc="$(kubectl -n "$ns" get httproute "$name" -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || echo '?')"
   res="$(kubectl -n "$ns" get httproute "$name" -o jsonpath='{.status.parents[0].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || echo '?')"
-  [ "$acc" = "True" ] && [ "$res" = "True" ] || fail "pre-existing HTTPRoute $name ($ns) lost its Accepted/ResolvedRefs (${acc}/${res}) — the boundary broke"
+  if ! { [ "$acc" = "True" ] && [ "$res" = "True" ]; }; then
+    fail "pre-existing HTTPRoute $name ($ns) lost its Accepted/ResolvedRefs (${acc}/${res}) — the boundary broke"
+  fi
   receipt "pre-existing route $name ($ns): Accepted=${acc} ResolvedRefs=${res} (still attached)"
 done
 [ "$(kubectl -n "$RELEASE_NS" get httproute "$WEB_TARGET" -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = "True" ] \
@@ -152,8 +154,9 @@ fi
 # the chart's pods now carry the podLabels app: flagger the monitor selects).
 FLG_JSON="$(prom_query 'count(up{job="monitoring/flagger"} == 1)' || true)"
 FLG_UP="$(printf '%s' "$FLG_JSON" | grep -oE '"value":\[[0-9.]+,"[0-9]+"\]' | grep -oE '"[0-9]+"\]$' | tr -d '"]' || echo 0)"
-[ -n "$FLG_UP" ] && [ "$FLG_UP" -ge 1 ] \
-  || fail "the PodMonitor monitoring/flagger pool has no UP target (expected after Flagger lands with podLabels app: flagger) — got: ${FLG_JSON}"
+if ! { [ -n "$FLG_UP" ] && [ "$FLG_UP" -ge 1 ]; }; then
+  fail "the PodMonitor monitoring/flagger pool has no UP target (expected after Flagger lands with podLabels app: flagger) — got: ${FLG_JSON}"
+fi
 receipt "PodMonitor monitoring/flagger: ${FLG_UP} UP target(s) (the 15a empty pool is live now)"
 
 # ------------------------------------------------- 6) the Secrets (names only)
