@@ -1,0 +1,29 @@
+# Phase 18 (T-0037): the DEDICATED push source for the image automation —
+# the ImageUpdateAutomation's checkout/push credential pair, SEPARATE from
+# the data path (chudmax-releases/chudmax-source + its read-only Secret
+# chudmax-repo-auth stay untouched; this object never references them).
+#
+# The committed URL is the SSH deploy-key form (the preferred zero-PAT path:
+# a write-enabled deploy key on urmanac/chudmax-mcp whose effective write
+# surface is review/* only — GitHub's protected main physically rejects the
+# rest). The HTTPS-token form is the documented alternative: install.sh
+# rewrites this URL at apply time when it wires the Secret from PUSH_TOKEN
+# (the phase-12 GITREPO_URL_MODE idiom, receipted as a runtime delta).
+# A URL is metadata, not a credential: the Secret is referenced by name and
+# never appears in a manifest.
+#
+# Keys of Secret chudmax-mcp-push-auth (flux-system):
+#   SSH  form: identity (+ optional identity.pub) + known_hosts (the pinned
+#              github.com host keys)
+#   HTTPS form: username + password (a fine-grained PAT scoped to this repo)
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: chudmax-mcp-push
+spec:
+  url: ssh://git@github.com/urmanac/chudmax-mcp.git
+  ref:
+    branch: main
+  interval: 1m
+  secretRef:
+    name: chudmax-mcp-push-auth

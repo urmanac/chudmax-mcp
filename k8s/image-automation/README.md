@@ -41,7 +41,7 @@ want the bump.
 | `registry:2` Deployment + NodePort :30500 in flux-system (`rehearsal/registry.yaml`) | ghcr.io/urmanac/chudmax/* — the phase-10 publish |
 | `ImageRepository.spec.insecure: true` + in-cluster URLs (`rehearsal/imagerepository-rehearsal.yaml`) | the base manifests, `insecure` dropped |
 | runner-hosted Smart-HTTP bare repo (`rehearsal/gittestserver/`) | the real git remote of `GitRepository chudmax-source` (`k8s/repo-sync/gitrepository.yaml`) |
-| basic-auth Secret `chudmax-repo-auth` (username/password — the production secret's documented HTTPS-token form) | a **write-scoped** deploy key/token in the same-named Secret |
+| basic-auth Secret `chudmax-repo-auth` (username/password — the production secret's documented HTTPS-token form) | a **write-scoped** deploy key/token in the same-named Secret (SUPERSEDED at phase 18: the dedicated `chudmax-mcp-push-auth` — see the finalization note above) |
 | `rehearsal/main-protect-hook.sh` (rejects every HTTP push to `refs/heads/main`) | GitLab protected `main` (the same fence, platform-enforced) |
 | `update.path: values` | `update.path: ./kubernetes` — pinned at the phase-12 wiring |
 | the runner-side `git push` denial receipt | the platform's own rejection of a main push with the automation credential |
@@ -57,6 +57,19 @@ the automation's review push succeeds with the credential and an explicit
 `git push … main` with the SAME credential is denied by the hook.
 
 ## Production wiring notes
+
+> **PHASE 18 FINALIZATION (the live wiring — supersedes the rows/notes below
+> where they differ):** the automation's `sourceRef` is now the DEDICATED
+> push `GitRepository chudmax-mcp-push` (`gitrepository-push.yaml`, flux-system)
+> — NOT chudmax-source; the write credential is the dedicated Secret
+> `chudmax-mcp-push-auth` (SSH deploy-key form: identity/identity.pub/known_hosts,
+> or the HTTPS alternative: username/password — install.sh wires either and
+> follows the URL form), NOT a write upgrade of `chudmax-repo-auth` (that Secret
+> stays read-only, untouched). `update.path` is `./k8s/image-automation` over
+> the new `values-image-policy.yaml` (the `:name`/`:tag` marker forms — the
+> Flux HelmRelease-values shape, so the file is also the release leg's `-f`
+> values). The phase-18 kit (`k8s/placement/phase-18/`) owns the live wiring
+> + the handover runbook.
 
 - **MR auto-creation is available but not wired.** GitLab honors push options —
   `merge_request.create: ""` under `git.push.options` would open an MR on every

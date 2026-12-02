@@ -1,18 +1,25 @@
-# Phase 8 (T-0037): the automation that turns a resolved ImagePolicy into a
-# commit on a review branch. It consumes the PRODUCTION GitRepository
-# chudmax-source (k8s/repo-sync/gitrepository.yaml — not re-committed here)
-# and pushes with that object's secretRef credentials: the write-scoped
-# credential the phase-12 milestone must provision (the repo-sync README's
-# read-only deploy key cannot push — see this directory's README).
+# Phase 8 (T-0037), FINALIZED AT PHASE 18 (the live wiring): the automation
+# that turns a resolved ImagePolicy into a commit on a review branch.
+#
+# sourceRef is the DEDICATED PUSH GitRepository chudmax-mcp-push
+# (gitrepository-push.yaml) — NOT chudmax-source: the private data repo's
+# read-only SSH deploy key (Secret chudmax-repo-auth in chudmax-releases)
+# never gains write access. The push credential lives only in the push
+# Secret pair, and GitHub's protected main is the fence that keeps the
+# write surface on review/* (the rehearsal's main-protect-hook receipt).
 #
 # Mechanics (Flux docs, image.toolkit.fluxcd.io/v1):
-#   - checkout defaults to the GitRepository's ref (main);
-#   - the Setters strategy rewrites the lines carrying
-#     `# {"$imagepolicy": "flux-system:<policy>"}` markers;
+#   - checkout defaults to the GitRepository's ref (main of urmanac/chudmax-mcp);
+#   - the Setters strategy rewrites the lines carrying the
+#     `# {"$imagepolicy": ...}` markers under update.path — the values file
+#     values-image-policy.yaml (the :name/:tag marker forms, one pair per
+#     policy — the Flux HelmRelease-values shape, no combined-ref surgery);
 #   - the commit lands on git.push.branch, which the controller (re)creates
 #     from the checkout branch and OVERWRITES each run (the default
-#     GitForcePushBranch gate) — the review tip always reflects the latest
-#     resolution; main itself is never written.
+#     GitForcePushBranch gate; GitAllBranchReferences=true is the v2.10.1
+#     default, so an existing remote review branch is checked out and
+#     appended to) — the review tip always reflects the latest resolution;
+#     main itself is never written.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageUpdateAutomation
 metadata:
@@ -21,7 +28,7 @@ spec:
   interval: 10m
   sourceRef:
     kind: GitRepository
-    name: chudmax-source
+    name: chudmax-mcp-push
   git:
     commit:
       author:
@@ -35,8 +42,9 @@ spec:
       branch: review/image-updates
   update:
     strategy: Setters
-    # The release-values tree of the repo the automation pushes to — the
-    # private source-of-truth repo's plan tree. PINNED AT THE PHASE-12
-    # WIRING (speculation until then): the rehearsal proves the mechanics
-    # over its own values/ tree (rehearsal/imageupdateautomation-rehearsal.yaml).
-    path: ./kubernetes
+    # The marked values file's directory (values-image-policy.yaml): the
+    # Setters walk every file under this path and rewrite only the marked
+    # lines. FINALIZED AT PHASE 18 (was the phase-8 ./kubernetes speculation —
+    # the markers live in urmanac/chudmax-mcp, the repo the automation pushes
+    # to and the one the 15b Flux turn-on reconciles).
+    path: ./k8s/image-automation
