@@ -51,32 +51,49 @@ stays cluster-internal (no Gateway route in this phase).
   graph, the env contract, the chart-decision receipt, masking rules, and
   honest framing (what the scripts prove vs. what the human receipts).
 - [ ] `install.sh` (rerunnable, fail-fast, masked output):
-  - requires `STRATA_API_KEY` (env, out-of-band — never committed, never printed);
+  - requires the STRATA key out-of-band — env `STRATA_API_KEY` or, when the
+    env is empty, sourced silently from Secret `chudmax-engine-metrics-auth`
+    (`monitoring`, key `token` — the same engine key, the phase-15a pattern);
+    never printed, never in argv;
   - installs/upgrades release `hermes` from `oci://ghcr.io/urmanac/hermes-agent:0.1.0`
     into `chudmax-releases` with image `ghcr.io/urmanac/nousresearch/hermes-agent:v0.23.5`,
     `apiServer.existingSecret` bearer key, `storage.size 2Gi`, default (local-path) class;
   - ensures Secret `hermes-api-key` (key `API_SERVER_KEY`) exists — generates
-    a key when absent (saved to a 0600 file, printed masked);
-  - seeds the provider config via `kubectl exec` (provider `custom`, the
-    engine's model id, the engine `/v1` base URL, the STRATA key into
-    `model.api_key`, the 64K context-floor overrides);
-  - registers the tickets MCP server via `hermes mcp add` (URL + bearer
-    header from Secret `chudmax-mcp-auth`);
+    a key when absent (created via stdin `--from-file=/dev/stdin`, a 0600 copy
+    saved, printed masked);
+  - seeds the provider config via ONE python heredoc through `kubectl exec -i`
+    stdin (no argv secrets, umask 077 + chmod 600 in the seed itself): provider
+    `custom`, the engine's model id, the engine `/v1` base URL, the STRATA key
+    into `model.api_key`, the 64K context-floor overrides;
+  - registers the tickets MCP server by seeding `mcp_servers.chudmax-tickets`
+    with the `${ENV}` header ref — the pod env carries the token via
+    `extraEnv[0].valueFrom.secretKeyRef` → Secret `chudmax-mcp-auth` — so the
+    MCP token NEVER lands on the PVC; `hermes mcp list` + `hermes mcp test`
+    gate the registration (the literal-token fallback is documented on a 401);
+  - confirms the engine's bearer-gated `/v1/models` lists the configured id
+    (through stdin, not argv) and receipts the engine `/health` context;
   - `chmod 600`s `config.yaml` on the PVC (it holds the STRATA key);
   - annotates the PVC `helm.sh/resource-policy: keep` (uninstall protection);
-  - waits readiness and receipts the live object names (Deployment, Service,
-    PVC, StorageClass = `local-path`).
-- [ ] `verify.sh` (rerunnable, fail-fast, masked output) proves all three:
+  - converges with ONE `rollout restart` + `rollout status` and receipts the
+    live object names (Deployment, Service, PVC, StorageClass = `local-path`).
+- [ ] `verify.sh` (rerunnable, fail-fast, masked output) proves all three,
+  plus the boundary receipt (the reviewer note):
+  - **boundary undisturbed:** Gateway `flux-system/chudmax-gateway`
+    Programmed=True and BOTH existing HTTPRoutes (`flux-webhook-receiver`,
+    `chudmax-tickets`) Accepted/ResolvedRefs=True;
   - **real-model completion:** bearer POST to the Hermes Service
-    `:8642/v1/chat/completions` returns 200 with a completion; the provider
+    `:8642/v1/chat/completions` (in-pod curl; the key from the pod's own env
+    — never argv) returns 200 with a non-empty completion; the provider
     receipt (`hermes config get model.base_url`) shows the engine Service,
-    and the engine's `/health` (model id + max_context) is receipted;
-  - **MCP tool call:** a non-interactive Hermes invocation whose transcript
-    shows the registered MCP tool executing (`mcp_chudmax_tickets_*` naming)
-    against the tickets server, returning real ticket-server data;
+    and the engine's `/health` (unauthenticated) context is receipted;
+  - **MCP tool call:** a non-interactive one-shot `hermes chat -q "…"
+    --run-budget --max-turns` turn whose transcript shows the registered MCP
+    tool executing (`mcp_chudmax_tickets_*` naming) against the tickets
+    server, returning real ticket-server data;
   - **pod-delete survival:** record the PV/PVC identity, delete the pod,
     wait the new pod ready, read back the marker + provider config + MCP
-    registration on the SAME PV — all intact.
+    registration on the SAME PV — all intact (config.yaml re-tightened to
+    600 if a boot migration reset it, receipted not failed).
 - [ ] CI: a `phase-16` job in `placement-validate.yml` runs bash -n +
   shellcheck on both scripts, the no-cluster fail-fast die (inside a
   timeout), the helm render receipt (exact `--set` contract, image string
@@ -100,17 +117,21 @@ stays cluster-internal (no Gateway route in this phase).
 
 ## Open Questions
 
-1. **Engine model id string:** the request names `Inkling-2-Mini-SQ-10.strata`;
-   the verify run receipts the engine's `/v1/models` list first and the
-   install seeds the config with the confirmed id. Confirm at live-fire.
-2. **The one-shot MCP-proof command:** the receipts confirm `hermes mcp add`
-   and the `mcp_<server>_<tool>` naming, but the exact non-interactive
-   one-shot invocation (CLI subcommand/flags) is verified inside the pod at
-   implementation time (`hermes --help`). Acceptable, or is there a preferred
-   proof path?
-3. **PVC uninstall protection:** default plan annotates the PVC
-   `helm.sh/resource-policy: keep` so a future `helm uninstall` cannot eat the
-   home. Confirm (scratch-cluster disposable posture may prefer no annotation).
-4. **HERMES_API_KEY origin:** default generates a random key at install
-   (saved 0600, masked in output). If the coordinator wants a specific
-   pre-existing key, it rides an env var at install time. Confirm default.
+1. **The `${ENV}` header ref on live v0.23.5:** the seeded MCP header is
+   `Bearer ${CHUDMAX_TICKETS_TOKEN}` (the upstream header-template shape —
+   upstream's MCP redaction code is built around exactly this shape), but
+   the connect-time resolution is confirmed only by code evidence, not by a
+   live receipt. install.sh's `hermes mcp test` gates it; if it 401s, the
+   documented fallback re-seeds the literal token (chmod 600). Live-fire
+   settles it.
+2. **PVC uninstall protection:** implemented as the `keep` annotation
+   (default). If the coordinator prefers the scratch-cluster disposable
+   posture instead, drop the annotate line — one-line change.
+
+Resolved during implementation (recorded for the next reader): the one-shot
+proof command is `hermes chat -q "…"` (non-TTY under `kubectl exec` answers
+and exits; `--run-budget`/`--max-turns` bound it — receipted from the
+upstream `_parser.py`); the engine model id is confirmed mechanically by
+install.sh against the engine's bearer-gated `/v1/models` (the reviewer
+note: `/health` is the unauthenticated route; the live preset runs 81920
+context, so the 65536 floor fits).

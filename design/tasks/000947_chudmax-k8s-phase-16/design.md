@@ -133,3 +133,46 @@ live-fire (NOT before — the pause is part of the deliverable).
 - **The local-path provider** hands the pod an empty dir; s6 stage2 chowns
   to `HERMES_UID`/`HERMES_GID` (default 10000) at boot — do not fight it
   with `runAsNonRoot` or `capabilities.drop: ALL` (breaks the stage2 window).
+
+## Implementation notes (the as-built deltas, 2026-12-02)
+
+- **Reviewer notes folded in:** (1) secrets pass through `kubectl exec -i`
+  stdin (umask 077) — NO `kubectl cp`, no tar dependency, no argv/ps
+  exposure; (2) the engine facts recorded (`/v1/models` bearer-gated,
+  `/health` unauthenticated, live preset runs 81920 context so the 65536
+  floor fits); (3) verify.sh opens with the Gateway boundary receipt
+  (Programmed + both routes Accepted/ResolvedRefs) before any new proof.
+- **The STRATA key has a second source:** env `STRATA_API_KEY`, or — when
+  empty — read silently from Secret `chudmax-engine-metrics-auth`
+  (`monitoring`, key `token`), the same engine key the phase-15a metrics
+  kit established. One less env var at live-fire.
+- **The MCP token never touches the PVC** (an upgrade over the approved
+  plan's "token piped via stdin"): the pod env carries it
+  (`extraEnv[0].valueFrom.secretKeyRef` → `chudmax-mcp-auth`) and config.yaml
+  stores the `${ENV}` ref — the upstream header-template shape (evidenced by
+  upstream's own MCP redaction code / header templates). `hermes mcp test`
+  gates the resolution; the literal-token fallback is documented in the
+  README + the install.sh die message.
+- **The seed is ONE python heredoc** through `kubectl exec -i -- python3 -`
+  (not a sequence of `hermes config set` argv calls): writes the receipted
+  key shapes (phase-9 rehearsal + the upstream MCP docs page), chmods 600
+  itself, preserves existing keys (verified against a mock HERMES_HOME with
+  a pre-existing `gateway:` section — nothing clobbered). Readback via
+  `hermes config get` is the receipt that hermes parses it.
+- **The boot race is handled by ordering, not hope:** install without
+  `--wait` → pod Running + stage2's config.yaml exists → seed → ONE
+  `rollout restart` + `rollout status`. The second boot is the converged one.
+- **Gates are tools-first** (kubectl → kubeconfig → healthz → helm), matching
+  phase-12..15a's CI-accepted die messages exactly.
+- **Local validation receipts (this sandbox):** shellcheck v0.10.0 clean on
+  both scripts; both die rc=2 with the accepted message and no cluster; the
+  helm render receipt ran against the PUBLISHED 0.1.0 chart (anonymous GHCR
+  pull — 12/12 assertions, kubeconform strict 4/4 valid); the seed heredoc
+  was extracted byte-identically and EXECUTED against a mock HERMES_HOME
+  (all seven assertions + the `${ENV}` ref intact); RFC1918 + bearer hygiene
+  greps clean; the edited workflow parses (6 jobs).
+- **Residual live-fire risks (receipted by construction, not by the sandbox):**
+  the `${ENV}` MCP header resolution (gated by `mcp test`), the config.yaml
+  0600 surviving a boot's config migration (verify re-tightens + receipts),
+  and whether the gateway genuinely refuses pre-provider (the ordering
+  handles both cases).
