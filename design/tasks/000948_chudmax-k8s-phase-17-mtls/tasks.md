@@ -26,8 +26,8 @@
 
 ## CI
 
-- [ ] `placement-validate.yml`: add a `phase-17` job — bash -n + shellcheck on the new scripts, no-cluster fail-fast, RFC1918 + Bearer hygiene greps (kit files), kubeconform strict on `spire-ids.yaml` + `unauthorized-fetcher.yaml`, and both chart renders (defaults = no CSI/env/args/label; `fetcher.tls.enabled=true` = all present) + kubeconform
-- [ ] Confirm the Go CI runs `go test ./k8s/fetcher/...` (new tests included)
+- [x] `placement-validate.yml`: add a `phase-17` job — bash -n + shellcheck on the new scripts, no-cluster fail-fast, RFC1918 + Bearer hygiene greps (kit files), kubeconform strict on `spire-ids.yaml` + `unauthorized-fetcher.yaml`, and both chart renders (defaults = no CSI/env/args/label; `fetcher.tls.enabled=true` = all present) + kubeconform
+- [x] Confirm the Go CI runs `go test ./k8s/fetcher/...` (new tests included)
 
 ## Handoff
 
