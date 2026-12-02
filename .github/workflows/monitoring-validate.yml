@@ -123,7 +123,7 @@ jobs:
           for mt in (d for d in docs if "kind: MetricTemplate" in d):
               name = re.search(r"^  name: (\S+)$", mt, re.M).group(1)
               q = re.search(r"^  query: \|\n((?:    .*\n?)+)", mt, re.M).group(1).rstrip("\n")
-              q = "\n".join(ln[4:] for ln in q.split("\n"))
+              q = "\n".join(ln[4:] for ln in q.split("\n")).replace("{{ interval }}", "2m").replace("{{ namespace }}", "chudmax-releases").replace("{{ target }}", "chudmax-web")
               rec = "chudmax_metric_template_" + name.replace("-", "_")
               entries.append("          - record: %s\n            expr: |\n%s"
                              % (rec, "\n".join("              " + ln for ln in q.split("\n"))))

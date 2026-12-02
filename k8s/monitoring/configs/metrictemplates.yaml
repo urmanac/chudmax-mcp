@@ -2,19 +2,44 @@
 # phase 15's kube-prometheus-stack — the SAME objects, only the provider
 # address differs per profile (patch it per install; the table is in the
 # README). Thresholds are NOT baked in: the canary sets its own threshold /
-# thresholdRange against these queries, so phase 7 calibrates per environment.
+# thresholdRange against these queries, so each phase calibrates per
+# environment.
 #
 # Calibrated to real LLM slot physics: Strata's requests take multi-second
 # decode times (3-6 s across 1-4 batch slots, longer when the queue is
 # non-empty) — a naive 500 ms microservice P99 would falsely roll back
-# healthy web upgrades. The TTFT P95 rides Strata's own vllm histogram
-# (buckets 0.001…2560 s, verified in terminal/serve/prometheus.py).
+# healthy web upgrades.
+#
+# TEMPLATE VARIABLES (live-verified against Flagger's MetricTemplate context):
+# {{ target }}, {{ namespace }}, {{ interval }} — the earlier
+# {{ .TargetService.Name }} form never rendered (that context does not exist
+# for MetricTemplates) and was the phase-15b fix.
+#
+# SERVICE LABEL ANATOMY (Traefik 3.8.0, live-verified in the scratch cluster's
+# Prometheus): Gateway-API services carry
+#   httproute-<ns>-<route>-gw-flux-system-chudmax-gateway-ep-web-0-<hash>-svc-<ns>-<svc>-0@kubernetesgateway
+# (NOT @kubernetescrd — that is the IngressRoute/CRD provider's suffix). The
+# regex anchors on the svc segment (svc-<ns>-<svc>), which Flagger fully
+# controls and names deterministically (<target>-primary / <target>-canary);
+# the <hash> segments are wildcarded. verify.sh receipts the actual matched
+# labels at live-fire.
+#
+# ZERO-DATA GUARDS (live-verified catches): a `code=~"5.."` numerator vanishes
+# into an EMPTY vector when zero 5xx responses exist (not a 0), and a
+# 0/0-with-series window is NaN — Flagger counts empty/NaN as a failed check.
+# The success-rate template therefore or-vectors BOTH ratio operands
+# (numerator `or vector(0)`, denominator `or vector(1)`), which makes the
+# result a finite number in every state: no traffic -> 100, zero 5xx -> 100,
+# real 5xx -> the true ratio. The p99 template deliberately carries NO
+# fallback: an empty result there means no traffic at all, which the canary's
+# analysis fails on via that very metric (the load-test webhook guarantees
+# traffic in every analysis window, so "no traffic" is a real tripwire, not
+# noise).
 #
 # Namespace: Flagger resolves MetricTemplates in the canary's namespace first,
-# then in flagger's own (speculation — verified at implementation); placing
-# them in flagger's namespace makes them reachable from canaries anywhere.
-# The placeholder below assumes phase 7 runs flagger in flux-system (the flux2
-# convention) — a per-install edit like the repo-sync manifests'.
+# then via the templateRef's explicit namespace — these live in flux-system
+# (the flux2 convention) and the phase-15b Canary references them by
+# templateRef.namespace from chudmax-releases.
 apiVersion: flagger.app/v1beta1
 kind: MetricTemplate
 metadata:
@@ -26,14 +51,41 @@ metadata:
 spec:
   provider:
     type: prometheus
-    # Full-stack profile (kube-prometheus-stack). The lightweight-kind
-    # alternative (phase 7): http://prometheus.monitoring:9090 — README table.
+    # Full-stack profile (kube-prometheus-stack, phase 15a's live stack). The
+    # lightweight-kind alternative (phase 7): http://prometheus.monitoring:9090
+    # — README table.
     address: http://kube-prometheus-stack-prometheus.monitoring:9090
+  # Non-5xx share of the canary's routed requests, in percent. The svc regex
+  # follows the verified Traefik @kubernetesgateway anatomy (see the header).
   query: |
-    100 - 100 * (
-      sum(rate(traefik_service_requests_total{service=~".*{{ .TargetService.Name }}.*", code=~"5.."}[2m]))
-      /
-      sum(rate(traefik_service_requests_total{service=~".*{{ .TargetService.Name }}.*"}[2m]))
+    100 * (
+      1 - (
+        (sum(rate(traefik_service_requests_total{service=~".*svc-{{ namespace }}-{{ target }}-(primary|canary)[^@]*@kubernetesgateway", code=~"5.."}[{{ interval }}])) or vector(0))
+        /
+        clamp_min(sum(rate(traefik_service_requests_total{service=~".*svc-{{ namespace }}-{{ target }}-(primary|canary)[^@]*@kubernetesgateway"}[{{ interval }}])) or vector(1), 1e-9)
+      )
+    )
+---
+apiVersion: flagger.app/v1beta1
+kind: MetricTemplate
+metadata:
+  name: chudmax-http-p99-latency
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: monitoring
+spec:
+  provider:
+    type: prometheus
+    address: http://kube-prometheus-stack-prometheus.monitoring:9090
+  # The canary's routed-traffic latency, p99 over Traefik's own Gateway-API
+  # duration buckets for the same services. NO or-vector fallback by design —
+  # an empty result (no traffic in the window) fails the analysis, and the
+  # load-test webhook's hey pulse keeps every analysis window fed.
+  query: |
+    histogram_quantile(
+      0.99,
+      sum(rate(traefik_service_request_duration_seconds_bucket{service=~".*svc-{{ namespace }}-{{ target }}-(primary|canary)[^@]*@kubernetesgateway"}[{{ interval }}])) by (le)
     )
 ---
 apiVersion: flagger.app/v1beta1

@@ -1,0 +1,23 @@
+# The broken-upgrade JSON patch (the phase-7 mechanism, ONE patch): repoints the
+# hub config arg at the broken path and adds the broken ConfigMap's volume +
+# mount. The args shape is receipted by install.sh BEFORE this patch is handed
+# to the operator (the chart renders args as [--engine mock --host 0.0.0.0
+# --port 8080 --mcp-config /etc/strata/mcp-config.json]; the two ops below pin
+# index 6/7 with a test so a shape drift fails loudly instead of silently
+# breaking the wrong arg).
+#
+# Apply (after install.sh, when the Canary is Initialized):
+#   kubectl -n chudmax-releases apply -f mcp-config-broken.yaml
+#   kubectl -n chudmax-releases patch deployment chudmax-web --type=json --patch-file broken-upgrade-patch.yaml
+#
+# NO image change, NO new registry bytes: the pod-template change alone triggers
+# the canary run, and the rollback restores the original template.
+[
+  { "op": "test", "path": "/spec/template/spec/containers/0/args/6", "value": "--mcp-config" },
+  { "op": "replace", "path": "/spec/template/spec/containers/0/args/7", "value": "/etc/strata/mcp-config-broken.json" },
+  { "op": "add", "path": "/spec/template/spec/containers/0/volumeMounts/-", "value": {
+      "name": "mcp-config-broken", "mountPath": "/etc/strata/mcp-config-broken.json",
+      "subPath": "config.json", "readOnly": true } },
+  { "op": "add", "path": "/spec/template/spec/volumes/-", "value": {
+      "name": "mcp-config-broken", "configMap": { "name": "chudmax-web-mcp-config-broken" } } }
+]

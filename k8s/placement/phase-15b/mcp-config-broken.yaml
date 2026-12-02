@@ -1,0 +1,17 @@
+# The broken-upgrade's well-formed-but-dead hub config (the phase-7 mechanism,
+# namespaced for the live cluster): points the tickets entry at a name that
+# resolves to nothing. The hub starts without it ("A server that does not start
+# is left out with one log line; the chat works without it"), so the canary pod
+# still goes Ready — but /v1/mcp/tools loses the tickets tools and the
+# pre-rollout smoke suite fails, which is the broken upgrade's only tripwire.
+# The metrics stay healthy; Flagger halts and rolls back (phase: Failed).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: chudmax-web-mcp-config-broken
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+data:
+  config.json: '{"mcpServers":{"tickets":{"url":"http://chudmax-mcp-unreachable.chudmax-releases.svc.cluster.local:8080/mcp"}}}'
