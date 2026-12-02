@@ -11,6 +11,6 @@
 web:
   image: ghcr.io/urmanac/chudmax/web:0.1.0 # {"$imagepolicy": "flux-system:chudmax-web"}
 fetcher:
-  image: ghcr.io/urmanac/chudmax/fetcher:0.1.0 # {"$imagepolicy": "flux-system:chudmax-fetcher"}
+  image: ghcr.io/urmanac/chudmax/fetcher:0.2.0 # {"$imagepolicy": "flux-system:chudmax-fetcher"}
 ticketsMcp:
-  image: ghcr.io/urmanac/chudmax/tickets-mcp:0.1.0 # {"$imagepolicy": "flux-system:chudmax-tickets-mcp"}
+  image: ghcr.io/urmanac/chudmax/tickets-mcp:0.2.0 # {"$imagepolicy": "flux-system:chudmax-tickets-mcp"}
