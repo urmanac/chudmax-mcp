@@ -52,6 +52,6 @@ T-0037 phase 14 (`kubernetes/phases.md`, SPIKE row N): **cutover of the ticket s
 
 ## Open Questions
 
-1. **The box's engine version** — the two compatibility facts are `verified-here` on Strata **0.1.70**. Is the host engine already on 0.1.70 (or newer)? If it is older, the human's fork upgrade is a box step that precedes this phase's edit (outside this kit's scripts) — the cutover preflight prints the engine's version when it can.
+1. ~~**The box's engine version**~~ — ANSWERED by the live-fire receipts (2026-12-01): the host engine is **Strata 0.1.70** (the compatibility facts' exact version), receipted live in the engine-side tool-call proof. Nothing open remains.
 
-(Answered at approval, 2026-12-02: the values mode is `--reset-then-reuse-values` — never `--reuse-values`, which live-verified keeps the pods on the old default image tags; and the snippet's delivery shape is as designed — `cutover.sh` writes the 0600 block, the human merges + restarts.)
+(Also answered at approval, 2026-12-02: the values mode is `--reset-then-reuse-values` — never `--reuse-values`, which live-verified keeps the pods on the old default image tags; and the snippet's delivery shape is as designed — `cutover.sh` writes the 0600 block, the human merges + restarts.)
