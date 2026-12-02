@@ -250,3 +250,78 @@ jobs:
         run: |
           ! grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' k8s/placement/phase-14/
           echo 'bearer hygiene OK'
+
+  phase-15a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck, kustomize v5.4.3 and kubeconform v0.6.7
+        run: |
+          curl -fsSL -o /tmp/shellcheck.tar.xz \
+            https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz
+          tar -xf /tmp/shellcheck.tar.xz -C /tmp
+          curl -sL -o /tmp/kustomize.tgz \
+            "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_amd64.tar.gz"
+          tar -xzf /tmp/kustomize.tgz -C /tmp
+          curl -fsSL -o /tmp/kubeconform.tgz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xf /tmp/kubeconform.tgz -C /tmp kubeconform
+      - name: the phase-15a scripts parse (bash -n) and pass shellcheck
+        run: |
+          bash -n k8s/placement/phase-15a/install.sh
+          bash -n k8s/placement/phase-15a/verify.sh
+          /tmp/shellcheck-v0.10.0/shellcheck k8s/placement/phase-15a/install.sh k8s/placement/phase-15a/verify.sh
+      - name: the no-cluster fail-fast (the kubectl/kubeconfig die — bounded, no hang)
+        run: |
+          # ubuntu-24.04 runners pre-install kubectl: the die lands on the
+          # kubeconfig leg; the grep accepts every accepted die message.
+          out="$(timeout 60 bash k8s/placement/phase-15a/install.sh 2>&1)" && { echo "install.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
+          out="$(timeout 60 bash k8s/placement/phase-15a/verify.sh 2>&1)" && { echo "verify.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
+          echo "no-cluster fail-fast OK (exit nonzero inside the timeout, legible message)"
+      - name: the MetricTemplate deferral is mechanical (the applied-file list)
+        run: |
+          # The flagger.app/v1beta1 MetricTemplate CRD does not exist until
+          # phase 15b installs Flagger — install.sh's list must exclude
+          # metrictemplates.yaml BY CONSTRUCTION (adding it back fails CI).
+          for f in podmonitor-flux podmonitor-flagger podmonitor-gateway \
+                   servicemonitor-chudmax-web servicemonitor-chudmax-engine \
+                   prometheusrules networkpolicy-allow-monitoring-scrape dashboards-configmap; do
+            grep -q "${f}.yaml" k8s/placement/phase-15a/install.sh || { echo "install.sh misses ${f}.yaml"; exit 1; }
+          done
+          ! grep -q 'metrictemplates.yaml' k8s/placement/phase-15a/install.sh
+          echo 'deferral OK (the eight files listed, metrictemplates.yaml excluded)'
+      - name: the two patch files carry names/values only (no credential, no IP)
+        run: |
+          grep -q 'nodeExporter:' k8s/placement/phase-15a/node-exporter-off-patch.yaml
+          grep -q 'enabled: false' k8s/placement/phase-15a/node-exporter-off-patch.yaml
+          grep -q 'chudmax-engine-metrics-auth' k8s/placement/phase-15a/engine-metrics-auth-patch.yaml
+          grep -q 'key: token' k8s/placement/phase-15a/engine-metrics-auth-patch.yaml
+          echo 'patch files OK (names/values only)'
+      - name: the controllers profile renders + the eight config files validate strict (kubeconform)
+        run: |
+          /tmp/kustomize build k8s/monitoring/controllers > /tmp/phase15a-controllers.yaml
+          /tmp/kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            /tmp/phase15a-controllers.yaml \
+            k8s/monitoring/configs/podmonitor-flux.yaml \
+            k8s/monitoring/configs/podmonitor-flagger.yaml \
+            k8s/monitoring/configs/podmonitor-gateway.yaml \
+            k8s/monitoring/configs/servicemonitor-chudmax-web.yaml \
+            k8s/monitoring/configs/servicemonitor-chudmax-engine.yaml \
+            k8s/monitoring/configs/prometheusrules.yaml \
+            k8s/monitoring/configs/networkpolicy-allow-monitoring-scrape.yaml \
+            k8s/monitoring/configs/dashboards-configmap.yaml
+      - name: the RFC1918 hygiene grep (the kit + this workflow)
+        run: |
+          ! grep -rnE '(^|[^0-9.])((10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})|(172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})|(192\.168\.[0-9]{1,3}\.[0-9]{1,3}))' \
+            k8s/placement/phase-15a/ .github/workflows/placement-validate.yml
+          echo 'hygiene OK'
+      - name: the bearer hygiene grep (no real token value in any phase-15a file)
+        run: |
+          ! grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' k8s/placement/phase-15a/
+          echo 'bearer hygiene OK'

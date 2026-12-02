@@ -1,0 +1,19 @@
+# The LIVE-VERIFIED catch (T-0037 phase 15a): hostNetwork Traefik on the
+# scratch k3s node already binds *:9100 (--entryPoints.metrics.address=:9100) —
+# kube-prometheus-stack's DEFAULT prometheus-node-exporter (hostNetwork :9100
+# too) would CrashLoopBackOff with "bind: address already in use" and hang the
+# HelmRelease rollout (helm-controller waits on workload readiness by default).
+#
+# This merge patch keeps k8s/monitoring/ byte-identical: the delta rides
+# phase-15a. install.sh patches the HelmRelease immediately after the
+# controllers apply, so helm-controller renders with node-exporter OFF; a lost
+# race still converges (the patch triggers an upgrade that removes the
+# DaemonSet). The node's host metrics stay served — by Traefik, scraped via
+# podmonitor-gateway.yaml (port name metrics).
+#
+# Applied as: kubectl -n monitoring patch helmrelease kube-prometheus-stack
+#   --type=merge --patch-file node-exporter-off-patch.yaml
+spec:
+  values:
+    nodeExporter:
+      enabled: false
