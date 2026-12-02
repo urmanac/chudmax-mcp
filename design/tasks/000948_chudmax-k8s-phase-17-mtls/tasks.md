@@ -32,4 +32,4 @@
 ## Handoff
 
 - [x] Verify live facts: the reviewer provided the live cluster facts (SA chudmax-mcp-chudmax-mcp, Service already carries both ports); the flag spelling is verified against RFC-0014 + the Flux v2.10 e2e, and install.sh re-receipts the live args/SA/ports at preflight
-- [~] Pause before opening the final PR — PR #20 is OPEN with CI green (2026-12-02, all checks passed; branch now also carries the phase-16 merge with my phase-17 CI job byte-identical); still waiting on the coordinator's live-fire: install.sh + verify.sh sanitized into receipts.md
+- [x] PR #20 MERGED into main (2026-12-02, c39eec6) after CI green. receipts.md remains the coordinator's placeholder on main: the live-fire receipts were not pushed before the merge; if the operator wants them on record, appending the sanitized install.sh/verify.sh output to k8s/placement/phase-17/receipts.md is a tiny follow-up PR
