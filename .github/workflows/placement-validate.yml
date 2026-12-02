@@ -200,3 +200,53 @@ jobs:
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             k8s/placement/phase-13/gateway.yaml /tmp/httproute-tickets-rendered.yaml k8s/placement/phase-13/networkpolicy-traefik-ingress.yaml
+
+  phase-14:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: Install shellcheck and kubeconform
+        run: |
+          curl -fsSL -o /tmp/shellcheck.tar.xz \
+            https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz
+          tar -xf /tmp/shellcheck.tar.xz -C /tmp
+          curl -fsSL -o /tmp/kubeconform.tgz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xf /tmp/kubeconform.tgz -C /tmp kubeconform
+      - name: the phase-14 scripts parse (bash -n) and pass shellcheck
+        run: |
+          bash -n k8s/placement/phase-14/cutover.sh
+          bash -n k8s/placement/phase-14/verify.sh
+          /tmp/shellcheck-v0.10.0/shellcheck k8s/placement/phase-14/cutover.sh k8s/placement/phase-14/verify.sh
+      - name: the no-cluster fail-fast (the kubectl/kubeconfig die — bounded, no hang)
+        run: |
+          # ubuntu-24.04 runners pre-install kubectl but NOT helm (the PR #15
+          # catch, widened): cutover.sh checks the kubeconfig BEFORE helm so the
+          # die lands on the kubeconfig leg; the grep accepts every tool die.
+          out="$(timeout 60 bash k8s/placement/phase-14/cutover.sh 2>&1)" && { echo "cutover.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found|helm not found)"
+          out="$(timeout 60 bash k8s/placement/phase-14/verify.sh 2>&1)" && { echo "verify.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
+          echo "no-cluster fail-fast OK (exit nonzero inside the timeout, legible message)"
+      - name: the 0.1.1 render receipt (the reset-then-reuse premise) + kubeconform
+        run: |
+          # The premise the upgrade flag stands on: the PUBLISHED 0.1.1 chart's
+          # DEFAULT image tags are 0.1.1 (reset-then-reuse takes them), and the
+          # auth shape renders (the user-supplied values reset-then-reuse keeps).
+          helm template rel oci://ghcr.io/urmanac/chudmax-mcp --version 0.1.1 > /tmp/mcp-011-defaults.yaml
+          grep -q 'ghcr.io/urmanac/chudmax/fetcher:0.1.1' /tmp/mcp-011-defaults.yaml
+          grep -q 'ghcr.io/urmanac/chudmax/tickets-mcp:0.1.1' /tmp/mcp-011-defaults.yaml
+          helm template rel oci://ghcr.io/urmanac/chudmax-mcp --version 0.1.1 \
+            --set server.auth.enabled=true --set server.auth.secretName=chudmax-mcp-auth > /tmp/mcp-011-auth.yaml
+          grep -q 'bearer-token-file' /tmp/mcp-011-auth.yaml
+          grep -q 'secretName: "chudmax-mcp-auth"' /tmp/mcp-011-auth.yaml
+          /tmp/kubeconform -strict -summary /tmp/mcp-011-defaults.yaml /tmp/mcp-011-auth.yaml
+      - name: the bearer hygiene grep (no real token value in any phase-14 file)
+        run: |
+          ! grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' k8s/placement/phase-14/
+          echo 'bearer hygiene OK'
