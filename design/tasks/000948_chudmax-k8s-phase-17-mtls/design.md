@@ -122,3 +122,64 @@
 - source-watcher v2.3.1's shipped Service manifest has ONLY `http :80` — the
   `https :443` port comes from the flux2 base kustomizations (post-#6149), so
   verify it on the live cluster and let install.sh add it idempotently if absent.
+
+## Implementation notes (post-review, 2026-12-02)
+
+The reviewer confirmed four live-cluster facts, all folded into the kit:
+
+1. **The Service already has both ports** — gotk-components v2.10.1 shipped
+   PR #6149 out of the box; install.sh keeps the idempotent check (skip when
+   present) only as belt-and-braces.
+2. **The deployed SA is `chudmax-mcp-chudmax-mcp`** — the default
+   `FETCHER_SPIFFE_ID` in both scripts; the preflight receipts the live SA
+   name so a mismatch is caught before any flip.
+3. **The live chudmax-mcp is a DIRECT Helm release** (`helm upgrade
+   chudmax-mcp oci://ghcr.io/urmanac/chudmax-mcp --version <ver> -n
+   chudmax-releases --reset-then-reuse-values --wait`), NOT a Flux
+   HelmRelease — install.sh mirrors that command shape exactly (with
+   `--set fetcher.tls.enabled=true --set fetcher.tls.serverSpiffeID=…`).
+   D6's "HelmRelease values patch" step became a direct `helm upgrade`.
+4. **The published 0.2.0 chart/image do not exist until merge+tag** —
+   install.sh takes `CHART_REF` (a local chart path for rehearsal) and
+   `FETCHER_IMAGE` (`repo:tag`) overrides; `--version` is only appended for
+   `oci://` refs. Documented in the kit README; umbrella-kind and canary-kind
+   stay green with defaults (the mTLS OFF render is byte-identical except the
+   image tag, and the umbrella's Chart.lock was regenerated to 0.2.0).
+
+Learnings from implementation:
+
+- **go-spiffe v2.10.0** is the current line; the API reshaped since the docs
+  I remembered: bundles live at `bundle/x509bundle` (NOT top-level
+  `x509bundle`), the tlsconfig helpers are `MTLSClientConfig(svidSource,
+  bundleSource, authorizer)`-shaped (I used the raw-assembly route instead —
+  a pure `clientTLSConfig` with hand-rolled chain+SPIFFE-ID verification —
+  because the unit-test matrix needs no socket).
+- **`tls.Certificate.Certificate` is `[][]byte`** (raw DER), so the
+  socket-backed wrapper converts `svid.Certificates[].Raw`.
+- **The pre-existing tests pin the CoreOpts contract**: `coreFlags` returning
+  `(CoreOpts, TLSSpec)` required updating `main_test.go`'s two regression
+  tests; zero-valued `CoreOpts` (Retries 0, caps 0) must not be used in new
+  tests — `testOpts()` in core_test.go carries the reviewed defaults.
+- **`makeTarball` is deterministic** (no timestamps) — digests are stable
+  across calls, which the FetchAndSwap-over-mTLS test relies on.
+- **`httptest.NewUnstartedServer` + preset `srv.TLS`**: StartTLS clones the
+  preset config and only fills `Certificates` when empty — client-cert
+  requirement + ClientCAs survive; that is how the handshake matrix runs
+  without any SPIRE.
+- **A retry-helper gotcha**: a `wait_for` that polls a command which always
+  exits 0 (e.g. `kubectl logs`, or `kubectl get -o jsonpath` on an existing
+  object with a missing field — exits 0 with empty output) never actually
+  retries; verify.sh's polling helpers test the VALUE (`podsSelected > 0`,
+  the log line) instead of the command's rc.
+- **helm got downloaded from get.helm.sh in-sandbox** (v3.16.4, matching CI's
+  setup-helm pin) to render-verify both chart variants; kubeconform v0.6.7
+  from GitHub releases also works in-sandbox. ClusterSPIFFEID has no schema
+  in the datreeio catalog → kubeconform `-ignore-missing-schemas` plus
+  structural greps in CI (the Pod manifest validates strict).
+- **The umbrella pins the mcp subchart at an exact version** from a
+  `file://` dep — bumping the chart REQUIRES regenerating
+  `k8s/umbrella/chudmax/Chart.lock` (`helm dependency update`; ghcr.io is
+  reachable from the sandbox, so the real lock digest was regenerated, not
+  hand-edited).
+- **A `go build ./...` in `k8s/fetcher` drops a `fetcher` binary** — now
+  gitignored (it briefly landed in a commit and was amended away).
