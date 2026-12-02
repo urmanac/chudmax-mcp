@@ -72,9 +72,9 @@
 - [x] Run the existing hygiene/validators locally (bash -n, shellcheck clean,
       kustomize build + kubeconform 13/13 strict, fail-fast exercised, mask rules
       functionally proven, python parsers tested on synthetic JSON)
-- [~] STOP before opening the final PR — the coordinator runs live-fire on the k3s
-      cluster (install.sh → verify.sh from `feature/000950-phase-15a-live`) and returns
-      sanitized receipts for `receipts.md`; the PR opens after receipts land
+- [x] STOP before opening the final PR — the coordinator ran live-fire on the k3s
+      cluster (install.sh → verify.sh from `feature/000950-phase-15a-live`): **100%
+      PASS**, sanitized receipts returned and recorded
 
 ## Round 2 — the live-fire fixes (2026-12-02: verify.sh exit 0, 100% pass)
 
@@ -104,4 +104,5 @@
 - [x] Re-run local validation (bash -n, shellcheck clean, kustomize build BOTH profiles
       + strict kubeconform 16/16, hygiene + deferral greps clean, fail-fast exercised,
       release.yaml values + any:true receipts grepped in the builds)
-- [~] Merge origin/main, push, and open the PR via propose_pull_request
+- [x] Merge origin/main (up to date), push, and open the PR via propose_pull_request
+      — proposal `prp_01m8tb4jrtsnmxhcy0yv8bsj2h` submitted, awaiting approval
