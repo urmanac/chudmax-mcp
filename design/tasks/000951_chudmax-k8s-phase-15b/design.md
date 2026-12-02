@@ -159,6 +159,68 @@ dir + the metrictemplates diff; Bearer-literal grep (allowing `Bearer
 metrictemplates.yaml contains `{{ target }}`/`{{ interval }}` and no
 `{{ .TargetService.Name }}`.
 
+## Implementation notes (from the implementing session, 2026-12-02)
+
+- **The engine-attach resolution (source-verified):** Strata's pinned source
+  (`serve/server.py` @ `de34ebaa`) shows `--engine strata` spawns a RESIDENT
+  LOCAL engine process — impossible inside the web pod, exactly as the chart's
+  comment says. The web stays `--engine mock`; the hub reaches the outside
+  world via `--mcp-config` (Streamable HTTP transport, per-server `headers`
+  SUPPORTED — `serve/mcp.py`'s HttpTransport merges `cfg["headers"]` into
+  every request). The reviewer's re-stated "pointing at the live Strata engine
+  via chudmax-engine-chudmax-engine:8080" is resolved as: co-located beside
+  the engine pointer Service; the hub connects to tickets-mcp (bearer); the
+  canary's quality signal is the live Traefik+Prometheus path. Flagged to the
+  user for confirmation before live-fire.
+- **The mcpConfig surface (chart-verified):** the chart renders `.Values.mcpConfig`
+  VERBATIM into a ConfigMap (`config.json: {{ .Values.mcpConfig | toJson }}`)
+  — so the valuesFrom Secret's values.yaml carries the WHOLE
+  `{"mcpServers": {...}}` object, bearer header included. The committed
+  HelmRelease carries NO mcpConfig key (CI greps `^ +mcpConfig:`).
+- **The podLabels catch:** the 1.45.0 flagger chart's pods carry ONLY
+  `app.kubernetes.io/*` labels, but the idle `monitoring/flagger` PodMonitor
+  selects the legacy `app: flagger` — without the chart's `podLabels:
+  {app: flagger}` passthrough the pool would idle EMPTY for ever. Caught by
+  reading the chart's deployment template, not guessed.
+- **The 0/0-guard shape (better than a single trailing fallback):** a trailing
+  `or vector(X)` catches only EMPTY results, never NaN (a NaN element EXISTS
+  so `or` never fires). The shipped template or-vectors BOTH ratio operands
+  (numerator `or vector(0)` — kills the zero-5xx empty vector; denominator
+  `or vector(1)` — kills the idle 0/0 NaN) → a finite number in EVERY state.
+  The p99 template keeps NO fallback: an empty p99 means no traffic, which
+  the analysis fails on via that metric (the load-test webhook guarantees
+  traffic each window). verify.sh therefore asserts the success-rate value is
+  ALWAYS numeric (NaN/empty = broken template, exit 4).
+- **Bash gotcha (bit me):** a FAILING EXIT trap OVERRIDES the explicit exit
+  code (`cleanup() { [ -n "$T" ] && rm ...; }` returned 1 when empty and
+  clobbered `exit 2` → 1). End every trap function with `return 0` — or never
+  rely on `&&`-chains in traps. Phase-kit authors: this silently corrupts the
+  2/3/4 exit-code contract CI and the coordinator branch on.
+- **The broken patch's index safety:** the JSON patch test-pins args indexes
+  6/7 (`--mcp-config` at 6, the path at 7) AND install.sh receipts the live
+  rendered args before the coordinator is handed the patch — a chart-shape
+  drift fails loudly at install, not silently at the live-fire.
+- **Secret-before-HelmRelease ordering:** the valuesFrom Secret is created
+  BEFORE the chudmax-web HelmRelease is applied — no failure window for
+  helm-controller (a missing valuesFrom Secret makes the release fail once
+  and only self-heal on the next reconcile).
+- **monitoring-validate's promtool mechanics:** every MetricTemplate `query:`
+  is regex-extracted, dedented by exactly 4 spaces and wrapped in a scratch
+  recording rule — multiline queries work (my p99 is multiline); the queries
+  must parse as PLAIN PromQL (the Go-template braces live inside quoted
+  matchers). The RFC1918/credential hygiene greps in monitoring-validate AND
+  placement-validate both run over the changed file on the PR.
+- **CI YAML gotcha:** a GitHub step `name:` containing a colon+space
+  (`kubeconform: Flux`) breaks YAML parsing ("mapping values are not allowed
+  here") — em-dashes in step names.
+- **chart value keys verified from the pinned chart sources** (not guessed):
+  flagger 1.45.0 (`crd.create` default FALSE — set true; `prometheus.install`;
+  `metricsServer`; `podLabels`), loadtester 0.39.0 (`image.repository/tag`,
+  service port 80), chudmax-web 0.1.0 (`fullnameOverride`, `service.enabled`,
+  `engineMode`, `allowedHosts` list-joined into `STRATA_ALLOWED_HOSTS`,
+  `mcpConfig`, port 8080, IP-literal Hosts pass the DNS-rebinding guard so
+  the kubelet's podIP readiness probes pass — phase-6/7 proven).
+
 ## Learnings for future agents
 
 - This repo's placement kits (phase 11→15a) follow one convention: committed
