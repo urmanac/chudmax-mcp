@@ -2,7 +2,7 @@
 
 ## Fetcher (k8s/fetcher)
 
-- [ ] Add `github.com/spiffe/go-spiffe/v2` to `k8s/fetcher/go.mod` and vendor `go.sum`
+- [~] Add `github.com/spiffe/go-spiffe/v2` to `k8s/fetcher/go.mod` and vendor `go.sum`
 - [ ] Add `mtls.go`: `TLSSpec{Enabled, Socket, ServerID}`, URL rewrite (scheme `http://`→`https://` in memory, https URLs pass through), pure `clientTLSConfig(cert, key, bundle, serverID)` (exact-or-trailing-slash-prefix server ID authorization), and the thin X509Source socket wrapper
 - [ ] Add flags `--mtls`, `--spiffe-socket`, `--spiffe-server-id` to both modes in `main.go` (register in `coreFlags` before reading values, keeping the regression-tested order); validate: `--spiffe-server-id` required with `--mtls`
 - [ ] Wire the TLS config into `core.go`'s `unpack` via `fetch.WithTLSConfig` (no-op when disabled); open the X509Source once per process in watch mode, close on shutdown
