@@ -50,10 +50,14 @@ func main() {
 		url := fs.String("url", "", "artifact URL (required)")
 		dgst := fs.String("digest", "", "artifact digest, sha256:<hex> (required)")
 		root := fs.String("root", "", "volume root for revisions/ and current (required)")
-		o := coreFlags(fs, os.Args[2:])
+		o, tlsSpec := coreFlags(fs, os.Args[2:])
 		must(*url != "", "--url is required")
 		must(*dgst != "", "--digest is required")
 		must(*root != "", "--root is required")
+		tlsFn, closeTLS, err := setupTLS(ctx, tlsSpec)
+		exitOn(err)
+		defer closeTLS()
+		o.TLS = tlsFn
 		o.Source = "flag"
 		swapped, err := FetchAndSwap(ctx, *url, *dgst, *root, o)
 		exitOn(err)
@@ -65,10 +69,14 @@ func main() {
 		name := fs.String("name", "", "name of the one ExternalArtifact (required)")
 		root := fs.String("root", "", "volume root for revisions/ and current (required)")
 		resync := fs.Duration("resync", defaultResync, "re-read the ExternalArtifact this often as a fallback")
-		o := coreFlags(fs, os.Args[2:])
+		o, tlsSpec := coreFlags(fs, os.Args[2:])
 		must(*ns != "", "--namespace is required")
 		must(*name != "", "--name is required")
 		must(*root != "", "--root is required")
+		tlsFn, closeTLS, err := setupTLS(ctx, tlsSpec)
+		exitOn(err)
+		defer closeTLS()
+		o.TLS = tlsFn
 		c, scheme, err := newClient()
 		exitOn(err)
 		log.Printf("watch: externalartifact %s/%s root=%s resync=%s", *ns, *name, *root, *resync)
@@ -84,24 +92,31 @@ func main() {
 // coreFlags registers the tunables shared by both modes, parses args, and only
 // then reads the values into CoreOpts. Reading them before Parse made every
 // tunable a silent no-op (Fable's review, T-0037 phase 4b); the regression
-// test in main_test.go keeps that order locked.
-func coreFlags(fs *flag.FlagSet, args []string) CoreOpts {
+// test in main_test.go keeps that order locked. The SPIFFE mTLS tunables
+// (T-0037 phase 17) come back as a TLSSpec; main resolves it into CoreOpts.TLS
+// after Parse (the Workload API source needs a context).
+func coreFlags(fs *flag.FlagSet, args []string) (CoreOpts, TLSSpec) {
 	retries := fs.Int("retries", defaultRetries, "download retries")
 	keep := fs.Int("keep", defaultKeep, "revision dirs to keep")
 	maxDownloadSz := fs.Int("max-download-bytes", defaultMaxDownloadSz, "tarball size cap")
 	maxUntarSz := fs.Int("max-untar-bytes", defaultMaxUntarSz, "unpacked size cap")
+	mtls := fs.Bool("mtls", false, "authenticate the artifact fetch with SPIFFE mTLS (RFC-0014); the URL upgrades to https in memory")
+	socket := fs.String("spiffe-socket", "", "the SPIFFE Workload API socket (default: $SPIFFE_ENDPOINT_SOCKET, else "+defaultSPIFFESocket+")")
+	serverID := fs.String("spiffe-server-id", "", "the authorized server SPIFFE ID (exact, or a prefix ending in '/') — required with --mtls")
 	fs.Parse(args)
 	return CoreOpts{
 		Retries:       *retries,
 		Keep:          *keep,
 		MaxDownloadSz: *maxDownloadSz,
 		MaxUntarSz:    *maxUntarSz,
-	}
+	}, TLSSpec{Enabled: *mtls, Socket: *socket, ServerID: *serverID}
 }
 
+// The --mtls/--spiffe-socket/--spiffe-server-id flags are shared (T-0037
+// phase 17).
 func usage() {
-	fmt.Fprint(os.Stderr, "usage: fetcher fetch --url URL --digest sha256:... --root DIR\n"+
-		"       fetcher watch --namespace NS --name NAME --root DIR\n")
+	fmt.Fprint(os.Stderr, "usage: fetcher fetch --url URL --digest sha256:... --root DIR [--mtls --spiffe-server-id ID]\n"+
+		"       fetcher watch --namespace NS --name NAME --root DIR [--mtls --spiffe-server-id ID]\n")
 }
 
 func must(ok bool, msg string) {

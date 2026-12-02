@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -26,7 +27,11 @@ type CoreOpts struct {
 	Produced       string // when the producer made the artifact (watch mode), RFC3339
 	OriginRevision string // the git-side revision the generator recorded (watch mode)
 	Source         string // what handed us the artifact, recorded in artifact.json
-	Now            func() time.Time
+	// TLS, when set, resolves the mTLS client config per fetch (T-0037 phase
+	// 17): the fetch upgrades the URL to https and authenticates with the
+	// workload's SPIFFE X509-SVID. nil = plain HTTP, exactly as before.
+	TLS func() (*tls.Config, error)
+	Now func() time.Time
 }
 
 // ArtifactMeta is what artifact.json records beside every unpacked tree. The
@@ -139,11 +144,23 @@ func FetchAndSwap(ctx context.Context, url, dgst, root string, o CoreOpts) (bool
 }
 
 func unpack(ctx context.Context, url, dgst, dir string, o CoreOpts) error {
-	f := fetch.New(
+	opts := []fetch.Option{
 		fetch.WithRetries(o.Retries),
 		fetch.WithMaxDownloadSize(o.MaxDownloadSz),
 		fetch.WithUntar(flxtar.WithMaxUntarSize(o.MaxUntarSz)),
-	)
+	}
+	if o.TLS != nil {
+		tlsCfg, err := o.TLS()
+		if err != nil {
+			return err
+		}
+		url, err = rewriteURL(url)
+		if err != nil {
+			return err
+		}
+		opts = append(opts, fetch.WithTLSConfig(tlsCfg))
+	}
+	f := fetch.New(opts...)
 	if err := f.FetchWithContext(ctx, url, dgst, dir); err != nil {
 		return err
 	}
