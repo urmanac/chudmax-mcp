@@ -11,9 +11,9 @@
 
 ## Chart (k8s/chart/chudmax-mcp)
 
-- [ ] `values.yaml`: add `fetcher.tls.{enabled: false, spiffeSocket: unix:///spiffe-workload-api/spire-agent.sock, serverSpiffeID: ""}`; bump `image.tag` to 0.2.0; bump Chart.yaml version
-- [ ] `templates/deployment.yaml`: when `fetcher.tls.enabled` — add pod label `spiffe.io/identity: "true"`, CSI volume `csi.spiffe.io` + mount `/spiffe-workload-api` (readOnly), env `SPIFFE_ENDPOINT_SOCKET`, and args `--mtls --spiffe-server-id <value>`; when disabled render exactly today's objects
-- [ ] Update the chart README (opt-in mTLS section)
+- [x] `values.yaml`: add `fetcher.tls.{enabled: false, spiffeSocket: unix:///spiffe-workload-api/spire-agent.sock, serverSpiffeID: ""}`; bump `image.tag` to 0.2.0; bump Chart.yaml version
+- [x] `templates/deployment.yaml`: when `fetcher.tls.enabled` — add pod label `spiffe.io/identity: "true"`, CSI volume `csi.spiffe.io` + mount `/spiffe-workload-api` (readOnly), env `SPIFFE_ENDPOINT_SOCKET`, and args `--mtls --spiffe-server-id <value>`; when disabled render exactly today's objects
+- [x] Update the chart README (opt-in mTLS section)
 
 ## Phase-17 kit (k8s/placement/phase-17/)
 
