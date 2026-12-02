@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to `urmanac/chudmax-mcp` are documented in this file.
+See [docs/RELEASING.md](docs/RELEASING.md) for the release, prerelease-to-Latest
+promotion, and minor-release blog policy.
+
+## [v0.2.0] - 2026-12-02
+
+### Added
+- **Opt-in Flux v2.10 RFC-0014 SPIFFE mTLS (`k8s/fetcher`, `k8s/chart/chudmax-mcp` 0.2.0, `k8s/placement/phase-17/`):**
+  - Added `github.com/spiffe/go-spiffe/v2` Workload API support (`--mtls`, `--spiffe-socket`, `--spiffe-server-id`) with automatic in-memory `http:// -> https://` rewrite and Go handshake matrix unit tests (`mtls_test.go`).
+  - Added opt-in `fetcher.tls.*` values to `chudmax-mcp` chart (`enabled: false` by default).
+  - Live-fired on k3s with SPIRE (`spire-crds 0.6.1` / `spire 0.30.3`): authorized `fetcher:0.2.0` synced over TLS 1.3 SPIFFE mTLS; unauthorized SVID-less pod with identical NetworkPolicy labels was refused at the TLS 1.3 handshake (`tlsv13 alert certificate required`).
+- **Live Prometheus monitoring stack (`k8s/placement/phase-15a/`, `k8s/monitoring/`):**
+  - Live-fired `kube-prometheus-stack` `69.8.2` (Alertmanager/Grafana/node-exporter off) scraping Flux (`7/7`), Traefik (`:9100`), `kube-state-metrics` (`gotk_resource_info`), and bearer-authenticated Strata GPU metrics (`vllm:*`, `strata:*`).
+  - Fixed Prometheus Operator `namespaceSelector: { any: true }` across cross-namespace monitors, `serviceDiscoveryRole: EndpointSlice`, and `*SelectorNilUsesHelmValues: false`.
+- **Live Flagger canary promotion & rollback (`k8s/placement/phase-15b/`, `k8s/monitoring/configs/metrictemplates.yaml`):**
+  - Live-fired Flagger `1.45.0` + loadtester `0.39.0` + `chudmax-web:0.1.0` on Traefik Gateway API (`@kubernetesgateway` labels, `clamp_min` idle-window NaN guard, additive `chudmax-web-canary-ingress` NetworkPolicy): proved both promotion (`Succeeded`) and broken-MCP rollback (`Failed`).
+- **Hermes Agent beside chudmax (`k8s/placement/phase-16/`):**
+  - Live-fired `oci://ghcr.io/urmanac/hermes-agent:0.1.0` (`v0.23.5`) with persistent `local-path` PVC (`helm.sh/resource-policy: keep`), wired to live Strata GPU (`inkling-2-mini-sq-10`) and bearer-authenticated `chudmax-tickets` MCP via `${CHUDMAX_TICKETS_TOKEN}` env ref; proved live completion, MCP tool call, and pod-delete PVC survival.
+- **Live Flux image automation & handover (`k8s/image-automation/`, `k8s/placement/phase-18/`):**
+  - Finalized dedicated push `GitRepository` (`chudmax-mcp-push`), `values-image-policy.yaml` setter markers, `review/image-updates` push branch (never `main`), and handover runbook.
+- **Release policy (`docs/RELEASING.md`) & `CHANGELOG.md`.**
+
+## [v0.1.1] - 2026-11-29
+
+### Fixed
+- **HTTP/1.1 keep-alive `401 -> 501` proxy desync (`k8s/tickets-mcp/ticket_mcp.py`):** close HTTP/1.1 connections cleanly on `401 Unauthorized` (`Connection: close` + `self.close_connection = True`) so unread request bodies cannot poison Traefik's keep-alive pool; added persistent-connection regression test.
+- **Placement kits:** added Phase 13 Gateway exposure (`k8s/placement/phase-13/`) and Phase 14 Strata HTTP MCP cutover (`k8s/placement/phase-14/`).
+
+## [v0.1.0] - 2026-11-28
+
+### Added
+- Initial public release of `chudmax-mcp` Helm chart, `fetcher` Go sidecar, `tickets-mcp` HTTP MCP server, Flux `ExternalArtifact` repo-sync manifests, and Phase 11–12 live k3s placement kits.

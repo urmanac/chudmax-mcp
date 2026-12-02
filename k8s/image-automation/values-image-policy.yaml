@@ -1,0 +1,30 @@
+# Phase 18 (T-0037): the Setters target AND the release values — one file,
+# two jobs.
+#
+#   1. TARGET: ImageUpdateAutomation chudmax-image-updates (update.path
+#      ./k8s/image-automation) rewrites the marked lines with each ImagePolicy's
+#      resolution — the :name and :tag marker forms (the Flux HelmRelease-values
+#      shape: repository and tag are separate keys, each rewritten in place;
+#      the full-ref single-line form needs no chart surgery here).
+#   2. VALUES: the release leg consumes it with `-f` — the merged review
+#      commit IS the next helm upgrade's tag input. Consumers by release:
+#      the mcp release reads image.* (fetcher) + server.image.* (tickets-mcp);
+#      the umbrella/web release reads web.image.* — each consumer ignores the
+#      other's keys (helm keeps unknown values).
+#
+# The initial values mirror the LIVE tags at the phase-18 wiring (fetcher and
+# tickets-mcp 0.1.0 per the phase-12 receipt: "the pod went 2/2 Running
+# (fetcher 0.1.0 + tickets-mcp 0.1.0)"; web 0.1.0 per the web subchart's
+# defaults) — the first apply is a no-op and the first policy resolution
+# (0.1.1 is published) produces the first REAL review-branch bump.
+image:
+  repository: ghcr.io/urmanac/chudmax/fetcher # {"$imagepolicy": "flux-system:chudmax-fetcher:name"}
+  tag: "0.1.0" # {"$imagepolicy": "flux-system:chudmax-fetcher:tag"}
+server:
+  image:
+    repository: ghcr.io/urmanac/chudmax/tickets-mcp # {"$imagepolicy": "flux-system:chudmax-tickets-mcp:name"}
+    tag: "0.1.0" # {"$imagepolicy": "flux-system:chudmax-tickets-mcp:tag"}
+web:
+  image:
+    repository: ghcr.io/urmanac/chudmax/web # {"$imagepolicy": "flux-system:chudmax-web:name"}
+    tag: "0.1.0" # {"$imagepolicy": "flux-system:chudmax-web:tag"}

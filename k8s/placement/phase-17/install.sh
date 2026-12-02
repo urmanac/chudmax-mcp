@@ -31,7 +31,7 @@ CHART_REF="${CHART_REF:-oci://ghcr.io/urmanac/chudmax-mcp}"
 CHART_VERSION="${CHART_VERSION:-0.2.0}"
 FETCHER_IMAGE="${FETCHER_IMAGE:-}"
 HELM_RELEASE="${HELM_RELEASE:-chudmax-mcp}"
-MCP_DEPLOYMENT="${MCP_DEPLOYMENT:-${HELM_RELEASE}}"
+MCP_DEPLOYMENT="${MCP_DEPLOYMENT:-chudmax-mcp-chudmax-mcp}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"
 ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-300}"
 
@@ -120,7 +120,7 @@ fi
 receipt "step 4: the mcp release upgrade (fetcher rolls FIRST — mTLS on; it retries until step 5 flips the server)"
 ##############################################################################
 UPGRADE_ARGS=(upgrade "${HELM_RELEASE}" "${CHART_REF}" -n "${RELEASE_NS}"
-    --reset-then-reuse-values --wait --timeout "${WAIT_TIMEOUT}s"
+    --reset-then-reuse-values --timeout "${WAIT_TIMEOUT}s"
     --set fetcher.tls.enabled=true
     --set fetcher.tls.spiffeSocket=unix:///spiffe-workload-api/spire-agent.sock
     --set "fetcher.tls.serverSpiffeID=${SERVER_SPIFFE_ID}")
@@ -131,9 +131,7 @@ if [[ -n "${FETCHER_IMAGE}" ]]; then
     UPGRADE_ARGS+=(--set "image.repository=${FETCHER_IMAGE%:*}" --set "image.tag=${FETCHER_IMAGE##*:}")
 fi
 helm "${UPGRADE_ARGS[@]}" || die_gate "the mcp release upgrade failed (fetcher ${CHART_REF} ${CHART_VERSION}; is it published? use CHART_REF/FETCHER_IMAGE for a pre-tag rehearsal)"
-kubectl -n "${RELEASE_NS}" rollout status "deployment/${MCP_DEPLOYMENT}" --timeout="${ROLLOUT_TIMEOUT}s" \
-    || die_gate "the fetcher rollout did not converge"
-wait_spiffeid chudmax-fetcher
+# rollout wait moved after step 5 flips source-watcher to mTLS (avoids chicken-and-egg deadlock on new pod /data/current)
 
 ##############################################################################
 receipt "step 5: the source-watcher gate (--authorized-artifact-client-spiffe-id=${FETCHER_SPIFFE_ID})"
@@ -174,4 +172,7 @@ kubectl -n "${FLUX_NS}" rollout status deployment/source-watcher --timeout="${RO
 kubectl -n "${FLUX_NS}" logs deployment/source-watcher | grep -qF "artifact server will use inter-controller mTLS via SPIFFE" \
     || die_gate "source-watcher did not log the mTLS gate line"
 
+kubectl -n "${RELEASE_NS}" rollout status "deployment/${MCP_DEPLOYMENT}" --timeout="${ROLLOUT_TIMEOUT}s" \
+    || die_gate "the fetcher rollout did not converge after mTLS gate flip"
+wait_spiffeid chudmax-fetcher
 receipt "install done: run verify.sh for the live-fire receipts"

@@ -25,7 +25,7 @@ TRUST_DOMAIN="${TRUST_DOMAIN:-chudmax.scratch}"
 FETCHER_SPIFFE_ID="${FETCHER_SPIFFE_ID:-spiffe://${TRUST_DOMAIN}/ns/${RELEASE_NS}/sa/chudmax-mcp-chudmax-mcp}"
 EA_NAME="${EA_NAME:-chudmax-tickets}"
 HELM_RELEASE="${HELM_RELEASE:-chudmax-mcp}"
-MCP_DEPLOYMENT="${MCP_DEPLOYMENT:-${HELM_RELEASE}}"
+MCP_DEPLOYMENT="${MCP_DEPLOYMENT:-chudmax-mcp-chudmax-mcp}"
 UNAUTH_POD="${UNAUTH_POD:-chudmax-unauthorized-fetcher}"
 PROM_SERVICE="${PROM_SERVICE:-kube-prometheus-stack-prometheus}"
 PROM_PORT="${PROM_PORT:-9090}"
@@ -105,7 +105,7 @@ kubectl -n "${RELEASE_NS}" get "deployment/${MCP_DEPLOYMENT}" \
     || fail_receipt "the fetcher deployment is not ready"
 EA_DIGEST=$(kubectl -n "${RELEASE_NS}" get "externalartifact/${EA_NAME}" -o jsonpath='{.status.artifact.digest}')
 [[ -n "${EA_DIGEST}" ]] || fail_receipt "the ExternalArtifact ${EA_NAME} has no digest in status"
-META_JSON=$(kubectl -n "${RELEASE_NS}" exec "deployment/${MCP_DEPLOYMENT}" -c fetcher -- cat /data/current/artifact.json) \
+META_JSON=$(kubectl -n "${RELEASE_NS}" exec "deployment/${MCP_DEPLOYMENT}" -c server -- cat /data/current/artifact.json) \
     || fail_receipt "the fetcher's /data/current/artifact.json is not readable"
 META_DIGEST=$(printf '%s' "${META_JSON}" | jq -r '.digest')
 [[ "${META_DIGEST}" == "${EA_DIGEST}" ]] \
@@ -116,8 +116,8 @@ printf '%s' "${META_URL}" | grep -q '^https://' \
 SW_TIME=$(printf '%s' "${META_JSON}" | jq -r '.unpacked')
 GATE_POD_START=$(kubectl -n "${FLUX_NS}" get pods -l app=source-watcher \
     -o jsonpath='{.items[0].status.startTime}')
-SW_EPOCH=$(date -u -d "${SW_TIME}" +%s 2>/dev/null) || die_env "cannot parse the unpacked time ${SW_TIME}"
-GATE_EPOCH=$(date -u -d "${GATE_POD_START}" +%s 2>/dev/null) || die_env "cannot parse the gate pod start ${GATE_POD_START}"
+SW_EPOCH=$(python3 -c "import sys,datetime; print(int(datetime.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00')).timestamp()))" "${SW_TIME}") || die_env "cannot parse ${SW_TIME}"
+GATE_EPOCH=$(python3 -c "import sys,datetime; print(int(datetime.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00')).timestamp()))" "${GATE_POD_START}") || die_env "cannot parse ${GATE_POD_START}"
 [[ "${SW_EPOCH}" -ge "${GATE_EPOCH}" ]] \
     || fail_receipt "the fetch predates the gated source-watcher pod (no proof of an mTLS sync)"
 receipt "digest ${META_DIGEST} synced over mTLS (unpacked ${SW_TIME} >= gate flip ${GATE_POD_START}); URL ${META_URL}"
@@ -148,8 +148,9 @@ receipt "source-watcher logged the TLS handshake error: client didn't provide a 
 ##############################################################################
 receipt "5. the boundary is intact"
 ##############################################################################
-for route in chudmax-tickets flux-webhook-receiver; do
-    kubectl -n "${FLUX_NS}" get "httproute/${route}" \
+for pair in "${RELEASE_NS}:chudmax-tickets" "${FLUX_NS}:flux-webhook-receiver"; do
+    rns="${pair%%:*}"; route="${pair#*:}"
+    kubectl -n "${rns}" get "httproute/${route}" \
         -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}' \
         | grep -q True || fail_receipt "HTTPRoute ${route} is not Accepted"
     receipt "HTTPRoute ${route} Accepted"
@@ -164,7 +165,7 @@ kubectl -n "${FLUX_NS}" get pods -l app.kubernetes.io/name=traefik -o json \
 receipt "Traefik pods ready"
 PROM_TARGETS=$(kubectl get --raw "/api/v1/namespaces/monitoring/services/http:${PROM_SERVICE}:${PROM_PORT}/proxy/api/v1/targets?state=active" 2>/dev/null) \
     || fail_receipt "the Prometheus API is not reachable"
-printf '%s' "${PROM_TARGETS}" | jq -e '[.data.activeTargets[] | select(.scrapeUrl | contains("source-watcher")) | select(.health=="up")] | length > 0' >/dev/null \
+printf '%s' "${PROM_TARGETS}" | jq -e '[.data.activeTargets[] | select((.labels.pod // "") | contains("source-watcher")) | select(.health=="up")] | length > 0' >/dev/null \
     || fail_receipt "the source-watcher Prometheus target is not up (the metrics port must survive the gate)"
 receipt "the source-watcher Prometheus target is up"
 
