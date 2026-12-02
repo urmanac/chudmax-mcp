@@ -2,9 +2,9 @@
 
 ## Kit scaffolding
 
-- [ ] Create `k8s/placement/phase-15b/` with `README.md` (run order, env
+- [~] Create `k8s/placement/phase-15b/` with `README.md` (run order, env
       contract table, receipts guide, exit codes 2/3/4 per the 15a convention)
-- [ ] Add `ocirepositories.yaml` + `helmrelease-flagger.yaml` /
+- [~] Add `ocirepositories.yaml` + `helmrelease-flagger.yaml` /
       `helmrelease-loadtester.yaml` (mirror chart refs 1.45.0 / 0.39.0,
       `meshProvider: gatewayapi:v1`, `prometheus.install: false`, images from
       the mirror)
