@@ -85,8 +85,13 @@ wait_condition() { # <ns> <kind> <name> <condition> — bounded; no hang
   done
 }
 
-jpath_condition() { # <type> — prints the jsonpath for a status condition
+jpath_condition() { # <type> — for objects whose conditions sit at .status.conditions (e.g. Gateway, Flux sources)
   printf '{.status.conditions[?(@.type=="%s")].status}' "$1"
+}
+
+jpath_route_condition() { # <type> — Gateway API ROUTES keep conditions under .status.parents[*] (live-verified:
+  # .status.conditions is absent on HTTPRoute; reading it yields empty strings)
+  printf '{.status.parents[0].conditions[?(@.type=="%s")].status}' "$1"
 }
 
 log "== STACK RECEIPTS (masked — paste-safe) =="
@@ -129,8 +134,8 @@ wait_condition "$FLUX_NS" gitrepository chudmax-mcp Ready
 boundary_fail=0
 for route in "${RELEASE_NS}/chudmax-tickets" "${FLUX_NS}/flux-webhook-receiver"; do
   r_ns="${route%%/*}"; r_name="${route##*/}"
-  acc="$(kubectl -n "$r_ns" get httproute "$r_name" -o "jsonpath=$(jpath_condition Accepted)" 2>/dev/null || true)"
-  res="$(kubectl -n "$r_ns" get httproute "$r_name" -o "jsonpath=$(jpath_condition ResolvedRefs)" 2>/dev/null || true)"
+  acc="$(kubectl -n "$r_ns" get httproute "$r_name" -o "jsonpath=$(jpath_route_condition Accepted)" 2>/dev/null || true)"
+  res="$(kubectl -n "$r_ns" get httproute "$r_name" -o "jsonpath=$(jpath_route_condition ResolvedRefs)" 2>/dev/null || true)"
   if [ "$acc" = "True" ] && [ "$res" = "True" ]; then
     log "HTTPRoute ${r_ns}/${r_name}: Accepted + ResolvedRefs (the boundary holds)"
   else
@@ -172,7 +177,10 @@ fi
 # --- the live-fire receipts (targets, series, rules) — bounded retry -------------
 log "== LIVE-FIRE RECEIPTS (retrying up to ${LIVE_WAIT}s — the first scrape interval lives here) =="
 
-# targets: the three real pools, every target up (prefix-matched job labels;
+# targets: the three real pools, every target up (keys pools by SCRAPEPOOL — the
+# operator pool names; live-verified: labels.job is relabeled by the operator's
+# relabeling to 'monitoring/flux-system' etc., while scrapePool carries
+# 'podMonitor/monitoring/flux-system/0' — prefix-matched;
 # podmonitor-flagger's pool may exist and be EMPTY until phase 15b — never asserted)
 check_targets() { # <tmp-file> -> prints OK/FAIL lines, rc 0 when all three pools are up
   python3 - "$1" <<'PY'
@@ -181,10 +189,10 @@ doc = json.load(open(sys.argv[1]))
 targets = doc.get("data", {}).get("activeTargets", [])
 pools = {}
 for t in targets:
-    job = (t.get("labels") or {}).get("job", "<no-job>")
-    pools.setdefault(job, []).append(t.get("health", "?"))
+    pool = t.get("scrapePool", "<no-scrapePool>")
+    pools.setdefault(pool, []).append(t.get("health", "?"))
 def matching(prefix):
-    return {j: hs for j, hs in pools.items() if j.startswith(prefix)}
+    return {p: hs for p, hs in pools.items() if p.startswith(prefix)}
 rc = 0
 for name, prefix in (
     ("flux", "podMonitor/monitoring/flux-system"),
@@ -196,9 +204,9 @@ for name, prefix in (
         print(f"FAIL {name}: no target pool matching {prefix}")
         rc = 1
         continue
-    for job, hs in pools_for.items():
+    for pool, hs in pools_for.items():
         up = all(h == "up" for h in hs)
-        print(f"{'OK' if up else 'FAIL'} {name}: pool {job} — {len(hs)} target(s), health {','.join(hs)}")
+        print(f"{'OK' if up else 'FAIL'} {name}: pool {pool} — {len(hs)} target(s), health {','.join(hs)}")
         rc = 1 if not up else rc
 sys.exit(rc)
 PY

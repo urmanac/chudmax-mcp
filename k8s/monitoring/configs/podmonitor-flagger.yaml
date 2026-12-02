@@ -1,10 +1,12 @@
 # Flagger's own metrics (:8080, port name `http` — verified against the stock
 # flagger deployment, which serves /metrics and /healthz on that single port).
 #
-# Flagger's home namespace is phase 7's decision, so this PodMonitor is
-# namespace-agnostic on purpose: spec.namespaceSelector: {} selects flagger
-# pods wherever they run. The endpoint targets the pod directly (no Service
-# required), so nothing else about the install matters.
+# namespaceSelector.any: true — CROSS-NAMESPACE discovery wherever flagger runs
+# (live-verified: in monitoring.coreos.com/v1 an EMPTY namespaceSelector: {}
+# means ONLY the monitor's own namespace, NOT all namespaces — unlike a k8s
+# NetworkPolicy's empty selectors. flagger's home namespace is phase 7/15b's
+# choice, so the monitor must look everywhere; the endpoint targets the pod
+# directly — no Service required — so nothing else about the install matters).
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
@@ -14,7 +16,8 @@ metadata:
     app.kubernetes.io/part-of: chudmax
     app.kubernetes.io/component: monitoring
 spec:
-  namespaceSelector: { }
+  namespaceSelector:
+    any: true
   selector:
     matchLabels:
       app: flagger

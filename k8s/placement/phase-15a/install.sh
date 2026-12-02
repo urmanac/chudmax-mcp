@@ -21,11 +21,15 @@
 #                                    address already in use") and hang the
 #                                    HelmRelease rollout. OFF.
 #   engine-metrics-auth-patch.yaml   the Bearer authorization block for the
-#                                    engine scrape — Secret NAME only; the
-#                                    token is copied at run time from the
-#                                    donor Secret (or STRATA_API_KEY) into
-#                                    Secret chudmax-engine-metrics-auth in the
-#                                    ServiceMonitor's namespace ("monitoring").
+#                                    engine scrape — Secret NAME only; the token
+#                                    comes from STRATA_API_KEY or an
+#                                    already-present Secret
+#                                    chudmax-engine-metrics-auth in the
+#                                    ServiceMonitor's namespace ("monitoring") —
+#                                    NEVER from chudmax-mcp-auth (that Secret
+#                                    carries the tickets-mcp bearer, which is
+#                                    DISTINCT from the engine's own API key —
+#                                    live-verified). The value never prints.
 #
 # The MetricTemplate deferral: the Flagger MetricTemplates file in configs/
 # needs the flagger.app/v1beta1 MetricTemplate CRD, which only Flagger's
@@ -66,11 +70,9 @@ RELEASE_NS="${RELEASE_NS:-chudmax-releases}"
 MONITORING_NS="${MONITORING_NS:-monitoring}"
 ENGINE_SERVICE="${ENGINE_SERVICE:-chudmax-engine-chudmax-engine}"
 ENGINE_SERVICE_NAME_LABEL="chudmax-engine"        # the ServiceMonitor's selector label value (live-verified)
-DONOR_SECRET="${DONOR_SECRET:-chudmax-mcp-auth}"  # the token donor (the engine's api_key — what tickets-mcp uses)
-DONOR_KEY="${DONOR_KEY:-token}"
 METRICS_SECRET="${METRICS_SECRET:-chudmax-engine-metrics-auth}"  # lives in MONITORING_NS (the ServiceMonitor's namespace)
 METRICS_SECRET_KEY="${METRICS_SECRET_KEY:-token}"
-STRATA_API_KEY="${STRATA_API_KEY:-}"              # optional direct token source — NEVER printed
+STRATA_API_KEY="${STRATA_API_KEY:-}"              # the engine's API key for /metrics (required unless the Secret already exists) — NEVER printed
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"               # the HelmRelease/OCIRepository wait budget (s)
 
 # The EIGHT applied config files — the Flagger MetricTemplates file is
@@ -124,8 +126,9 @@ wait_condition() { # <ns> <kind> <name> <condition> — bounded; no hang
 
 log "== PREFLIGHT (masked — paste-safe) =="
 
-# the reconcilers: helm-controller drives the HelmRelease
-helm_ctl="$(kubectl -n "$FLUX_NS" get pods -l app.kubernetes.io/name=helm-controller -o name 2>/dev/null || true)"
+# the reconcilers: helm-controller drives the HelmRelease (Flux v2.10.1 labels
+# its deployments app=<name> — the same selector podmonitor-flux.yaml matches)
+helm_ctl="$(kubectl -n "$FLUX_NS" get pods -l app=helm-controller -o name 2>/dev/null || true)"
 [ -n "$helm_ctl" ] || die "helm-controller is not running in ${FLUX_NS} — the HelmRelease would never reconcile (is this the phase-11 Flux install?)" 3
 log "helm-controller: running"
 
@@ -165,15 +168,16 @@ if kubectl -n "$MONITORING_NS" get secret "$METRICS_SECRET" >/dev/null 2>&1; the
   log "Secret ${MONITORING_NS}/${METRICS_SECRET}: present (token presence receipted, the value never prints)"
 fi
 
-# the token source (the value never prints — it rides variable-to-Secret only)
+# the token source (the value never prints — it rides variable-to-Secret only).
+# LIVE-VERIFIED (2026-12-02): Secret chudmax-mcp-auth carries the tickets-mcp
+# bearer token, which is DISTINCT from Strata's own engine API key that
+# authenticates :8080/metrics — there is deliberately NO donor fallback.
 if [ -n "$STRATA_API_KEY" ]; then
   log "token source: STRATA_API_KEY (the env override; value never printed)"
-elif kubectl -n "$RELEASE_NS" get secret "$DONOR_SECRET" >/dev/null 2>&1; then
-  log "token source: Secret ${RELEASE_NS}/${DONOR_SECRET} (key ${DONOR_KEY} — the credential tickets-mcp already uses)"
 elif [ "$metrics_secret_exists" = 1 ]; then
-  log "token source: none available (STRATA_API_KEY unset, donor absent) — the existing ${METRICS_SECRET} Secret stands (no rewrite)"
+  log "token source: none provided — the existing ${METRICS_SECRET} Secret stands (no rewrite)"
 else
-  die "no token source for the engine scrape: STRATA_API_KEY unset and Secret ${RELEASE_NS}/${DONOR_SECRET} missing (the live engine has api_key=true — /metrics requires Bearer)" 2
+  die "no token source for the engine scrape: STRATA_API_KEY unset and Secret ${MONITORING_NS}/${METRICS_SECRET} absent (the live engine has api_key=true — /metrics requires Bearer; that key is DISTINCT from chudmax-mcp-auth's tickets-mcp bearer)" 2
 fi
 
 # --- 1. the controllers profile (the Prometheus stack) --------------------------
@@ -189,23 +193,22 @@ run kubectl -n "$MONITORING_NS" patch helmrelease kube-prometheus-stack --type=m
   || die "the node-exporter-off patch did not apply (is HelmRelease kube-prometheus-stack in ${MONITORING_NS}?)" 3
 
 # the metrics Secret in the ServiceMonitor's namespace (idempotent upsert; the
-# token travels variable-to-Secret only and NEVER prints)
-if [ -n "$STRATA_API_KEY" ] || kubectl -n "$RELEASE_NS" get secret "$DONOR_SECRET" >/dev/null 2>&1; then
+# token travels variable-to-Secret only and NEVER prints). No donor fallback —
+# chudmax-mcp-auth is the tickets-mcp bearer, DISTINCT from the engine's API
+# key (live-verified).
+if [ -n "$STRATA_API_KEY" ]; then
   log "ensuring Secret ${MONITORING_NS}/${METRICS_SECRET} (key ${METRICS_SECRET_KEY}; value never printed)"
-  if [ -n "$STRATA_API_KEY" ]; then
-    metrics_token="$STRATA_API_KEY"
-  else
-    metrics_token="$(kubectl -n "$RELEASE_NS" get secret "$DONOR_SECRET" -o "jsonpath={.data.${DONOR_KEY}}" 2>/dev/null | base64 -d 2>/dev/null || true)"
-  fi
-  [ -n "$metrics_token" ] || die "the token source yielded an empty value (donor Secret carries no ${DONOR_KEY}?)" 2
+  metrics_token="$STRATA_API_KEY"
   kubectl -n "$MONITORING_NS" create secret generic "$METRICS_SECRET" \
     --from-literal="${METRICS_SECRET_KEY}=${metrics_token}" \
     --dry-run=client -o yaml 2>/dev/null | kubectl apply -f - >/dev/null 2>&1 \
     || die "could not create Secret ${MONITORING_NS}/${METRICS_SECRET}" 2
   unset metrics_token
   log "Secret ${MONITORING_NS}/${METRICS_SECRET}: ensured (upserted — rerunnable)"
-else
+elif [ "$metrics_secret_exists" = 1 ]; then
   log "Secret ${MONITORING_NS}/${METRICS_SECRET}: left as-is (the existing Secret stands)"
+else
+  die "no token source for Secret ${MONITORING_NS}/${METRICS_SECRET}: STRATA_API_KEY unset and no existing Secret (that key is DISTINCT from chudmax-mcp-auth's tickets-mcp bearer)" 2
 fi
 
 # the wait chain: the artifact first, then the release (install.crds: Create
