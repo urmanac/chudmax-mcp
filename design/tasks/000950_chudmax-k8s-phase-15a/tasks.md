@@ -75,6 +75,31 @@
 - [~] STOP before opening the final PR — the coordinator runs live-fire on the k3s
       cluster (install.sh → verify.sh from `feature/000950-phase-15a-live`) and returns
       sanitized receipts for `receipts.md`; the PR opens after receipts land
-- [ ] Fold the coordinator's sanitized live-fire receipts into `receipts.md` + record
-      any spec deviations in design.md
-- [ ] Open the final PR via `propose_pull_request` (only after the receipts land)
+
+## Round 2 — the live-fire fixes (2026-12-02: verify.sh exit 0, 100% pass)
+
+- [ ] k8s/monitoring/configs/ (4 files): `namespaceSelector: { }` →
+      `namespaceSelector: { any: true }` (podmonitor-gateway, podmonitor-flagger,
+      servicemonitor-chudmax-engine, servicemonitor-chudmax-web) — empty {} means ONLY
+      the monitor's own namespace in the Prometheus operator (unlike NetworkPolicy);
+      update podmonitor-flagger/gateway comments
+- [ ] k8s/monitoring/controllers/kube-prometheus-stack/release.yaml:
+      serviceDiscoveryRole: EndpointSlice (the selectorless engine Service has no legacy
+      Endpoints) + serviceMonitor/podMonitor/ruleSelectorNilUsesHelmValues: false + the
+      three selectors {} (the release-scoped defaults dropped the chart's own KSM
+      ServiceMonitor [labeled component: metrics] and the chudmax PrometheusRule)
+- [ ] install.sh: helm-controller preflight selector `-l app=helm-controller` (Flux
+      v2.10.1's label, matching podmonitor-flux.yaml)
+- [ ] install.sh: REMOVE the chudmax-mcp-auth donor fallback — STRATA_API_KEY or an
+      existing monitoring/chudmax-engine-metrics-auth Secret, else die exit 2 (the
+      tickets-mcp bearer is DISTINCT from the engine's API key — live-verified)
+- [ ] verify.sh: HTTPRoute condition jsonpath → `.status.parents[0].conditions` (Gateway
+      API puts Accepted/ResolvedRefs under status.parents, not status.conditions)
+- [ ] verify.sh: check_targets keys pools by `scrapePool` (the operator pool names) not
+      `labels.job` (relabeled to 'monitoring/flux-system' etc. live)
+- [ ] Fill `receipts.md` with the sanitized live-fire receipts (2026-12-02, 100% pass)
+- [ ] Update README.md (token source: STRATA_API_KEY or existing Secret — the donor is
+      gone) + design.md learnings + requirements.md open-question resolutions
+- [ ] Re-run local validation (bash -n, shellcheck, kustomize build + strict kubeconform
+      on both monitoring profiles, hygiene + deferral greps, CI assertion check)
+- [ ] Merge origin/main, push, and open the PR via propose_pull_request
