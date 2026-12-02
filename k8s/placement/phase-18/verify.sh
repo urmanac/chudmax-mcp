@@ -44,7 +44,6 @@ mask() {
     -e 's/[Bb]earer \([A-Za-z0-9+/=_.~-]\{8,\}\)/Bearer <MASKED>/g'
 }
 log() { printf '%s\n' "$*" | mask; }
-run() { set +e; "$@" 2>&1 | mask; local rc=${PIPESTATUS[0]}; set -e; return "$rc"; }
 # The Ready condition of a Flux CR (source.toolkit / image.toolkit).
 flux_ready() { kubectl -n "$FLUX_NS" get "$1" -o "jsonpath={.status.conditions[?(@.type==\"Ready\")].status}" 2>/dev/null || true; }
 
@@ -102,11 +101,12 @@ done
 
 # --- 4. the ImageUpdateAutomation ------------------------------------------------
 log "== 4. the ImageUpdateAutomation chudmax-image-updates =="
-[ "$(flux_ready imageupdateautomation/chudmax-image-updates)" = "True" ] \
-  || note_fail "ImageUpdateAutomation chudmax-image-updates is not Ready"
+auto_ready="$(flux_ready imageupdateautomation/chudmax-image-updates)"
+[ "$auto_ready" = "True" ] \
+  || note_fail "ImageUpdateAutomation chudmax-image-updates is not Ready (${auto_ready:-<none>})"
 run_at="$(kubectl -n "$FLUX_NS" get imageupdateautomation chudmax-image-updates -o jsonpath='{.status.lastAutomationRunTime}' 2>/dev/null || true)"
 last_push="$(kubectl -n "$FLUX_NS" get imageupdateautomation chudmax-image-updates -o jsonpath='{.status.lastPushCommit}' 2>/dev/null || true)"
-log "ImageUpdateAutomation: Ready=${ready:-<see above>} lastAutomationRunTime=${run_at:-<none>} lastPushCommit=${last_push:-<none yet>}"
+log "ImageUpdateAutomation: Ready=${auto_ready:-<none>} lastAutomationRunTime=${run_at:-<none>} lastPushCommit=${last_push:-<none yet>}"
 [ -n "$run_at" ] || note_fail "ImageUpdateAutomation has never run (lastAutomationRunTime empty)"
 
 # --- 5. the review branch (the ANONYMOUS ls-remote — no credential here) ---------
@@ -134,7 +134,11 @@ fi
 # --- 6. the boundary (untouched) ---------------------------------------------------
 log "== 6. the boundary (the phase-18 wiring disturbed nothing) =="
 prog="$(kubectl -n "$FLUX_NS" get gateway "$GATEWAY" -o jsonpath='{.status.conditions[?(@.type=="Programmed")].status}' 2>/dev/null || true)"
-[ "$prog" = "True" ] && log "Gateway ${GATEWAY}: Programmed=True" || note_fail "Gateway ${GATEWAY} is not Programmed (${prog:-<none>})"
+if [ "$prog" = "True" ]; then
+  log "Gateway ${GATEWAY}: Programmed=True"
+else
+  note_fail "Gateway ${GATEWAY} is not Programmed (${prog:-<none>})"
+fi
 for r in "$ROUTE_TICKETS" "$ROUTE_WEBHOOK"; do
   acc="$(kubectl -n "$FLUX_NS" get httproute "$r" -o jsonpath='{.status.parents[*].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || true)"
   res="$(kubectl -n "$FLUX_NS" get httproute "$r" -o jsonpath='{.status.parents[*].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || true)"
@@ -145,19 +149,23 @@ for r in "$ROUTE_TICKETS" "$ROUTE_WEBHOOK"; do
   fi
 done
 src_ready="$(kubectl -n "$SOURCE_NS" get gitrepository chudmax-source -o "jsonpath={.status.conditions[?(@.type==\"Ready\")].status}" 2>/dev/null || true)"
-[ "$src_ready" = "True" ] \
-  && log "GitRepository chudmax-source (${SOURCE_NS}): Ready — the read-only data path is intact" \
-  || note_fail "GitRepository chudmax-source (${SOURCE_NS}) is not Ready (${src_ready:-<none>}) — the phase-18 wiring must never disturb it"
+if [ "$src_ready" = "True" ]; then
+  log "GitRepository chudmax-source (${SOURCE_NS}): Ready — the read-only data path is intact"
+else
+  note_fail "GitRepository chudmax-source (${SOURCE_NS}) is not Ready (${src_ready:-<none>}) — the phase-18 wiring must never disturb it"
+fi
 if kubectl -n "$SOURCE_NS" get secret chudmax-repo-auth >/dev/null 2>&1; then
-  log "Secret chudmax-repo-auth (${SOURCE_NS}): keys $(kubectl -n "$SOURCE_NS" get secret chudmax-repo-auth -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}')— receipted by name/keys only (the read-only deploy key, never upgraded)"
+  log "Secret chudmax-repo-auth (${SOURCE_NS}): keys $(kubectl -n "$SOURCE_NS" get secret chudmax-repo-auth -o "go-template={{range \$k, \$v := .data}}{{\$k}} {{end}}")— receipted by name/keys only (the read-only deploy key, never upgraded)"
 else
   log "Secret chudmax-repo-auth: ABSENT in ${SOURCE_NS} (receipted — flag to the coordinator if this cluster should carry it)"
 fi
 push_ready="$(flux_ready gitrepository/chudmax-mcp-push)"
 push_rev="$(kubectl -n "$FLUX_NS" get gitrepository chudmax-mcp-push -o jsonpath='{.status.artifact.revision}' 2>/dev/null || true)"
-[ "$push_ready" = "True" ] \
-  && log "GitRepository chudmax-mcp-push (${FLUX_NS}): Ready — artifact ${push_rev:-<none>}" \
-  || note_fail "GitRepository chudmax-mcp-push is not Ready (${push_ready:-<none>}) — the automation's checkout source"
+if [ "$push_ready" = "True" ]; then
+  log "GitRepository chudmax-mcp-push (${FLUX_NS}): Ready — artifact ${push_rev:-<none>}"
+else
+  note_fail "GitRepository chudmax-mcp-push is not Ready (${push_ready:-<none>}) — the automation's checkout source"
+fi
 
 # --- the verdict --------------------------------------------------------------------
 log "== RECEIPT (masked — paste-safe) =="
