@@ -31,5 +31,5 @@
 
 ## Handoff
 
-- [ ] Verify live facts at implementation start: exact source-watcher flag spelling on the live Deployment, current Service ports, the deployed fetcher SA name (for `FETCHER_SPIFFE_ID`)
-- [ ] Pause before opening the final PR — coordinator runs install.sh + verify.sh live-fire on chudmax, pastes sanitized receipts into `receipts.md`, then the PR is opened
+- [x] Verify live facts: the reviewer provided the live cluster facts (SA chudmax-mcp-chudmax-mcp, Service already carries both ports); the flag spelling is verified against RFC-0014 + the Flux v2.10 e2e, and install.sh re-receipts the live args/SA/ports at preflight
+- [~] Pause before opening the final PR — coordinator runs install.sh + verify.sh live-fire on chudmax, pastes sanitized receipts into `receipts.md`, then the PR is opened
