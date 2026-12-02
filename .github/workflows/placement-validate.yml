@@ -325,3 +325,74 @@ jobs:
         run: |
           ! grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' k8s/placement/phase-15a/
           echo 'bearer hygiene OK'
+
+  phase-16:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: Install shellcheck and kubeconform
+        run: |
+          curl -fsSL -o /tmp/shellcheck.tar.xz \
+            https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz
+          tar -xf /tmp/shellcheck.tar.xz -C /tmp
+          curl -fsSL -o /tmp/kubeconform.tgz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xf /tmp/kubeconform.tgz -C /tmp kubeconform
+      - name: the phase-16 scripts parse (bash -n) and pass shellcheck
+        run: |
+          bash -n k8s/placement/phase-16/install.sh
+          bash -n k8s/placement/phase-16/verify.sh
+          /tmp/shellcheck-v0.10.0/shellcheck k8s/placement/phase-16/install.sh k8s/placement/phase-16/verify.sh
+      - name: the no-cluster fail-fast (the kubectl/kubeconfig die — bounded, no hang)
+        run: |
+          # ubuntu-24.04 runners pre-install kubectl but have no kubeconfig:
+          # the die lands on the kubeconfig leg (the tools gate precedes every
+          # cluster call); the grep accepts every accepted die message.
+          out="$(timeout 60 bash k8s/placement/phase-16/install.sh 2>&1)" && { echo "install.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
+          out="$(timeout 60 bash k8s/placement/phase-16/verify.sh 2>&1)" && { echo "verify.sh should have died without a cluster"; exit 1; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -qE "(kubectl not found|no kubeconfig found)"
+          echo "no-cluster fail-fast OK (exit nonzero inside the timeout, legible message)"
+      - name: the 0.1.0 render receipt (the exact install --set contract) + kubeconform
+        run: |
+          # The EXACT --set contract install.sh passes: the mirrored image
+          # (the `v` tag), the existingSecret bearer wiring, the MCP-token
+          # env ref (valueFrom → chudmax-mcp-auth), fullnameOverride=hermes.
+          # The values contract cannot drift silently — this render IS it.
+          helm template rel oci://ghcr.io/urmanac/hermes-agent --version 0.1.0 \
+            --set fullnameOverride=hermes \
+            --set image.repository=ghcr.io/urmanac/nousresearch/hermes-agent \
+            --set image.tag=v0.23.5 \
+            --set apiServer.existingSecret=hermes-api-key \
+            --set extraEnv[0].name=CHUDMAX_TICKETS_TOKEN \
+            --set extraEnv[0].valueFrom.secretKeyRef.name=chudmax-mcp-auth \
+            --set extraEnv[0].valueFrom.secretKeyRef.key=token > /tmp/hermes-rendered.yaml
+          grep -q 'ghcr.io/urmanac/nousresearch/hermes-agent:v0.23.5' /tmp/hermes-rendered.yaml
+          grep -q 'imagePullPolicy: IfNotPresent' /tmp/hermes-rendered.yaml
+          grep -q 'name: hermes-api-key' /tmp/hermes-rendered.yaml
+          grep -q 'key: API_SERVER_KEY' /tmp/hermes-rendered.yaml
+          grep -q 'name: CHUDMAX_TICKETS_TOKEN' /tmp/hermes-rendered.yaml
+          grep -q 'name: chudmax-mcp-auth' /tmp/hermes-rendered.yaml
+          grep -q 'key: token' /tmp/hermes-rendered.yaml
+          grep -q 'gateway' /tmp/hermes-rendered.yaml
+          grep -q 'Recreate' /tmp/hermes-rendered.yaml
+          grep -q 'path: /health' /tmp/hermes-rendered.yaml
+          grep -q 'storage: 2Gi' /tmp/hermes-rendered.yaml
+          # the default class renders NO storageClassName — the PVC binds to
+          # whatever the cluster default is (k3s: local-path)
+          ! grep -q 'storageClassName' /tmp/hermes-rendered.yaml
+          /tmp/kubeconform -strict -summary /tmp/hermes-rendered.yaml
+      - name: the RFC1918 hygiene grep (the kit + this workflow)
+        run: |
+          ! grep -rnE '(^|[^0-9.])((10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})|(172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})|(192\.168\.[0-9]{1,3}\.[0-9]{1,3}))' \
+            k8s/placement/phase-16/ .github/workflows/placement-validate.yml
+          echo 'hygiene OK'
+      - name: the bearer hygiene grep (no real token value in any phase-16 file)
+        run: |
+          ! grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' k8s/placement/phase-16/
+          echo 'bearer hygiene OK'
