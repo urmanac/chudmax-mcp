@@ -65,8 +65,8 @@ the automation's review push succeeds with the credential and an explicit
 > `chudmax-mcp-push-auth` (SSH deploy-key form: identity/identity.pub/known_hosts,
 > or the HTTPS alternative: username/password — install.sh wires either and
 > follows the URL form), NOT a write upgrade of `chudmax-repo-auth` (that Secret
-> stays read-only, untouched). `update.path` is `./k8s/image-automation` over
-> the new `values-image-policy.yaml` (the `:name`/`:tag` marker forms — the
+> stays read-only, untouched). `update.path` is `./k8s/image-automation/values` over
+> `values/values-image-policy.yaml` (the `:name`/`:tag` marker forms — the
 > Flux HelmRelease-values shape, so the file is also the release leg's `-f`
 > values). The phase-18 kit (`k8s/placement/phase-18/`) owns the live wiring
 > + the handover runbook.

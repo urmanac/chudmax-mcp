@@ -2,7 +2,7 @@
 # two jobs.
 #
 #   1. TARGET: ImageUpdateAutomation chudmax-image-updates (update.path
-#      ./k8s/image-automation) rewrites the marked lines with each ImagePolicy's
+#      ./k8s/image-automation/values) rewrites the marked lines with each ImagePolicy's
 #      resolution — the :name and :tag marker forms (the Flux HelmRelease-values
 #      shape: repository and tag are separate keys, each rewritten in place;
 #      the full-ref single-line form needs no chart surgery here).
