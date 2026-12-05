@@ -1,0 +1,62 @@
+# Hermes Agent, managed by helm-controller. Replaces phase 16's `helm upgrade
+# --install`: helm-controller takes over the existing release `hermes` in
+# chudmax-releases (same release name, same storage namespace) and upgrades it.
+#
+# NO CREDENTIAL IN THIS MANIFEST. Every secret is a reference:
+#   hermes-api-key          the API server's bearer key (phase 16)
+#   chudmax-mcp-auth        the ticket server's bearer token (phase 16)
+#   hermes-telegram         the Telegram channel, created by hand on the box:
+#     TELEGRAM_BOT_TOKEN      required for Telegram; without it the adapter stays off
+#     TELEGRAM_ALLOWED_USERS  optional; the human's numeric user id. Missing or
+#                             empty = Hermes refuses every Telegram user.
+#     TELEGRAM_HOME_CHANNEL   optional; where Hermes delivers scheduled messages
+#                             (a DM's chat id is the user's id).
+# The allowed-user ids are personal, not secret, and kept out of this public
+# repo for that reason. Env read from a Secret is fixed at pod start: after
+# changing hermes-telegram, restart the pod (see README.md).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hermes
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  releaseName: hermes
+  chartRef:
+    kind: OCIRepository
+    name: hermes-agent
+    namespace: flux-system
+  values:
+    fullnameOverride: hermes
+    image:
+      repository: ghcr.io/urmanac/nousresearch/hermes-agent
+      tag: v0.23.5
+    apiServer:
+      existingSecret: hermes-api-key
+    extraEnv:
+      - name: CHUDMAX_TICKETS_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: chudmax-mcp-auth
+            key: token
+      - name: TELEGRAM_BOT_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: hermes-telegram
+            key: TELEGRAM_BOT_TOKEN
+            optional: true
+      - name: TELEGRAM_ALLOWED_USERS
+        valueFrom:
+          secretKeyRef:
+            name: hermes-telegram
+            key: TELEGRAM_ALLOWED_USERS
+            optional: true
+      - name: TELEGRAM_HOME_CHANNEL
+        valueFrom:
+          secretKeyRef:
+            name: hermes-telegram
+            key: TELEGRAM_HOME_CHANNEL
+            optional: true
