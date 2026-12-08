@@ -1,6 +1,6 @@
 # image-automation — the Flux objects that turn a tag into a review-branch commit
 
-Phase 8 of the Kubernetes plan (T-0037). Three `ImageRepository` objects scan
+Phase 8 of the Kubernetes plan. Three `ImageRepository` objects scan
 the house-built images, three `ImagePolicy` objects pick the latest stable tag
 inside a semver range, and one `ImageUpdateAutomation` writes the resolved
 references into the release values and pushes them to a review branch. **No
@@ -12,6 +12,13 @@ want the bump.
                                                               │  {"$imagepolicy"} markers
                                                               ▼
                                      commit on review/image-updates (NEVER main)
+
+**Consumers:** the cluster bootstrap root applies the five production manifests here
+by path (`k8s/clusters/chudmax/infrastructure/configs/image-automation/`; `rehearsal/` and
+`values/` are not applied), so do not move or rename them without updating it. The
+automation's `update.path` is unchanged (`./k8s/image-automation/values`), and no release
+reads the values files yet; wiring them into the chudmax-mcp and chudmax-web HelmReleases
+is a planned follow-up.
 
 ## Files
 

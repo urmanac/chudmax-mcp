@@ -1,0 +1,21 @@
+# The Hermes chart, published from urmanac/hermes-agent. Exact-version pin;
+# Renovate's flux manager proposes bumps.
+# When chart 0.2.0 is published, Renovate proposes the ref.tag bump. That pull
+# request must also drop the postRenderers block in helmrelease.yaml (0.2.0
+# ships the PVC keep policy itself); the config: values take effect with it.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: hermes-agent
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/hermes-agent
+  ref:
+    tag: "0.1.0"
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy

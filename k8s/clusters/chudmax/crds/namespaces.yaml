@@ -1,0 +1,14 @@
+# The release namespace for the chudmax charts and hermes. It was first
+# created by `helm install --create-namespace`, which set the `name` label;
+# the label stays. Prune disabled: deleting this namespace would delete every
+# release and Secret in it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chudmax-releases
+  labels:
+    name: chudmax-releases
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: crds
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled

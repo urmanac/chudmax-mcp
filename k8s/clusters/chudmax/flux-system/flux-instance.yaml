@@ -1,0 +1,75 @@
+# The Flux distribution, rendered by the Flux Operator. The version is pinned
+# exactly so Git says what runs and every upgrade is a reviewable PR (Renovate
+# reads the comment below). No `artifact`: the operator uses the manifests
+# embedded in its own image, so the operator chart version and this version
+# move together. No `cluster.size`: resources and concurrency stay at the
+# `flux install` defaults.
+#
+# The patch keeps source-watcher's SPIFFE wiring: the Workload API socket (CSI
+# volume + env) and the one SPIFFE ID allowed to fetch artifacts over mTLS (the
+# chudmax-mcp fetcher). It is not `spec.spiffe.mtls`, which would switch mTLS on
+# for every controller.
+#
+# Prune disabled: removing this file from Git must never uninstall Flux.
+apiVersion: fluxcd.controlplane.io/v1
+kind: FluxInstance
+metadata:
+  name: flux
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    fluxcd.controlplane.io/reconcileEvery: "1h"
+    fluxcd.controlplane.io/reconcileTimeout: "5m"
+spec:
+  distribution:
+    # renovate: datasource=github-releases depName=fluxcd/flux2
+    version: "2.10.1"
+    registry: ghcr.io/fluxcd
+  components:
+    - source-controller
+    - source-watcher
+    - kustomize-controller
+    - helm-controller
+    - notification-controller
+    - image-reflector-controller
+    - image-automation-controller
+  cluster:
+    type: kubernetes
+    multitenant: false
+    networkPolicy: true
+    domain: cluster.local
+  kustomize:
+    patches:
+      - target:
+          kind: Deployment
+          name: source-watcher
+        patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --authorized-artifact-client-spiffe-id=spiffe://chudmax.scratch/ns/chudmax-releases/sa/chudmax-mcp-chudmax-mcp
+          - op: add
+            path: /spec/template/spec/containers/0/env/-
+            value:
+              name: SPIFFE_ENDPOINT_SOCKET
+              value: unix:///spiffe-workload-api/spire-agent.sock
+          - op: add
+            path: /spec/template/spec/volumes/-
+            value:
+              name: spiffe-workload-api
+              csi:
+                driver: csi.spiffe.io
+                readOnly: true
+          - op: add
+            path: /spec/template/spec/containers/0/volumeMounts/-
+            value:
+              name: spiffe-workload-api
+              mountPath: /spiffe-workload-api
+              readOnly: true
+  sync:
+    kind: GitRepository
+    url: https://github.com/urmanac/chudmax-mcp
+    ref: refs/heads/main
+    path: k8s/clusters/chudmax

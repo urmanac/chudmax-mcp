@@ -1,0 +1,52 @@
+# chudmax-mcp: the ticket server (tickets-mcp) with the fetcher sidecar that
+# syncs its data from the repo-sync ExternalArtifact over SPIFFE mTLS. This
+# HelmRelease adopts the release first installed with `helm install` (same
+# release name, same target and storage namespace, so helm-controller upgrades
+# it in place).
+#
+# The values (the inline ones plus the Secret below) are exactly the live
+# release's. The image tags come from the chart defaults for now; the
+# close-the-image-loop change wires the image-automation setter file in through
+# valuesFrom.
+#
+# No credential in this manifest: the server's bearer token is Secret
+# chudmax-mcp-auth (key token), referenced by name.
+#
+# No cluster address in this manifest either. The API server egress CIDRs
+# (networkPolicy.egress.apiServer.cidrs, the cluster's service CIDR) arrive from
+# Secret chudmax-releases/chudmax-mcp-values (key values.yaml, shape
+# `networkPolicy: {egress: {apiServer: {cidrs: [<service CIDR>]}}}`), which the
+# human creates out of band with the live release's value. Not optional: without
+# it the release fails and nothing changes, instead of falling back to the chart
+# default CIDR and cutting the fetcher off from the API server.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: chudmax-mcp
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  releaseName: chudmax-mcp
+  targetNamespace: chudmax-releases
+  storageNamespace: chudmax-releases
+  chartRef:
+    kind: OCIRepository
+    name: chudmax-mcp
+    namespace: flux-system
+  valuesFrom:
+    - kind: Secret
+      name: chudmax-mcp-values
+      valuesKey: values.yaml
+  values:
+    fetcher:
+      tls:
+        enabled: true
+        serverSpiffeID: spiffe://chudmax.scratch/ns/flux-system/sa/source-watcher
+        spiffeSocket: unix:///spiffe-workload-api/spire-agent.sock
+    server:
+      auth:
+        enabled: true
+        secretName: chudmax-mcp-auth

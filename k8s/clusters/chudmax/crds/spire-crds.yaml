@@ -1,0 +1,36 @@
+# The SPIRE CRDs (ClusterSPIFFEID and friends), adopted from the existing
+# `helm install` release: releaseName, targetNamespace and storageNamespace
+# equal the live release, so helm-controller upgrades it in place.
+#
+# This chart ships its CRDs as templates, not in a crds/ directory, so they
+# are upgraded like any other resource and the HelmRelease `crds` policies do
+# not apply. Each CRD carries `helm.sh/resource-policy: keep`, so an uninstall
+# orphans the CRDs (and every ClusterSPIFFEID) rather than deleting them. Prune
+# stays disabled anyway, and the release must never be renamed or moved to
+# another namespace: the reinstall that follows would collide with the
+# orphaned CRDs it no longer owns.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: spire-crds
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: crds
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  interval: 1h
+  releaseName: spire-crds
+  targetNamespace: spire-crds
+  storageNamespace: spire-crds
+  install:
+    createNamespace: true
+  chart:
+    spec:
+      chart: spire-crds
+      version: "0.6.1"
+      sourceRef:
+        kind: HelmRepository
+        name: spiffe
+        namespace: flux-system

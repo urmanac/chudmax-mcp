@@ -1,0 +1,8 @@
+# Layer 5 (Flux Kustomization `apps-canary`): Flagger's Canary on chudmax-web
+# and the ingress allowance its analysis needs. Applied after `apps` and
+# `monitoring-configs` (the Canary's MetricTemplates live there).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - canary-chudmax-web.yaml
+  - networkpolicy-chudmax-web-canary-ingress.yaml

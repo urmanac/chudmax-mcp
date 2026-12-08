@@ -1,0 +1,19 @@
+# The chudmax-engine chart: a Service and EndpointSlice that give the engine,
+# which runs outside the cluster, an in-cluster name. Exact-version pin;
+# Renovate's flux manager proposes bumps.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: chudmax-engine
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/chudmax-engine
+  ref:
+    tag: "0.1.0"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy

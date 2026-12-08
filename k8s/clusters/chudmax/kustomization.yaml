@@ -1,0 +1,11 @@
+# The bootstrap root: the FluxInstance's sync.path. The operator-generated
+# flux-system Kustomization builds exactly this list. flux-system/ keeps the
+# operator and the FluxInstance under Git; the three files below define the
+# layer Kustomizations (crds -> infrastructure + monitoring -> apps -> canary).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - flux-system
+  - crds.yaml
+  - infrastructure.yaml
+  - apps.yaml

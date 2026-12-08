@@ -1,0 +1,13 @@
+# The image-automation objects, reused by path from the maintained
+# k8s/image-automation tree (the setter files under values/ and the rehearsal/
+# fixtures are not resources). The ImageUpdateAutomation keeps writing
+# ./k8s/image-automation/values.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+  - ../../../../../image-automation/gitrepository-push.yaml
+  - ../../../../../image-automation/imagerepository.yaml
+  - ../../../../../image-automation/imagepolicy.yaml
+  - ../../../../../image-automation/imageupdateautomation.yaml
+  - ../../../../../image-automation/networkpolicy-allow-image-controllers-egress.yaml

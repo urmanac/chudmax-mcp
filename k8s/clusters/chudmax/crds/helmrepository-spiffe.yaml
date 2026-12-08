@@ -1,0 +1,13 @@
+# The SPIFFE hardened chart repository: spire-crds and spire come straight
+# from the vendor, like the Flux Operator and the Flux controllers.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: spiffe
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: crds
+spec:
+  interval: 24h
+  url: https://spiffe.github.io/helm-charts-hardened/

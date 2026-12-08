@@ -1,0 +1,24 @@
+# Lets the Traefik pods (flux-system) reach the chudmax-mcp pods on :8080, alongside the chart's own ingress policy.
+# Deployed copy of `k8s/placement/phase-13/networkpolicy-traefik-ingress.yaml`; the kit there is the historical runbook and is not read by the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: chudmax-mcp-traefik-ingress
+  namespace: chudmax-releases
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: chudmax-mcp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8080

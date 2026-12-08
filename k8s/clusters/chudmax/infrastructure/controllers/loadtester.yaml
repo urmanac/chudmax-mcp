@@ -1,0 +1,19 @@
+# The Flagger loadtester 0.39.0 from the mirror: it answers the Canary's smoke and load-test webhooks.
+# Deployed copy of `k8s/placement/phase-15b/helmrelease-loadtester.yaml`; the kit there is the historical runbook and is not read by the cluster.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: loadtester
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: loadtester
+  values:
+    image:
+      repository: ghcr.io/urmanac/fluxcd/flagger-loadtester
+      tag: 0.39.0

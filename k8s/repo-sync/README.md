@@ -28,10 +28,15 @@ Alert (GitRepository + ArtifactGenerator events, info) ─► Provider ─► th
 | `receiver.yaml` | Receiver `chudmax-repo` — `type: gitlab`, `events: ["Push Hook"]`, `secretRef: webhook-token` |
 | `alerts.yaml` | Alert `chudmax-source-alerts` (info) + Provider `chudmax-notifications` (generic, address from Secret) |
 
+**Consumers:** the cluster bootstrap root applies `artifactgenerator.yaml`,
+`receiver.yaml` and `artifact-ingress.yaml` by path (`k8s/clusters/chudmax/apps/repo-sync/`;
+`alerts.yaml` is excluded, and `gitrepository.yaml` is held back for now, see that
+kustomization's header), so do not move or rename them without updating it.
+
 ## The source repo
 
-The GitRepository points at the private source-of-truth repo's `main`:
-`https://gitlab.com/kingdonb/chudmax.git` (a URL is metadata, not a
+The GitRepository points at the private source-of-truth repo's `main` (the
+URL is in `gitrepository.yaml`; a URL is metadata, not a
 credential — public-safe in a manifest per the owner's ruling; the auth
 Secret carries the credentials and is referenced by name only). The narrowed
 paths the copy rules target were verified against `main`'s tree on

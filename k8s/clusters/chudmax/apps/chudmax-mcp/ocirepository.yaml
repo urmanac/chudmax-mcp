@@ -1,0 +1,19 @@
+# The chudmax-mcp chart (k8s/chart/chudmax-mcp in this repo): the ticket
+# server and its fetcher sidecar. Exact-version pin; Renovate's flux manager
+# proposes bumps.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: chudmax-mcp
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/chudmax-mcp
+  ref:
+    tag: "0.2.0"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy

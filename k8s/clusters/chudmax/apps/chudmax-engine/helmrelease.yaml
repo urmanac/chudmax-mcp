@@ -1,0 +1,35 @@
+# chudmax-engine: a Service without a selector plus an EndpointSlice, so the
+# engine that runs outside the cluster has a stable in-cluster name. This
+# HelmRelease adopts the release first installed with `helm install` (same
+# release name, same target and storage namespace, so helm-controller upgrades
+# it in place instead of installing a second copy).
+#
+# The engine's address (endpoint.host) is never in Git. It arrives from Secret
+# chudmax-releases/chudmax-engine-values (key values.yaml, shape
+# `endpoint: {host: <address>}`), which the human creates out of band. The
+# reference is not optional: without the Secret the release fails and nothing
+# changes, instead of rendering a Service with no endpoints.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: chudmax-engine
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  releaseName: chudmax-engine
+  targetNamespace: chudmax-releases
+  storageNamespace: chudmax-releases
+  chartRef:
+    kind: OCIRepository
+    name: chudmax-engine
+    namespace: flux-system
+  valuesFrom:
+    - kind: Secret
+      name: chudmax-engine-values
+      valuesKey: values.yaml
+  values:
+    endpoint:
+      port: 8080

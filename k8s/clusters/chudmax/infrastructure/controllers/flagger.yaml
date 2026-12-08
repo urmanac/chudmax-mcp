@@ -1,0 +1,35 @@
+# Flagger 1.45.0 from the mirror, using the live Prometheus and the Gateway API provider.
+# Deployed copy of `k8s/placement/phase-15b/helmrelease-flagger.yaml`; the kit there is the historical runbook and is not read by the cluster.
+#
+# crd.create installs the Canary and MetricTemplate CRDs. Whether an uninstall
+# removes them depends on the chart, so prune stays disabled: garbage
+# collection never decides.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flagger
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: flagger
+  values:
+    image:
+      repository: ghcr.io/urmanac/fluxcd/flagger
+      tag: 1.45.0
+    meshProvider: gatewayapi:v1
+    metricsServer: http://kube-prometheus-stack-prometheus.monitoring:9090
+    crd:
+      create: true
+    prometheus:
+      install: false
+    # The flagger PodMonitor selects the legacy `app: flagger` label, which
+    # the 1.45.0 chart's pods do not carry on their own.
+    podLabels:
+      app: flagger
