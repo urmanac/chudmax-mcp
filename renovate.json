@@ -1,0 +1,46 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["flux", "custom.regex", "github-actions"],
+  "flux": {
+    "managerFilePatterns": [
+      "/^k8s/clusters/.+\\.ya?ml$/",
+      "/^k8s/monitoring/controllers/.+\\.ya?ml$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "FluxInstance spec.distribution.version (the Flux release)",
+      "managerFilePatterns": ["/^k8s/clusters/.+/flux-instance\\.ya?ml$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*version:\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
+      ],
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Flux Operator chart and Flux distribution move together (the operator embeds the Flux manifests it can install; CI builds the FluxInstance against the operator's manifests)",
+      "matchPackageNames": ["ghcr.io/controlplaneio-fluxcd/charts/flux-operator", "fluxcd/flux2"],
+      "groupName": "flux"
+    },
+    {
+      "description": "SPIRE charts are versioned together upstream",
+      "matchPackageNames": ["spire", "spire-crds"],
+      "groupName": "spire"
+    },
+    {
+      "description": "GitHub Actions pins are kept current only in the cluster-root workflow (SHA-pinned); the other workflows are out of scope for now",
+      "matchManagers": ["github-actions"],
+      "matchFileNames": ["!.github/workflows/clusters-validate.yml"],
+      "enabled": false
+    },
+    {
+      "description": "Our own images are bumped by Flux ImageUpdateAutomation, not Renovate",
+      "matchPackageNames": ["/^ghcr\\.io/urmanac/chudmax//"],
+      "enabled": false
+    }
+  ]
+}
