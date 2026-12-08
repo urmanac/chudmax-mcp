@@ -1,0 +1,414 @@
+# The cluster bootstrap root CI: k8s/clusters/chudmax/ is the path the
+# FluxInstance syncs, so every push/PR touching it (or a directory it consumes
+# by path) proves, with no cluster:
+#
+#   1. every kustomization under the root builds (a deleted or renamed by-path
+#      file in k8s/monitoring, k8s/repo-sync or k8s/image-automation fails here);
+#   2. every Flux layer builds as Flux builds it (flux build --dry-run, the
+#      layer's own patches applied), and the whole tree builds recursively from
+#      the sync Kustomization the operator generates;
+#   3. the FluxInstance renders against the manifests shipped by the pinned
+#      Flux Operator release (the version-skew guard: a Flux version the
+#      operator does not ship fails), with the source-watcher SPIFFE patch and
+#      the sync path intact;
+#   4. every rendered object validates strict (k8s + CRDs-catalog schemas, and
+#      a ClusterSPIFFEID schema generated from the pinned spire-crds chart);
+#   5. the adoption contract: each HelmRelease keeps the release name and
+#      namespaces of the live release it adopts, and every object that must
+#      never be garbage-collected (including everything the pruning root
+#      applies) carries the prune-disabled annotation;
+#   6. the image setter contract (holds before and after the release values
+#      are wired to the setter files);
+#   7. substitution hygiene: only infra-configs has a postBuild, and only the
+#      expected ${...} references survive into each layer;
+#   8. public hygiene greps (private addresses, bearer values, Secrets, model
+#      names outside Hermes, ticket ids);
+#   9. renovate.json validates as repository config (--no-global), as the app reads it.
+#
+# Actions are pinned by full commit SHA; tool tarballs are sha256-verified.
+# The flux-operator CLI version is read from the flux-operator OCIRepository
+# ref.tag, so a Renovate bump of the operator chart moves the CI check with it.
+
+name: clusters-validate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'k8s/clusters/**'
+      - 'k8s/monitoring/**'
+      - 'k8s/repo-sync/**'
+      - 'k8s/image-automation/**'
+      - 'renovate.json'
+      - '.github/workflows/clusters-validate.yml'
+  pull_request:
+    paths:
+      - 'k8s/clusters/**'
+      - 'k8s/monitoring/**'
+      - 'k8s/repo-sync/**'
+      - 'k8s/image-automation/**'
+      - 'renovate.json'
+      - '.github/workflows/clusters-validate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ROOT: k8s/clusters/chudmax
+  OUT: /tmp/clusters-validate
+  KUSTOMIZE_VERSION: v5.8.3
+  KUSTOMIZE_SHA256: cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
+  KUBECONFORM_VERSION: v0.6.7
+  KUBECONFORM_SHA256: 95f14e87aa28c09d5941f11bd024c1d02fdc0303ccaa23f61cef67bc92619d73
+  RENOVATE_VERSION: 45.22.0
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: install the flux CLI (pinned)
+        uses: fluxcd/flux2/action@23dcfe98fe672acdf44ecd9c60cbac41b57f5de8 # v2.10.1
+        with:
+          version: 2.10.1
+
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v3.16.4
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+
+      - name: install kustomize, kubeconform and the flux-operator CLI (sha256-verified)
+        run: |
+          set -euo pipefail
+          bin="${RUNNER_TEMP}/bin"; dl="${RUNNER_TEMP}/dl"
+          mkdir -p "$bin" "$dl"
+
+          curl -fsSL -o "$dl/kustomize.tgz" \
+            "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          echo "${KUSTOMIZE_SHA256}  $dl/kustomize.tgz" | sha256sum -c -
+          tar -xzf "$dl/kustomize.tgz" -C "$bin" kustomize
+
+          curl -fsSL -o "$dl/kubeconform.tgz" \
+            "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  $dl/kubeconform.tgz" | sha256sum -c -
+          tar -xzf "$dl/kubeconform.tgz" -C "$bin" kubeconform
+
+          # The CLI follows the operator chart pinned in Git (no literal here).
+          op="$(yq 'select(.kind == "OCIRepository" and .metadata.name == "flux-operator") | .spec.ref.tag' "$ROOT/flux-system/flux-operator.yaml")"
+          [[ "$op" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "flux-operator ref.tag is not an exact x.y.z version: '$op'"; exit 1; }
+          base="https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v${op}"
+          curl -fsSL -o "$dl/flux-operator_${op}_linux_amd64.tar.gz" "$base/flux-operator_${op}_linux_amd64.tar.gz"
+          curl -fsSL -o "$dl/checksums.txt" "$base/flux-operator_${op}_checksums.txt"
+          (cd "$dl" && grep -E "  flux-operator_${op}_linux_amd64\.tar\.gz$" checksums.txt | sha256sum -c -)
+          tar -xzf "$dl/flux-operator_${op}_linux_amd64.tar.gz" -C "$bin" flux-operator
+
+          echo "$bin" >> "$GITHUB_PATH"
+          echo "FLUX_OPERATOR_VERSION=${op}" >> "$GITHUB_ENV"
+          "$bin/kustomize" version
+          "$bin/kubeconform" -v
+          "$bin/flux-operator" version --client || true
+          flux version --client
+          yq --version
+
+      - name: 1. every kustomization under the root builds (by-path refs resolve)
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/kustomize"
+          dirs="$(find "$ROOT" -name kustomization.yaml -exec dirname {} \; | sort)"
+          [ -n "$dirs" ] || { echo "no kustomization.yaml under $ROOT"; exit 1; }
+          while IFS= read -r d; do
+            out="$OUT/kustomize/$(printf '%s' "$d" | tr '/' '_').yaml"
+            kustomize build --load-restrictor LoadRestrictionsNone "$d" > "$out"
+            echo "built $d ($(grep -c '^kind:' "$out") objects)"
+          done <<< "$dirs"
+          cp "$OUT/kustomize/$(printf '%s' "$ROOT" | tr '/' '_').yaml" "$OUT/root.yaml"
+
+      - name: 2. every Flux layer builds as Flux builds it (flux build --dry-run, layer patches applied)
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/ks" "$OUT/layers"
+          : > "$OUT/layers.txt"
+          for f in "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml"; do
+            while read -r name path; do
+              [ -n "$name" ] || continue
+              yq "select(.kind == \"Kustomization\" and .metadata.name == \"$name\")" "$f" > "$OUT/ks/$name.yaml"
+              # substituteFrom is skipped in dry-run: the layers are checked
+              # pre-substitution (step 7).
+              flux build kustomization "$name" --path "$path" \
+                --kustomization-file "$OUT/ks/$name.yaml" --dry-run > "$OUT/layers/$name.yaml"
+              echo "$name" >> "$OUT/layers.txt"
+              echo "built layer $name from $path ($(grep -c '^kind:' "$OUT/layers/$name.yaml") objects)"
+            done < <(yq -N 'select(.kind == "Kustomization") | .metadata.name + " " + .spec.path' "$f")
+          done
+          # The layer contract shared with the runbook: exactly these seven.
+          expected="$(printf '%s\n' apps apps-canary crds infra-configs infra-controllers monitoring-configs monitoring-controllers)"
+          got="$(sort "$OUT/layers.txt")"
+          [ "$got" = "$expected" ] || { echo "layer set differs:"; diff <(echo "$expected") <(echo "$got"); exit 1; }
+          echo "the seven layers build"
+
+      - name: 3. the FluxInstance renders against the pinned operator's own Flux manifests
+        run: |
+          set -euo pipefail
+          fi_file="$ROOT/flux-system/flux-instance.yaml"
+          art="oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v${FLUX_OPERATOR_VERSION}"
+          echo "building $fi_file against $art"
+          # A distribution.version this operator release does not ship fails
+          # here ("no match found for semver"): the version-skew guard.
+          flux-operator build instance -f "$fi_file" --distribution-artifact "$art" > "$OUT/fi.yaml"
+
+          n="$(yq -N 'select(.kind == "Deployment") | .metadata.name' "$OUT/fi.yaml" | wc -l | tr -d ' ')"
+          [ "$n" = 7 ] || { echo "expected 7 controller Deployments, got $n"; exit 1; }
+
+          sw='select(.kind == "Deployment" and .metadata.name == "source-watcher")'
+          [ "$(yq -N "$sw | .spec.template.spec.containers[0].env[] | select(.name == \"SPIFFE_ENDPOINT_SOCKET\") | .name" "$OUT/fi.yaml")" = SPIFFE_ENDPOINT_SOCKET ] \
+            || { echo "source-watcher lost SPIFFE_ENDPOINT_SOCKET"; exit 1; }
+          [ "$(yq ea "[$sw | .spec.template.spec.volumes[] | select(.csi.driver == \"csi.spiffe.io\")] | length" "$OUT/fi.yaml")" = 1 ] \
+            || { echo "source-watcher lost the csi.spiffe.io volume"; exit 1; }
+          [ "$(yq ea "[$sw | .spec.template.spec.containers[0].args[] | select(test(\"^--authorized-artifact-client-spiffe-id=\"))] | length" "$OUT/fi.yaml")" = 1 ] \
+            || { echo "source-watcher needs exactly one --authorized-artifact-client-spiffe-id"; exit 1; }
+
+          yq 'select(.kind == "Kustomization" and .metadata.name == "flux-system")' "$OUT/fi.yaml" > "$OUT/sync-ks.yaml"
+          p="$(yq '.spec.path' "$OUT/sync-ks.yaml")"
+          [ "${p#./}" = "$ROOT" ] || { echo "sync Kustomization path is '$p', want $ROOT"; exit 1; }
+          u="$(yq -N 'select(.kind == "GitRepository" and .metadata.name == "flux-system") | .spec.url' "$OUT/fi.yaml")"
+          [ "$u" = "https://github.com/urmanac/chudmax-mcp" ] || { echo "sync GitRepository url is '$u'"; exit 1; }
+          echo "FluxInstance OK: 7 controllers, source-watcher SPIFFE patch intact, sync -> $ROOT"
+
+      - name: 2b. the whole tree builds recursively from the operator's sync Kustomization
+        run: |
+          set -euo pipefail
+          flux build kustomization flux-system --path "./$ROOT" \
+            --kustomization-file "$OUT/sync-ks.yaml" \
+            --recursive --local-sources GitRepository/flux-system/flux-system=./ \
+            --dry-run > "$OUT/root-recursive.yaml"
+          echo "recursive build OK ($(grep -c '^kind:' "$OUT/root-recursive.yaml") objects)"
+
+      - name: 4. every rendered object validates strict (k8s + CRDs-catalog + generated ClusterSPIFFEID)
+        run: |
+          set -euo pipefail
+          # The CRDs-catalog has no ClusterSPIFFEID: generate its schema from
+          # the spire-crds chart at the version the cluster pins.
+          crds_hr="$ROOT/crds/spire-crds.yaml"
+          ver="$(yq -N 'select(.kind == "HelmRelease") | .spec.chart.spec.version' "$crds_hr")"
+          repo="$(yq -N 'select(.kind == "HelmRepository" and .metadata.name == "spiffe") | .spec.url' "$ROOT/crds/helmrepository-spiffe.yaml")"
+          helm template spire-crds spire-crds --repo "$repo" --version "$ver" > "$OUT/spire-crds.yaml"
+          yq ea -o=json -I=0 '[select(.kind == "CustomResourceDefinition")]' "$OUT/spire-crds.yaml" > "$OUT/spire-crds.json"
+          python3 - "$OUT/spire-crds.json" "$OUT/schemas" <<'EOF'
+          import json, os, sys
+          # CRD openAPIV3Schema -> kubeconform JSON schema (the openapi2jsonschema
+          # conventions: int-or-string as oneOf, closed objects for -strict).
+          def fix(n):
+              if isinstance(n, dict):
+                  if n.get("x-kubernetes-int-or-string"):
+                      n.pop("type", None)
+                      n["oneOf"] = [{"type": "string"}, {"type": "integer"}]
+                  if (n.get("type") == "object" and isinstance(n.get("properties"), dict)
+                          and "additionalProperties" not in n
+                          and not n.get("x-kubernetes-preserve-unknown-fields")):
+                      n["additionalProperties"] = False
+                  for v in list(n.values()):
+                      fix(v)
+              elif isinstance(n, list):
+                  for v in n:
+                      fix(v)
+          crds, out = json.load(open(sys.argv[1])), sys.argv[2]
+          written = []
+          for crd in crds:
+              group, kind = crd["spec"]["group"], crd["spec"]["names"]["kind"]
+              for v in crd["spec"]["versions"]:
+                  schema = v["schema"]["openAPIV3Schema"]
+                  fix(schema)
+                  os.makedirs(os.path.join(out, group), exist_ok=True)
+                  path = os.path.join(out, group, f"{kind.lower()}_{v['name']}.json")
+                  json.dump(schema, open(path, "w"))
+                  written.append(path)
+          print("\n".join(written))
+          assert any("/clusterspiffeid_" in p for p in written), "no ClusterSPIFFEID schema generated"
+          EOF
+
+          # fi.yaml carries the Flux CRDs themselves; no schema location has
+          # one for the CustomResourceDefinition kind, so skip that kind only
+          # (not -ignore-missing-schemas, which would weaken every other kind).
+          kubeconform -strict -summary \
+            -skip CustomResourceDefinition \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            -schema-location "$OUT/schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+            "$OUT"/kustomize/*.yaml "$OUT"/layers/*.yaml "$OUT/fi.yaml" "$OUT/root-recursive.yaml"
+
+      - name: 5. the adoption contract (release names and namespaces) and the prune-disabled set
+        run: |
+          set -euo pipefail
+          yq ea -o=json -I=0 '[.] | map(select(. != null))' "$OUT/root.yaml" "$OUT"/layers/*.yaml > "$OUT/all.json"
+          python3 - "$OUT/all.json" <<'EOF'
+          import json, sys
+          docs = json.load(open(sys.argv[1]))
+          # (namespace, name) -> (releaseName, targetNamespace, storageNamespace);
+          # None means "unset, as on the live object". Changing any of these on
+          # an existing release uninstalls and reinstalls it.
+          contract = {
+              ("flux-system", "flux-operator"): ("flux-operator", "flux-system", "flux-system"),
+              ("flux-system", "traefik"): ("traefik", "flux-system", "flux-system"),
+              ("flux-system", "spire-crds"): ("spire-crds", "spire-crds", "spire-crds"),
+              ("flux-system", "spire"): ("spire", "spire-system", "spire-system"),
+              ("flux-system", "flagger"): (None, None, None),
+              ("flux-system", "loadtester"): (None, None, None),
+              ("monitoring", "kube-prometheus-stack"): (None, None, None),
+              ("chudmax-releases", "chudmax-engine"): ("chudmax-engine", "chudmax-releases", "chudmax-releases"),
+              ("chudmax-releases", "chudmax-mcp"): ("chudmax-mcp", "chudmax-releases", "chudmax-releases"),
+              ("chudmax-releases", "chudmax-web"): (None, None, None),
+              ("chudmax-releases", "hermes"): ("hermes", None, None),
+          }
+          bad = []
+          seen = {}
+          for d in docs:
+              if d.get("kind") != "HelmRelease":
+                  continue
+              m, s = d["metadata"], d.get("spec", {})
+              key = (m.get("namespace"), m["name"])
+              seen[key] = seen.get(key, 0) + 1
+              if key not in contract:
+                  bad.append(f"HelmRelease {key} is not in the adoption contract")
+                  continue
+              got = (s.get("releaseName"), s.get("targetNamespace"), s.get("storageNamespace"))
+              if got != contract[key]:
+                  bad.append(f"HelmRelease {key}: (releaseName, targetNamespace, storageNamespace) = {got}, want {contract[key]}")
+          for key in contract:
+              if seen.get(key, 0) != 1:
+                  bad.append(f"HelmRelease {key} appears {seen.get(key, 0)} times, want 1")
+          print(f"{sum(seen.values())} HelmReleases checked against the adoption contract")
+
+          # Objects that are only ever orphaned, never garbage-collected.
+          ann = "kustomize.toolkit.fluxcd.io/prune"
+          layers = ["crds", "infra-controllers", "monitoring-controllers", "infra-configs",
+                    "monitoring-configs", "apps", "apps-canary"]
+          protected = (
+              [("FluxInstance", "flux-system", "flux"),
+               ("OCIRepository", "flux-system", "flux-operator"),
+               ("HelmRelease", "flux-system", "flux-operator"),
+               ("Namespace", None, "chudmax-releases"),
+               ("Namespace", None, "monitoring")]
+              + [("Kustomization", "flux-system", n) for n in layers]
+              + [("HelmRelease", "flux-system", n) for n in ("spire-crds", "spire", "traefik", "flagger")]
+              + [("HelmRelease", "monitoring", "kube-prometheus-stack"),
+                 ("HelmRelease", "chudmax-releases", "hermes"),
+                 ("Canary", "chudmax-releases", "chudmax-web")]
+          )
+          index = {}
+          for d in docs:
+              if d.get("kind") == "Kustomization" and not d.get("apiVersion", "").startswith("kustomize.toolkit.fluxcd.io/"):
+                  continue
+              m = d.get("metadata", {})
+              index.setdefault((d.get("kind"), m.get("namespace"), m.get("name")), []).append(m.get("annotations") or {})
+          for obj in protected:
+              found = index.get(obj)
+              if not found:
+                  bad.append(f"{obj} is missing from the build")
+              elif any(a.get(ann) != "disabled" for a in found):
+                  bad.append(f"{obj} lacks {ann}: disabled")
+          print(f"{len(protected)} protected objects checked for {ann}: disabled")
+          if bad:
+              print("\n".join(bad))
+              sys.exit(1)
+          print("adoption contract and prune-disabled set OK")
+          EOF
+          # The root Kustomization (generated from spec.sync) has prune: true, so
+          # every object the root itself applies must opt out.
+          n="$(yq ea '[select(.metadata.annotations["kustomize.toolkit.fluxcd.io/prune"] != "disabled")] | length' "$OUT/root.yaml")"
+          [ "$n" = 0 ] || { echo "$n object(s) applied by the pruning root lack the prune-disabled annotation"; exit 1; }
+          echo "every root-level object is prune-disabled"
+
+      - name: 6. the image setter contract (before and after the release values read the setter files)
+        run: |
+          set -euo pipefail
+          vf=k8s/image-automation/values/values-image-policy.yaml
+          for m in chudmax-fetcher:name chudmax-fetcher:tag chudmax-tickets-mcp:name chudmax-tickets-mcp:tag chudmax-web:name chudmax-web:tag; do
+            n="$(grep -cF "# {\"\$imagepolicy\": \"flux-system:${m}\"}" "$vf" || true)"
+            [ "$n" = 1 ] || { echo "$vf: marker flux-system:${m} appears $n times, want 1"; exit 1; }
+          done
+          p="$(yq -N 'select(.kind == "ImageUpdateAutomation") | .spec.update.path' "$OUT/layers/infra-configs.yaml")"
+          [ "$p" = "./k8s/image-automation/values" ] || { echo "IUA update.path is '$p'"; exit 1; }
+
+          for layer in "$OUT"/layers/*.yaml; do
+            yq ea -o=json -I=0 '[.] | map(select(. != null))' "$layer" > "$layer.json"
+            python3 - "$layer.json" <<'EOF'
+          import json, re, sys
+          docs = json.load(open(sys.argv[1]))
+          cms = {(d["metadata"].get("namespace"), d["metadata"]["name"])
+                 for d in docs if d.get("kind") == "ConfigMap"}
+          bad = []
+          for d in docs:
+              if d.get("kind") != "HelmRelease":
+                  continue
+              ns, name = d["metadata"].get("namespace"), d["metadata"]["name"]
+              spec = d.get("spec", {})
+              for ref in spec.get("valuesFrom") or []:
+                  if ref.get("kind") != "ConfigMap":
+                      continue
+                  if (ns, ref["name"]) not in cms:
+                      bad.append(f"HelmRelease {ns}/{name} reads ConfigMap {ref['name']}, which is not in the same build")
+                  # Inline values win over valuesFrom: a release that reads a
+                  # setter ConfigMap must not also pin image inline.
+                  if re.search(r"-image-values(-[a-z0-9]+)?$", ref["name"]) and "image" in (spec.get("values") or {}):
+                      bad.append(f"HelmRelease {ns}/{name} reads {ref['name']} but still sets .spec.values.image")
+          if bad:
+              print("\n".join(bad))
+              sys.exit(1)
+          EOF
+          done
+          echo "setter contract OK"
+
+      - name: 7. substitution hygiene (only infra-configs substitutes; dashboards keep their placeholders)
+        run: |
+          set -euo pipefail
+          refs() { { grep -oE '\$\{[^}]*\}' "$1" || true; } | sort -u | tr '\n' ' ' | sed 's/ $//'; }
+          for name in $(cat "$OUT/layers.txt"); do
+            got="$(refs "$OUT/layers/$name.yaml")"
+            case "$name" in
+              infra-configs)      allowed='${WEBHOOK_PATH}' ;;
+              # The Grafana dashboards carry ${DS_PROMETHEUS}; envsubst would empty them.
+              monitoring-configs) allowed='${DS_PROMETHEUS}' ;;
+              *)                  allowed='' ;;
+            esac
+            for r in $got; do
+              [ "$r" = "$allowed" ] || { echo "layer $name contains $r (allowed: '${allowed:-none}')"; exit 1; }
+            done
+            echo "layer $name OK: ${got:-none}"
+          done
+          with_pb="$(yq -N 'select(.kind == "Kustomization" and .spec.postBuild != null) | .metadata.name' \
+            "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml")"
+          [ "$with_pb" = infra-configs ] || { echo "postBuild must be on infra-configs only, found on: $with_pb"; exit 1; }
+          [ "$(yq -N 'select(.kind == "Kustomization" and .metadata.name == "monitoring-configs") | .spec | has("postBuild")' "$ROOT/infrastructure.yaml")" = false ] \
+            || { echo "monitoring-configs must never get a postBuild (the dashboards would be emptied)"; exit 1; }
+          echo "substitution hygiene OK"
+
+      - name: 8. public hygiene (private addresses, bearer values, Secrets, model names, ticket ids)
+        run: |
+          set -euo pipefail
+          targets=(k8s/clusters/ renovate.json .github/workflows/clusters-validate.yml)
+          rfc1918='(^|[^0-9.])((10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})|(172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})|(192\.168\.[0-9]{1,3}\.[0-9]{1,3}))'
+          # No private literal at all: cluster addresses (the engine host, the
+          # service CIDR) arrive from out-of-band values Secrets.
+          if grep -rnE "$rfc1918" "${targets[@]}"; then echo "private address literal"; exit 1; fi
+          # (`if grep` rather than `! grep`: bash -e ignores a negated status.)
+          if grep -rnE '[Bb]earer +[A-Za-z0-9+/=_.~-]{24,}' "${targets[@]}"; then echo "bearer value"; exit 1; fi
+          if grep -rnE '^kind:[[:space:]]*Secret([[:space:]]|$)' k8s/clusters/; then echo "a Secret manifest in Git"; exit 1; fi
+          n="$(yq -N 'select(.kind == "Secret") | .metadata.name' "$OUT"/kustomize/*.yaml "$OUT"/layers/*.yaml "$OUT/root-recursive.yaml" | wc -l | tr -d ' ')"
+          [ "$n" = 0 ] || { echo "a Secret is rendered from Git ($n); Secrets are created out of band"; exit 1; }
+          # Model names appear only in the Hermes release values.
+          hits="$({ grep -rniE '[q]wen' "${targets[@]}" || true; } | { grep -v '^k8s/clusters/chudmax/apps/hermes/' || true; })"
+          [ -z "$hits" ] || { echo "model name outside the Hermes release:"; echo "$hits"; exit 1; }
+          if grep -rnE 'T-00[0-9][0-9]' "${targets[@]}"; then echo "ticket id"; exit 1; fi
+          echo "public hygiene OK"
+
+      - name: 9. renovate.json validates (pinned renovate-config-validator)
+        run: |
+          set -euo pipefail
+          jq . renovate.json > /dev/null
+          npx --yes --package "renovate@${RENOVATE_VERSION}" -- renovate-config-validator --strict --no-global renovate.json

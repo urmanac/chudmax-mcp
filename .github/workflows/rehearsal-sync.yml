@@ -1,4 +1,4 @@
-# The phase-5 rehearsal in CI (T-0037): throwaway kind cluster + Cilium + Flux
+# The phase-5 rehearsal in CI: throwaway kind cluster + Cilium + Flux
 # (source-watcher), the REAL chart (default values), the Smart-HTTP test repo
 # on the runner, and the card's proofs — commit -> list_tickets with nobody
 # doing anything (four commits incl. the retention and the post-upgrade
@@ -12,6 +12,9 @@
 #
 # No secrets: the test repo is served by the runner itself; nothing is pushed
 # to any remote (contents: read only).
+#
+# k8s/clusters/ is excluded from the trigger: the cluster bootstrap root feeds
+# nothing in this rehearsal and has its own check (clusters-validate.yml).
 
 name: rehearsal-sync
 
@@ -20,10 +23,12 @@ on:
   pull_request:
     paths:
       - 'k8s/**'
+      - '!k8s/clusters/**'
   push:
     branches: [main]
     paths:
       - 'k8s/**'
+      - '!k8s/clusters/**'
 
 permissions:
   contents: read
