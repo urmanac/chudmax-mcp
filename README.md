@@ -1,7 +1,18 @@
 # chudmax-mcp
 
-The packaging home for the ChudMax MCP pod: the artifact-fetcher sidecar, the
-published canonical ticket server, and the chart that runs both.
+The deployment repo for Headframe, and the packaging home for its MCP pod.
+[`k8s/clusters/chudmax/`](k8s/clusters/chudmax/) is the GitOps bootstrap root of
+Headframe's own cluster (Flux Operator). That is the target state: the cluster
+moves onto it through the cutover runbook in that directory, and once the cutover
+is done a merge to `main` that touches it is a deploy. Its README covers the
+pattern, the layout, how upgrades are meant to arrive (Renovate pull requests for
+Flux, the Flux Operator and third-party charts, once Renovate is turned on for this
+repository; image-automation review pull requests for our own images, once the
+releases read the image-automation values) and the runbook. The umbrella chart
+stays for plain-Helm users.
+
+The MCP pod is the artifact-fetcher sidecar plus the published canonical ticket
+server, and this repo ships the chart that runs both.
 
 Flux (source-controller) fetches, verifies and packs a git repo and serves the
 result as an artifact; source-watcher's ArtifactGenerator narrows it to what
@@ -95,11 +106,24 @@ Two things a fresh install does not have yet:
   without a restart, pruning the starting revision changes nothing, and docs
   reread per call), the relative-launch shape, and the bearer option
   (fail-closed 401s, per-request token rotation).
-- CI runs on every push: vet, tests, arm64 build check for the fetcher
-  (`fetcher-test`); chart lint/template in three value variants, kubeconform on
-  the rendered templates, and two-architecture image builds for BOTH images, no
-  push (`image-chart`); the server's selftest plus the fixture-hygiene check
-  (`tickets-test`); the Flux-schema
-  validation of the repo-sync manifests (`repo-sync-validate`).
+- CI (`.github/workflows/`); the validation workflows run on pushes to `main`
+  and on pull requests, several of them only when their paths change:
+  - `fetcher-test`: vet, tests, arm64 build check for the fetcher.
+  - `image-chart`: chart lint/template in the value variants, kubeconform on the
+    rendered templates, two-architecture image builds for both images (no push),
+    and the `tickets-test` job (the server's selftest plus the fixture-hygiene
+    check).
+  - `repo-sync-validate`: Flux-schema validation of the repo-sync manifests.
+  - `monitoring-validate`: both monitoring profiles build, schema checks, PromQL
+    checks, the engine scrape smoke.
+  - `clusters-validate`: the bootstrap root builds (kustomize and Flux, per
+    layer), the FluxInstance builds against the Flux Operator's own manifests,
+    schemas, the adoption contract, substitution and hygiene checks, and the
+    Renovate config.
+  - `placement-validate`, `image-automation`, `rehearsal-sync`, `canary-kind`,
+    `umbrella-kind`, `mirror-sync`: the placement kits, the image-automation
+    rehearsal, the kind rehearsals and the registry mirror.
+  - `image-update-pr` opens the image-automation review pull request; `publish`
+    releases images and the chart on a `v<semver>` tag.
 - Both images are manifest lists for amd64 and arm64 with emulation-free builds
   (the fetcher cross-compiles; the ticket server has no RUN at all).
