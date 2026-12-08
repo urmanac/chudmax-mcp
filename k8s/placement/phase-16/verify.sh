@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# The phase-16 verify runbook (T-0037): the three live-fire proofs that the
+# The phase-16 verify runbook: the three live-fire proofs that the
 # hermes release beside chudmax is REAL and DURABLE —
 #
 #   1. THE REAL MODEL: a bearer completion through the hermes Service that
 #      comes from the live Strata engine (the provider config readback + the
-#      engine's /health context receipt + a non-empty completion).
+#      seeded model.context_length checked against the engine's /health
+#      max_context + a non-empty completion).
 #   2. THE MCP TOOL CALL: a non-interactive hermes turn whose transcript shows
 #      the registered tickets tool executing (`mcp_chudmax_tickets_*`).
 #   3. THE POD-DELETE PVC SURVIVAL: the marker + the provider config + the MCP
@@ -147,8 +148,16 @@ log "provider: model.default=${model_id} base_url=${base_url}"
 
 health_out="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD" \
   -- sh -c "curl -fsS ${ENGINE_URL}/health" 2>&1 || true)"
-health_ctx="$(printf '%s' "$health_out" | grep -oE '"max_context"[^,}]+' | head -n 1 || true)"
-log "engine /health: ${health_ctx:-<no max_context field — receipt only>} (the live preset runs 81920 — the 65536 floor fits)"
+health_ctx="$(printf '%s' "$health_out" | grep -oE '"max_context"[[:space:]]*:[[:space:]]*[0-9]+' \
+  | grep -oE '[0-9]+$' | head -n 1 || true)"
+ctx_len="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD" -- hermes config get model.context_length 2>/dev/null | mask | tail -n 1 || true)"
+case "$ctx_len" in
+  ''|*[!0-9]*) die "hermes model.context_length is '${ctx_len:-<none>}' — expected a token count (run install.sh; it seeds it from ENGINE_CONTEXT or the engine's /health max_context)" 4 ;;
+esac
+if [ -n "$health_ctx" ] && [ "$ctx_len" -gt "$health_ctx" ]; then
+  log "WARNING: model.context_length=${ctx_len} is larger than the engine's max_context=${health_ctx}"
+fi
+log "context window: model.context_length=${ctx_len}, engine /health max_context=${health_ctx:-<not reported>}"
 
 body='{"model":"'"${ENGINE_MODEL}"'","messages":[{"role":"user","content":"Reply with exactly the word: ready"}]}'
 # $API_SERVER_KEY must expand INSIDE the pod (the value never rides argv) —
