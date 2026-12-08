@@ -58,20 +58,25 @@ jobs:
           head_sha="$(git rev-parse --short HEAD)"
           commit_msg="$(git log -1 --format=%B)"
           diff_stat="$(git diff --stat "origin/${BASE_BRANCH}..HEAD")"
-          values_file="k8s/image-automation/values/values-image-policy.yaml"
-          values_diff="$(git diff "origin/${BASE_BRANCH}..HEAD" -- "$values_file" || true)"
-          extra_files="$(git diff --name-only "origin/${BASE_BRANCH}..HEAD" | grep -v "^${values_file//./\\.}$" || true)"
+          # The ImageUpdateAutomation's update.path: every setter file under it
+          # gets its own diff block; anything changed outside it is listed.
+          values_dir="k8s/image-automation/values"
+          values_files="$(git diff --name-only "origin/${BASE_BRANCH}..HEAD" -- "${values_dir}/" || true)"
+          extra_files="$(git diff --name-only "origin/${BASE_BRANCH}..HEAD" | grep -v "^${values_dir//./\\.}/" || true)"
 
           body_file="$(mktemp)"
           {
             printf 'Automated image update proposed by Flux `ImageUpdateAutomation` (`chudmax-image-updates`) on branch `%s` (latest commit `%s`).\n\n' "$HEAD_BRANCH" "$head_sha"
             printf '### Latest Flux bot commit\n\n```text\n%s\n```\n\n' "$commit_msg"
             printf '### Diff summary vs `%s`\n\n```text\n%s\n```\n\n' "$BASE_BRANCH" "$diff_stat"
-            if [ -n "$values_diff" ]; then
-              printf '### `%s`\n\n```diff\n%s\n```\n\n' "$values_file" "$values_diff"
-            fi
+            while IFS= read -r vf; do
+              [ -n "$vf" ] || continue
+              vf_diff="$(git diff "origin/${BASE_BRANCH}..HEAD" -- "$vf" || true)"
+              [ -n "$vf_diff" ] || continue
+              printf '### `%s`\n\n```diff\n%s\n```\n\n' "$vf" "$vf_diff"
+            done <<< "$values_files"
             if [ -n "$extra_files" ]; then
-              printf '> [!NOTE]\n> Additional files outside `%s` were also modified on this branch:\n' "$values_file"
+              printf '> [!NOTE]\n> Additional files outside `%s/` were also modified on this branch:\n' "$values_dir"
               while IFS= read -r f; do
                 [ -n "$f" ] && printf '> - `%s`\n' "$f"
               done <<< "$extra_files"
