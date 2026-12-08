@@ -33,6 +33,28 @@ kubectl apply -k k8s/monitoring/configs
 (`monitoring-controllers` → `dependsOn` → `monitoring-configs`). Configs-only platforms apply
 `configs/` with their own tooling — the pair's `dependsOn` presumes the controllers build.
 
+## On the chudmax cluster (the bootstrap root)
+
+Headframe's own cluster does **not** use `kustomization-flux.yaml`. Its bootstrap root
+(`k8s/clusters/chudmax/infrastructure.yaml`) defines `monitoring-controllers` and
+`monitoring-configs` itself, with `controllers/` and `configs/` as their paths and two
+patches: kube-prometheus-stack gets `nodeExporter.enabled: false` (plus the
+prune-disabled annotation on it and on the `monitoring` Namespace), and the
+`chudmax-engine` ServiceMonitor gets its Bearer `authorization` block.
+
+- **`kustomization-flux.yaml` must never be applied next to the cluster root.** It is the
+  standalone example: it uses the same Kustomization names against a different source,
+  and the two would fight over them.
+- **`configs/` must never be built with `postBuild` substitution.** The Grafana dashboards
+  contain `${DS_PROMETHEUS}`, and Flux's envsubst would replace it with an empty string.
+  The `clusters-validate` workflow asserts that `monitoring-configs` has no `postBuild`.
+- Moving or renaming `controllers/` or `configs/` breaks the cluster root, and CI fails
+  on it.
+- `configs/servicemonitor-flux-operator.yaml` scrapes the Flux Operator. The cluster root
+  keeps the operator chart's own `serviceMonitor.create` off, because the root installs
+  the operator before these CRDs exist and that chart template does not check for them.
+  On a cluster without the operator the ServiceMonitor selects nothing.
+
 ## Prerequisite: the reconciling GitRepository
 
 `kustomization-flux.yaml` pins `sourceRef: {kind: GitRepository, name: chudmax-mcp}` — the

@@ -24,6 +24,7 @@ resources:
   - podmonitor-gateway.yaml
   - servicemonitor-chudmax-web.yaml
   - servicemonitor-chudmax-engine.yaml
+  - servicemonitor-flux-operator.yaml
   - metrictemplates.yaml
   - prometheusrules.yaml
   - networkpolicy-allow-monitoring-scrape.yaml
