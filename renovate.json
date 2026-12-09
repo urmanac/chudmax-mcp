@@ -41,11 +41,6 @@
       "description": "Our own images are bumped by Flux ImageUpdateAutomation, not Renovate",
       "matchPackageNames": ["/^ghcr\\.io/urmanac/chudmax//"],
       "enabled": false
-    },
-    {
-      "description": "Temporary: the hermes-agent chart bump is held while Hermes runs image v0.23.6. The v1.0.0 bump is one PR (the chart ref.tag and the image tag together) — drop this rule once that bump lands.",
-      "matchFileNames": ["k8s/clusters/chudmax/apps/hermes/ocirepository.yaml"],
-      "enabled": false
     }
   ]
 }
