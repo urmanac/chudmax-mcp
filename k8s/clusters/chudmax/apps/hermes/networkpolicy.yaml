@@ -1,0 +1,35 @@
+# Default-deny ingress for the Hermes agent. The 2026-12-09 cluster audit's
+# finding: no NetworkPolicy selected app.kubernetes.io/name=hermes-agent, so
+# the API server on :8642 — with its unsandboxed local terminal backend — was
+# reachable from every pod in the cluster. Empty ingress + policyTypes
+# [Ingress] blocks ALL pod-to-pod ingress to :8642.
+#
+# What keeps working:
+#   - kubelet probes (/health startup/readiness/liveness): they originate on
+#     the host node, and host-sourced traffic is not pod ingress on this CNI
+#     (k3s flannel + the embedded kube-router netpol controller) — the pod
+#     still goes Ready.
+#   - egress: no Egress policyType here, so Telegram polling, the engine
+#     calls (http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1),
+#     and the tickets-mcp calls continue unchanged.
+#   - operators: kubectl exec and port-forward are apiserver- or host-sourced,
+#     and the phase-16 verify.sh runs on the k3s host.
+#
+# No legitimate pod-to-pod caller of :8642 exists today. Known casualty: the
+# chart's hermes-test hook pod (same namespace) is denied on an explicit
+# `helm test hermes` — helm-controller never runs test hooks.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hermes-agent-default-deny-ingress
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes-agent
+  policyTypes:
+    - Ingress
+  ingress: []
