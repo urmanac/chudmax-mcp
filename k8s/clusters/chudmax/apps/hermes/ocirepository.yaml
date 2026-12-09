@@ -1,8 +1,9 @@
 # The Hermes chart, published from urmanac/hermes-agent. Exact-version pin;
 # Renovate's flux manager proposes bumps.
-# When chart 0.2.0 is published, Renovate proposes the ref.tag bump. That pull
-# request must also drop the postRenderers block in helmrelease.yaml (0.2.0
-# ships the PVC keep policy itself); the config: values take effect with it.
+# Chart 0.2.0 moves Hermes to v1.0.0, whose first boot migrates the PVC one
+# way. Do not merge a Renovate bump of ref.tag on its own: follow "Upgrading to
+# Hermes v1.0.0" in README.md (backup first; one PR bumps ref.tag and the image
+# tag and drops the postRenderers block in helmrelease.yaml).
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:

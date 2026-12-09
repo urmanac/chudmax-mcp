@@ -166,12 +166,15 @@ reachability, seconds, no hang).
    the engine's `/health` `max_context`); a bearer
    `/v1/chat/completions` through the hermes SERVICE (in-pod curl, the key
    from the pod's own env — never argv) returns choices + non-empty content.
-2. **MCP tool call** — a one-shot `hermes chat -q "Call the tool
-   mcp_chudmax_tickets_repo_facts …" --run-budget 240 --max-turns 8`
-   (non-TTY under exec → answers and exits); the transcript must contain the
-   `mcp_chudmax_tickets_*` tool name — a model-driven act, not a scripted one.
-   LIVE-RECEIPTED: 29s, 8 messages, 6 tool calls, the verbatim
-   `origin revision: main@sha1:…` (the cluster's artifact).
+2. **MCP tool call** — a one-shot `hermes chat -q "Use the repo_facts tool
+   from the chudmax-tickets MCP server …" --run-budget 240 --max-turns 8`
+   (non-TTY under exec → answers and exits); the output must carry an
+   `origin revision: <ref>@sha1:<40 hex>` line, which only the tool
+   (`mcp__chudmax_tickets__repo_facts`) returns. Hermes echoes the prompt
+   first, so the prompt names neither the tool's full name nor a sha — an
+   earlier gate grepped for the tool name and matched its own prompt.
+   The 2026-12-02 run printed `origin revision: main@sha1:…` (the cluster's
+   artifact), but that gate did not prove it.
 3. **Pod-delete PVC survival** — the PV identity, a 0600 marker, the provider
    config and the MCP registration read back IDENTICAL from the replacement
    pod; the PVC's volumeName unchanged; config.yaml re-tightened to 600.
@@ -179,6 +182,14 @@ reachability, seconds, no hang).
 Plus the boundary receipt: Gateway `chudmax-gateway` Programmed=True and
 BOTH existing HTTPRoutes (`flux-webhook-receiver`, `chudmax-tickets`)
 Accepted/ResolvedRefs=True — phase 16 disturbed nothing.
+
+## Rotating the MCP token
+
+After rotating Secret `chudmax-mcp-auth`, restart the Hermes pod
+(`kubectl -n chudmax-releases rollout restart deployment hermes`). The pod
+reads `CHUDMAX_TICKETS_TOKEN` from env only at start, and Hermes v1.0.0 also
+parks an MCP server after a 401/403 until its credentials change. Then rerun
+`hermes mcp test chudmax-tickets`.
 
 ## The gotchas (each one receipted — three by the 2026-12-02 live-fire)
 
@@ -199,6 +210,9 @@ Accepted/ResolvedRefs=True — phase 16 disturbed nothing.
   gate (`unsafe_control_permissions: /opt/data has mode 0777, writable by
   another user`) trips on it; the seed tightens `/opt/data` to 0700 beside
   config.yaml's 0600 (verify.sh re-tightens + receipts if a boot resets it).
+  stage2 sets config.yaml to 0640 on every boot, so expect that receipt
+  after each restart; install.sh and verify.sh re-tighten to 0600 and do not
+  fail on it.
 - **The mask rules need GNU sed** — BSD/macOS sed lacks `\b` word
   boundaries and would mangle the rules; fine on the GNU-sed k3s host.
 - **`Recreate`, never RollingUpdate** — two gateways on one SQLite data

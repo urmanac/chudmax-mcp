@@ -36,6 +36,15 @@ promotion, and minor-release blog policy.
 - **Hermes install seeds the real context window (`k8s/placement/phase-16/`):**
   `model.context_length` comes from `ENGINE_CONTEXT` or the engine's `/health`
   `max_context`, instead of a fixed `65536`.
+- **phase-16 `verify.sh` MCP proof:** it now requires the `origin revision: <ref>@sha1:<40 hex>`
+  line that only `mcp__chudmax_tickets__repo_facts` returns. The old check grepped for the
+  tool name, which Hermes echoes from the prompt, so it always passed.
+
+### Added
+- `k8s/clusters/chudmax/apps/hermes/README.md`: Hermes operating notes and an
+  "Upgrading to Hermes v1.0.0" runbook (backup, the one-way migration, rollback by restore).
+- phase-16 README: restart Hermes after rotating the tickets token; `config.yaml` is
+  `0640` after the image's boot hook runs.
 
 ### Changed
 - The README describes chudmax-mcp as the deployment repo and lists the CI workflows as
