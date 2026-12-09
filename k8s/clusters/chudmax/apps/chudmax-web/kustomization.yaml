@@ -1,5 +1,22 @@
+# The chudmax-web release: the OCI chart plus the Flagger-managed HelmRelease.
+# The web-shaped slice of the image-automation values
+# (values-image-policy-web.yaml — TOP-LEVEL image.*, the standalone chart's
+# shape; the mcp-shaped web.image.* keys in values-image-policy.yaml would hand
+# this chart the fetcher's image) is configMapGenerator'd into the
+# HelmRelease's valuesFrom.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ocirepository.yaml
   - helmrelease.yaml
+configMapGenerator:
+  - name: chudmax-web-image-values
+    namespace: chudmax-releases
+    files:
+      - values.yaml=../../../../image-automation/values/values-image-policy-web.yaml
+    options:
+      labels:
+        app.kubernetes.io/part-of: chudmax
+        app.kubernetes.io/component: placement
+configurations:
+  - kustomizeconfig.yaml

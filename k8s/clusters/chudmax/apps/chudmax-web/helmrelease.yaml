@@ -12,6 +12,12 @@
 # The bearer rides valuesFrom (no credential in this manifest): Secret
 # chudmax-web-mcp-values (key values.yaml) carries only the mcpConfig value;
 # helm-controller merges it under spec.values.
+# The image tags ride valuesFrom too: ConfigMap chudmax-web-image-values (the
+# generated values-image-policy-web.yaml — TOP-LEVEL image.*, the shape this
+# standalone chart consumes) carries image.repository/tag, so a merged
+# image-automation review commit is the next helm upgrade's tag input; no
+# inline image pin here (inline values would win over valuesFrom and freeze
+# the tag forever).
 # Deployed copy of k8s/placement/phase-15b/helmrelease-chudmax-web.yaml; the kit
 # there is the historical runbook and is not read by the cluster.
 apiVersion: helm.toolkit.fluxcd.io/v2
@@ -29,14 +35,14 @@ spec:
     name: chudmax-web
     namespace: flux-system
   valuesFrom:
+    - kind: ConfigMap
+      name: chudmax-web-image-values
+      valuesKey: values.yaml
     - kind: Secret
       name: chudmax-web-mcp-values
       valuesKey: values.yaml
   values:
     fullnameOverride: chudmax-web
-    image:
-      repository: ghcr.io/urmanac/chudmax/web
-      tag: 0.1.0
     service:
       enabled: false
     engineMode: mock
