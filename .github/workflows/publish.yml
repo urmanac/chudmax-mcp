@@ -20,7 +20,12 @@
 # org's default GITHUB_TOKEN read setting is preserved.
 #
 # The Dockerfiles carry org.opencontainers.image.source labels and the chart
-# carries the same annotation, so GHCR links every package to this repo.
+# carries the same annotation, so GHCR links every package to this repo. Both
+# also carry org.opencontainers.image.licenses (Apache-2.0); the chart package
+# ships the LICENSE, both images ship the LICENSE and NOTICE (copies kept in
+# each build context; image-chart.yml checks they match the root), and the
+# fetcher image ships its linked modules' license files (collected by its
+# Dockerfile).
 #
 # Publish tags are immutable by convention: re-publishing a version with
 # different bytes would silently drift every digest pin and cosign signature —

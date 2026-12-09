@@ -1,0 +1,36 @@
+chudmax-mcp
+Copyright 2026 The Urmanac Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party material:
+
+- Kubernetes manifests adapted from the Flux monitoring example
+  (https://github.com/fluxcd/flux2-monitoring-example), by the Flux authors,
+  Apache License 2.0:
+    k8s/monitoring/configs/podmonitor-flux.yaml (modified)
+    k8s/monitoring/controllers/namespace.yaml (modified)
+    k8s/monitoring/controllers/kube-prometheus-stack/kube-state-metrics-config.yaml (modified)
+    k8s/monitoring/controllers/kube-prometheus-stack/kustomization.yaml (modified)
+    k8s/monitoring/controllers/kube-prometheus-stack/kustomizeconfig.yaml (re-indented)
+    k8s/monitoring/controllers/kube-prometheus-stack/release.yaml (modified)
+    k8s/monitoring/controllers/kube-prometheus-stack/repository.yaml (modified)
+
+- The published fetcher image (ghcr.io/urmanac/chudmax/fetcher) contains a
+  statically linked Go binary. It redistributes, in binary form, the Go
+  standard library and the Go modules listed in THIRD_PARTY_NOTICES.md, under
+  the Apache-2.0, BSD-3-Clause, MIT, ISC, MPL-2.0 and CC0-1.0 licenses. Their
+  license and notice files are in the image under /usr/share/licenses/fetcher.
+  The MPL-2.0 modules are used unmodified; their source is available at the
+  module paths and versions listed in THIRD_PARTY_NOTICES.md and in the image's
+  /usr/share/licenses/fetcher/MPL-2.0-SOURCE.txt.
+
+- The published images are built on the alpine and python base images, which
+  keep their own licenses.
+
+The upstream charts and images that this repository's mirror configuration
+copies unmodified into ghcr.io/urmanac are not part of this product. They
+remain under their own licenses; see THIRD_PARTY_NOTICES.md.
+
+THIRD_PARTY_NOTICES.md has the full inventory, the copyright notices and the
+MIT license texts.

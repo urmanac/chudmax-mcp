@@ -123,3 +123,8 @@ plus `networkPolicy.egress.extra` passthrough. The podSelectors hit ALL
 containers in the pod: a server with other egress needs adjusts the
 passthroughs or disables the policies. Match your platform's Flux install
 (the phase-12 inventory walks it).
+
+## License
+
+Apache License 2.0; the chart package includes the `LICENSE`. The repository's `NOTICE`
+and `THIRD_PARTY_NOTICES.md` cover the images the chart installs.

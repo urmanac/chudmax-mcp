@@ -13,6 +13,8 @@ appVersion: "0.1.0"
 # umbrella is not published in phase 10; set for the future OCI publish).
 annotations:
   org.opencontainers.image.source: https://github.com/urmanac/chudmax-mcp
+  org.opencontainers.image.licenses: Apache-2.0
+  artifacthub.io/license: Apache-2.0
 
 # The engine and web charts are published from their own public repos since the
 # phase-10 split (urmanac/chudmax-engine, urmanac/chudmax-web — OCI refs below);

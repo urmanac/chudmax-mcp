@@ -2,6 +2,10 @@
 # pinned like upstream's monitoring/controllers/kube-prometheus-stack/repository.yaml.
 # Pinning the major (69.x) keeps Flux from surprise-breaking on a chart bump;
 # the bump itself is a deliberate manifest change, reviewed like any other.
+#
+# Adapted from github.com/fluxcd/flux2-monitoring-example,
+# monitoring/controllers/kube-prometheus-stack/repository.yaml (Apache-2.0).
+# Changed here: the two labels added.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:

@@ -31,6 +31,18 @@ on:
   pull_request:
 
 jobs:
+  license-copies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: the LICENSE and NOTICE copies inside the chart and the image build contexts match the root
+        run: |
+          cmp LICENSE k8s/chart/chudmax-mcp/LICENSE
+          for ctx in k8s k8s/tickets-mcp; do
+            cmp LICENSE "$ctx/LICENSE"
+            cmp NOTICE "$ctx/NOTICE"
+          done
+
   chart:
     runs-on: ubuntu-latest
     steps:

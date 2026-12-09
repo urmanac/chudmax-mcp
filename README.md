@@ -127,3 +127,16 @@ Two things a fresh install does not have yet:
     releases images and the chart on a `v<semver>` tag.
 - Both images are manifest lists for amd64 and arm64 with emulation-free builds
   (the fetcher cross-compiles; the ticket server has no RUN at all).
+
+## License
+
+Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright 2026 The
+Urmanac Authors.
+
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the third-party material this
+repository contains and its published artifacts redistribute: the monitoring manifests adapted
+from the Flux monitoring example, the Go modules linked into the fetcher image (which carries
+their license files under `/usr/share/licenses/fetcher`; both images carry this project's
+`LICENSE` and `NOTICE` under `/usr/share/licenses/chudmax-mcp`), the base images, and the
+upstream charts and images that `k8s/mirror/` copies unmodified, which stay under their
+own licenses.
