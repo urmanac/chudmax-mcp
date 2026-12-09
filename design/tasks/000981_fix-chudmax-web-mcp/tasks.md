@@ -17,8 +17,10 @@
       add the pytest step running the tests against a patched scratch checkout
 - [x] Validate locally: `helm lint`, `helm template`, `kubeconform -strict`; `podman build` the amd64 image (patch
       applies cleanly); run the new test suite
-- [~] Bump `Chart.yaml` `version` + `appVersion` and `values.yaml` `image.tag` to `0.1.1`
-- [ ] Propose the PR (feature branch → `main`), address review, merge
+- [x] Bump `Chart.yaml` `version` + `appVersion` and `values.yaml` `image.tag` to `0.1.1` (the publish workflow
+      asserts tag == Chart version)
+- [~] Propose the PR (feature branch → `main`), address review, merge — proposal `prp_01m9cnepq46mn2e88j8wr4ter6`
+      awaits the user's approval
 - [ ] Release: maintainer pushes tag `v0.1.1` → publish workflow ships the signed image + chart; then the live check —
       chudmax-mcp down, web pod rolled to the new image, `/health` 200 with tools absent, mcp back → the 7 ticket
       tools recover on `/v1/mcp/tools` without a pod deletion; record the receipt
