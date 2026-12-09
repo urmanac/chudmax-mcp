@@ -31,4 +31,4 @@ server:
 web:
   image:
     repository: ghcr.io/urmanac/chudmax/web # {"$imagepolicy": "flux-system:chudmax-web:name"}
-    tag: "0.1.0" # {"$imagepolicy": "flux-system:chudmax-web:tag"}
+    tag: "0.1.1" # {"$imagepolicy": "flux-system:chudmax-web:tag"}
