@@ -188,8 +188,12 @@ Canary's webhook shell.
 
 ## Prune policy
 
-During adoption every layer has `prune: false`. Removing a file from a layer in Git leaves
-the object on the cluster.
+During adoption every layer had `prune: false`. The T-0049 flip then turned prune on for
+the four config/app layers (`infra-configs`, `monitoring-configs`, `apps`, `apps-canary`);
+the controller layers and `crds` stay `false` (adopted controllers, the cluster's CRDs, and
+the controller layers' generated-hash objects would orphan on values bumps — triage before
+ever flipping them). In a pruned layer, removing a file from Git deletes the object from
+the cluster; in an unpruned layer, it leaves the object on the cluster.
 
 The root Kustomization `flux-system/flux-system` is different: the operator generates it
 from `spec.sync` with `prune: true`. Everything the root applies today (the
@@ -203,24 +207,33 @@ These objects carry `kustomize.toolkit.fluxcd.io/prune: disabled` permanently, s
 collection can never delete them, even after pruning is switched on:
 
 - the FluxInstance `flux`, and the flux-operator OCIRepository and HelmRelease;
-- the Namespaces `chudmax-releases` and `monitoring`;
+- the Namespaces `chudmax-releases`, `monitoring` and `spire-crds`;
 - all seven layer Kustomizations (removing a layer from Git orphans it instead of
   collecting its inventory);
 - the HelmReleases `spire-crds`, `spire`, `traefik`, `kube-prometheus-stack`, `flagger` and
   `hermes`;
 - the Canary `chudmax-web`.
 
-After the soak a separate, reviewed pull request may switch `prune: true` on
-`infra-controllers`, `monitoring-controllers`, `infra-configs`, `monitoring-configs`,
-`apps` and `apps-canary` (`crds` stays `false`). **If** that pull request merges, deleting
-an unprotected object from Git deletes it from the cluster: the chudmax-engine,
-chudmax-mcp, chudmax-web and loadtester HelmReleases (an uninstall) and their
+Deleting an unprotected object from Git in a pruned layer now deletes it from the cluster:
+the chudmax-engine, chudmax-mcp and chudmax-web HelmReleases (an uninstall), their
 OCIRepositories, routes, NetworkPolicies, ClusterSPIFFEIDs, monitors, the image-automation
-objects and the repo-sync objects. Protected objects and the layer Kustomizations are only
-ever orphaned. Before that pull request, read `flux get kustomizations -A` and each
-layer's inventory (`kubectl -n flux-system get kustomization <name> -o
-jsonpath='{.status.inventory.entries[*].id}'`) to confirm nothing unexpected would be
-collected.
+objects and the repo-sync objects. The loadtester HelmRelease lives in the still-unpruned
+`infra-controllers` layer, so it is only ever orphaned. The `hermes-agent` OCIRepository is
+unprotected too: deleting it leaves the protected `hermes` HelmRelease without a chart
+source — the release keeps running and stops upgrading until the OCIRepository returns.
+Protected objects and the layer Kustomizations are only ever orphaned.
+
+As part of the flip soak, read `flux get kustomizations -A` and each flipped layer's
+inventory (`kubectl -n flux-system get kustomization <name> -o
+jsonpath='{.status.inventory.entries[*].id}'`) to confirm nothing unexpected is collected
+on the next sync: Flux prunes from the inventory, and on an unchanged render the first
+reconcile after the flip deletes nothing. Objects orphaned before the flip are outside
+the inventory and are never collected — e.g. the pre-static dashboard ConfigMap
+`chudmax-grafana-dashboards-<hash>` (superseded by commit 9dc9149) still exists in
+`monitoring` and needs a hand `kubectl delete`. After the flip, prune cleans up by
+itself: the next image bump rotates the `chudmax-mcp-image-values-*` /
+`chudmax-web-image-values-*` hash and the previous ConfigMap is collected on the next
+reconcile.
 
 ## Secrets (created out of band, never in Git)
 

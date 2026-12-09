@@ -12,3 +12,21 @@ metadata:
     app.kubernetes.io/component: crds
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
+---
+# The target/storage namespace of the spire-crds HelmRelease
+# (install.createNamespace: true). It was created by Helm out of band and is
+# owned by no manifest, so it is adopted here: deleting it would destroy the
+# release's helm storage secret and block any spire CRD reinstall. Prune
+# disabled, same as chudmax-releases, so even a future crds-layer prune can
+# never collect it. The `name` label matches the helm-created convention;
+# server-side apply transfers ownership of same-valued fields silently.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spire-crds
+  labels:
+    name: spire-crds
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: crds
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
