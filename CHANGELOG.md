@@ -8,7 +8,7 @@ promotion, and minor-release blog policy.
 
 ### Added
 - **GitOps bootstrap root (`k8s/clusters/chudmax/`):** this repo is now also Headframe's
-  deployment repo (the cluster moves onto the root through the cutover runbook). A Flux
+  deployment repo (the cluster moved onto the root through the cutover runbook). A Flux
   Operator `0.64.1` HelmRelease (installed once by Helm, then managed by Flux from its
   own `OCIRepository`), a `FluxInstance` (Flux `2.10.1`, all seven
   controllers including source-watcher with its SPIFFE workload-API patch), and one
@@ -29,7 +29,17 @@ promotion, and minor-release blog policy.
   FluxInstance built against the Flux Operator's own manifests, schema validation, the
   adoption contract, substitution and hygiene checks.
 
+### Changed
+- **The cluster runs from `k8s/clusters/chudmax/`** since 2026-12-09. The cutover adopted
+  every hand-installed release in place: one new Helm revision each, no pod restarts, no
+  version changes. The seven-day soak is running; the old `flux-system/chudmax-mcp`
+  GitRepository goes after it.
+
 ### Fixed
+- **Cutover runbook, from the real run:** step 0's `flux export` commands used a flag
+  and a subcommand that do not exist and left empty snapshots; step 1's two
+  `kubectl diff` commands needed `--force-conflicts` and `-n <namespace>`; the expected
+  hook and webhook noise is now listed.
 - **Correction to v0.2.0:** the hermes-agent `0.1.0` chart's PVC does **not** carry
   `helm.sh/resource-policy: keep`, as the v0.2.0 entry below claimed. The cluster now adds
   it through a HelmRelease post-render patch; hermes-agent chart `0.2.0` ships it.

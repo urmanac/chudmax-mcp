@@ -2,9 +2,8 @@
 
 The deployment repo for Headframe, and the packaging home for its MCP pod.
 [`k8s/clusters/chudmax/`](k8s/clusters/chudmax/) is the GitOps bootstrap root of
-Headframe's own cluster (Flux Operator). That is the target state: the cluster
-moves onto it through the cutover runbook in that directory, and once the cutover
-is done a merge to `main` that touches it is a deploy. Its README covers the
+Headframe's own cluster (Flux Operator). The cluster has run from it since
+2026-12-09, so a merge to `main` that touches it is a deploy. Its README covers the
 pattern, the layout, how upgrades are meant to arrive (Renovate pull requests for
 Flux, the Flux Operator and third-party charts, once Renovate is turned on for this
 repository; image-automation review pull requests for our own images, once the
