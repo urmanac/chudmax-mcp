@@ -1,39 +1,75 @@
 # Implementation Tasks: Hermes v0.2.0 Chart and v1.0.0 App Release Readiness
 
-## Chart 0.2.0 publish (`urmanac/hermes-agent`, branch `feat/config-values`)
+Sequence owner: **`urmanac/chudmax-mcp#40`** (11-step serial gate). This
+checklist mirrors its steps 1:1; steps 1–2 are already done. Ownership tags:
+`[sandbox-pr]` = a PR a Helix task sandbox can author on a feature branch
+(never pushing directly to `main`); `[coordinator]` = merges to `main`, tags,
+GitHub Release edits, and live `kubectl`/host operations.
 
-- [ ] Run `kind-smoke.sh` plain against the branch tree (app v1.0.0) and record the digest the node resolved
-- [ ] Run `kind-smoke.sh` with `FROM_IMAGE=nousresearch/hermes-agent:v0.23.5` (the in-place upgrade leg: schema-54 seed → 0.2.0 → migration 54→57 checked) and record receipts
-- [ ] Fix anything the two kind runs surface (managed overlay, webapp legs, PVC keep, ownership checks)
-- [ ] Retitle the CHANGELOG `Unreleased` section to `[v0.2.0] - <date>` and add the compare link
-- [ ] Merge `feat/config-values` → `main` (green CI), cut tag `v0.2.0`, confirm publish.yml ships the chart to `ghcr.io/urmanac/hermes-agent:0.2.0` (cosign-signed)
-- [ ] Create the GitHub Release for v0.2.0 as a prerelease (RELEASING.md §3; promote after the cluster runs it)
+## #40 step 3 — cutover soak
 
-## Cluster Flux cutover (`urmanac/chudmax-mcp`, `k8s/clusters/chudmax/`)
+- [ ] [coordinator] Turn Renovate ON for `urmanac/chudmax-mcp` (config already validated in CI) — before any Hermes bump
+- [ ] [sandbox-pr] Apply the hermes `ref.tag` guard per Open Question 1: document the never-merge-alone rule, or add the Renovate exclusion until the v1.0.0 bump lands
+- [ ] [sandbox-pr] Wire `k8s/image-automation/values/` into the `chudmax-mcp` and `chudmax-web` HelmReleases (an active change — the setter file's 0.2.0/0.1.0 tags differ from some chart defaults; verify the rendered result)
+- [ ] [coordinator] Merge and apply 1 Renovate PR + 1 image-automation review PR (this finishes the soak)
+- [ ] [coordinator] Delete the legacy `GitRepository flux-system/chudmax-mcp`
+- [ ] [sandbox-pr] Update the `k8s/clusters/chudmax/README.md` status paragraph: cutover executed 2026-12-09 04:23–04:25 UTC at `main@42ac1fb` (8 Kustomizations + 11 HelmReleases Ready, +1 helm revision each, zero pod restarts)
+- [ ] [sandbox-pr] Land the #39 cutover-runbook fixes: the `flux export` empty-snapshot fallback on Flux 2.10.1, `--force-conflicts`, `-n <ns>`, tool prerequisites
 
-- [ ] Re-check the declared `config.model.default` (`qwen4-35b-a3b-compact`) against the live engine's bearer-gated `/v1/models` before anything ships; correct the overlay if the id is stale (Open Question 1)
-- [ ] Run the cutover runbook (`k8s/clusters/chudmax/README.md`) on the k3s host — FluxInstance adopts every hand-installed release with no version change (hermes stays chart 0.1.0 / v0.23.5)
-- [ ] Confirm the adoption receipts: all four HelmReleases Ready, PVC `hermes` untouched, `helm.sh/resource-policy: keep` patch still applied, boundary objects (Gateway, routes, NetworkPolicies, SPIFFE IDs) intact
-- [ ] Update the README status paragraph from "target state, not live yet" to the completed-cutover wording (the runbook's own instruction)
+## #40 step 4 — licenses (chudmax-mcp#32)
 
-## Hermes v1.0.0 upgrade (one PR, after both above)
+- [ ] [sandbox-pr] LICENSE PRs across `urmanac/chudmax-mcp`, `-engine`, `-web`, `hermes-agent`: Apache-2.0 for Urmanac's code, preserving MIT notices for Strata and Hermes Agent
+- [ ] [coordinator] Cut the patch releases `chudmax-engine 0.1.1` and `chudmax-web 0.1.1` (must precede `hermes-agent 0.2.0` and `chudmax-mcp v0.3.0`)
+- [ ] [coordinator] Merge the bump PRs (Renovate or hand) that move the cluster's engine/web OCIRepository tags to the 0.1.1 charts
 
-- [ ] Take the pre-upgrade backup (`hermes backup` → off-pod 0600 copy → delete in-pod) per the runbook
-- [ ] Land the one PR: `ocirepository.yaml` ref.tag → 0.2.0, `helmrelease.yaml` image tag → v1.0.0, drop the `postRenderers` block (chart 0.2.0 ships the PVC keep annotation)
-- [ ] Verify the first boot: pod log shows `[config-migrate] Migrating config schema 54 -> 57`
-- [ ] Post-upgrade proofs: `phase-16/verify.sh` with `ENGINE_MODEL=<config.model.default>` passes; `hermes mcp test chudmax-tickets` exits 0; pod log shows Telegram polling connected
-- [ ] Record sanitized receipts; promote the v0.2.0 GitHub Release to Latest
+## #40 step 5 — hermes-agent#3 merge (no tag)
 
-## Flux-world loose ends (`urmanac/chudmax-mcp`)
+- [ ] [sandbox-pr] Re-run the `FROM_IMAGE=nousresearch/hermes-agent:v0.23.5` upgrade leg after the latest template edits and record the resolved digests
+- [ ] [sandbox-pr] Run `kind-smoke.sh` on amd64 (the live cluster is amd64; the arm64 run already passed per PR #3)
+- [ ] [sandbox-pr] Update the CHANGELOG's kind-run paragraph to the completed state (drop the stale "The kind run is pending" text)
+- [ ] [coordinator] Merge `urmanac/hermes-agent#3` to `main` — do NOT tag `v0.2.0` yet
 
-- [ ] Wire the image-automation values (`k8s/image-automation/values/`) into the component HelmReleases so merging a `review/image-updates` PR deploys (RELEASING.md §5 caveat 2)
-- [ ] Make the engine key declarative: `api_key: ${ENGINE_API_KEY}` in the hermes `config:` overlay + `extraEnv` secretKeyRef to an engine-key Secret; then the PVC holds no secret and Git + Secrets rebuild Hermes on a fresh PVC
-- [ ] Turn Renovate on for the repository (config already validated in CI); confirm its groups leave the image-automation values and the hermes `ref.tag` alone
-- [ ] Housekeeping: delete stale branches (`feat/hermes-helmrelease`, `feat/t0039-fetcher-sidecar`, `rehome/t0039-fetcher-sidecar`; decide `chore/canary-kind-opt-in`) — Open Question 2
-- [ ] Housekeeping: fix the phase-18 README's stale "LIVE-FIRE STATUS: PENDING" header (receipts say 100% PASS)
+## #40 step 6 — hermes-test (chart 0.2.0 from Git)
 
-## chudmax-mcp v0.3.0 minor release
+- [ ] [sandbox-pr] Author the `hermes-test` manifests (isolated PVC, no Telegram secret, chart 0.2.0 from Git, image v1.0.0)
+- [ ] [coordinator] Stand up `hermes-test` — the first amd64 run of chart 0.2.0 + v1.0.0
+- [ ] [coordinator] Check gateway-restart drain against the 60 s `terminationGracePeriodSeconds`
+- [ ] [coordinator] Run `hermes doctor` on v1.0.0; record whether "install out of sync" still reports
 
-- [ ] Fold the `[Unreleased]` CHANGELOG entries into `[v0.3.0] - <date>` when the above receipts land (Open Question 4: cut after the v1.0.0 upgrade so the blog covers it)
-- [ ] Cut tag `v0.3.0` from green main (publish.yml; GitHub Release prerelease → promote after the cluster runs it)
-- [ ] Prepare the verified factual release brief (receipts, live-fire stories, digests) and have Chudmax write the minor-release blog post via the `chudmax-tickets` MCP `read_doc` door (RELEASING.md §4)
+## #40 step 7 — restore + upgrade rehearsal
+
+- [ ] [coordinator] Restore a copy of the real v0.23.5 volume into `hermes-test`
+- [ ] [coordinator] Upgrade `hermes-test` in place to v1.0.0 (proves the migration and the rollback/restore path); record receipts that carry the step-10 abort criterion
+
+## #40 step 8 — chart prerelease v0.2.0-rc.1
+
+- [ ] [sandbox-pr] Update `urmanac/hermes-agent/.github/workflows/publish.yml` first (#33): accept `-rc.*` prerelease tags (tag ↔ `Chart.yaml` version and the CHANGELOG-heading rule), and create GitHub Releases
+- [ ] [coordinator] Tag `v0.2.0-rc.1` and confirm the chart publishes to `ghcr.io/urmanac/hermes-agent`
+- [ ] [coordinator] Point `hermes-test` at the prerelease chart from OCI GHCR
+
+## #40 step 9 — stable tag v0.2.0
+
+- [ ] [sandbox-pr] Retitle the CHANGELOG section to `[v0.2.0] - <date>` and add the compare link
+- [ ] [coordinator] Tag `urmanac/hermes-agent` `v0.2.0` (publish.yml ships the chart, cosign-signed)
+- [ ] [coordinator] Create the `urmanac/hermes-agent` v0.2.0 GitHub Release with `prerelease: true` (note: `chudmax-mcp v0.2.0` is already `Latest`; this promotion gate is hermes-agent's)
+
+## #40 step 10 — the production Hermes bump
+
+- [ ] [coordinator] Take the 0600 off-pod `hermes backup` (per `apps/hermes/README.md`)
+- [ ] [sandbox-pr] The single bump PR: `ocirepository.yaml` ref.tag → 0.2.0, `helmrelease.yaml` image tag → v1.0.0, remove the `postRenderers` block (chart 0.2.0 ships the PVC keep annotation); state explicitly that `webapp.enabled` stays `false` / out of scope on this cluster
+- [ ] [coordinator] Merge the bump PR; verify: pod log shows the `54 -> 57` config and `33 -> 35` state.db migrations; `ENGINE_MODEL=qwen4-35b-a3b-compact k8s/placement/phase-16/verify.sh` passes; `hermes mcp test chudmax-tickets` exits 0; pod log shows live Telegram polling
+- [ ] [coordinator] Honor the explicit abort criterion: a failed step-7 rehearsal leg or a failed production first boot (missing migration line, readiness failure, failed verify receipts) → stop and restore the backup per the runbook rollback (flux suspend, scale to 0, one-off v0.23.5 restore pod) — never retry in place
+
+## #40 step 11 — closeout and chudmax-mcp v0.3.0
+
+- [ ] [coordinator] Promote the `urmanac/hermes-agent` v0.2.0 GitHub Release to `Latest`
+- [ ] [coordinator] Remove `hermes-test`
+- [ ] [coordinator] Land the remaining loose ends: declarative engine key (`api_key: ${ENGINE_API_KEY}` + `extraEnv` secretKeyRef — replaces the `phase-16/install.sh`-seeded PVC key; the pod restarts)
+- [ ] [coordinator] Cut `urmanac/chudmax-mcp v0.3.0` (CHANGELOG `[Unreleased]` → `[v0.3.0]`; publish.yml; prerelease → `Latest` after the cluster runs it)
+- [ ] [sandbox-pr] Prepare the verified factual release brief (receipts, live-fire stories, artifact digests); Chudmax authors the minor-release blog post via the `chudmax-tickets` MCP `read_doc` door (RELEASING.md §4)
+
+## Parallel hygiene (any time)
+
+- [ ] [sandbox-pr] #28: remove the stale "LIVE-FIRE STATUS: PENDING" headers in the phase-15b and phase-18 READMEs
+- [ ] [sandbox-pr] Fix #38 (MCP server dropped for the pod's life when `initialize` times out at boot) — repo per Open Question 2
+- [ ] [coordinator] Delete the merged/stale branches at discretion: `feat/hermes-helmrelease`, `chore/canary-kind-opt-in`, `feat/t0039-fetcher-sidecar`, `rehome/t0039-fetcher-sidecar`, `feat/flux-operator-bootstrap`, `fix/mirror-hermes-v1`, and the 10 merged `feature/0008xx–0009xx` branches

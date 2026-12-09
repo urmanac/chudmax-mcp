@@ -3,130 +3,186 @@
 ## Verdict
 
 **The original T-0037 roadmap is fully achieved** — all 19 planned tickets
-(A–S, phases 1–18) are receipted done, with two documented deferrals. What
-remains is not roadmap debt but the **post-roadmap release program** the v1.0.0
-upstream release and the Flux Operator cutover created: publish chart 0.2.0,
-cut the cluster over to `k8s/clusters/chudmax/`, bump Hermes to v1.0.0 in one
-gated PR, then wire the Flux-world loose ends and cut chudmax-mcp v0.3.0 with
-the blog post. tasks.md is that program as a checklist.
+(A–S, phases 1–18) are done, with three documented deferrals (MetalLB
+BGP/multi-node → phase 20+; TLS :443 → deferred; a Flagger canary for Hermes
+→ #41, "for now"). What remains is the **post-roadmap release program**, whose
+canonical order is tracked in `urmanac/chudmax-mcp#40` (11-step serial gate,
+`handoff-reported`). This spec rebases onto #40 — `tasks.md` mirrors its steps
+1–11 one-for-one instead of maintaining a parallel sequence. Because Hermes is
+stateful and cannot ride a Flagger canary yet (#41), #40 gates production
+behind an isolated in-cluster `hermes-test` instance instead of tagging v0.2.0
+immediately after the merge.
 
-## Part 1 — the long-term roadmap vs. receipts
+## Part 1 — the long-term roadmap vs. evidence
 
 Plan source: the SPIKE table in `helix-specs/design/tasks/000888_fetch-mr-17/design.md`
-(the public mirror of T-0037 `phases.md`). Reconciliation (all evidence on
-`main` of the named repos, read 2026-12-09):
+(public mirror of T-0037 `phases.md`). Reconciliation against `main` of the
+named repos (read 2026-12-09; `verified-here` unless noted):
 
-| Phase | Ticket | State | Receipt |
+| Phase | Ticket | State | Evidence |
 |---|---|---|---|
 | 1 | A HTTP ticket server | Done | inside 000888 (000944 eval) |
-| 2–8 | B–H fetcher, image/chart, repo-sync, sync/canary/image-automation rehearsals, engine+web charts+umbrella | Done | PRs #2–#10; phase 7/8 CI legs green |
+| 2–8 | B–H fetcher, mcp image+chart, repo-sync, sync/canary/image-automation CI rehearsals, engine+web charts+umbrella | Done | PRs **#1–#10** (fetcher landed in PR #1; #7 = the Hermes chart, #8 = monitoring) |
 | 9–10 | I Hermes chart, J publishing handoff | Done | `hermes-agent` v0.1.0 tag (published, cosign-signed); PR #12 |
-| 11–13 | K–L–M reach engine, live sync, stable address | Done | PRs #13–#15; `phase-12/13/receipts.md` |
-| 14 | N ticket cutover (the human's one edit) | Done | PR; `phase-14/receipts.md`; T-0024/T-0027 closed |
-| 15a/15b | O canary vs real engine, TLS, web routes | Done | PRs; `phase-15a/15b/receipts.md` (Flagger promotion + rollback `Succeeded`/`Failed`) |
-| 16 | P Hermes beside it | Done | PR #19; `phase-16/receipts.md` (100% PASS); MCP-proof gate strengthened 2026-12-08 |
-| 17 | Q SPIFFE mTLS | Done | tag `v0.2.0` (PR #20); `phase-17/receipts.md` (SVID-less pod refused at TLS 1.3) |
-| 18 | R image-automation handover | Done | PRs #22–#24; `phase-18/receipts.md` (100% PASS; bot commit on `review/image-updates`, main fenced) |
+| 11–13 | K–L–M reach engine, live sync, stable address | Done | PRs #13–#15; phase-12/13 receipts |
+| 14 | N ticket cutover (the human's one edit) | Done | merged kit; phase-14 receipts; T-0024/T-0027 closed |
+| 15a/15b | O live Prometheus monitoring (15a); live Flagger web canary promotion + rollback (15b) | Done — **TLS not delivered** | PRs; phase-15a/15b receipts. Gateways on `main` are HTTP; the phase-15 spec listed TLS :443 but it did not ship (deferred) |
+| 16 | P Hermes beside it | Done | PR #19; phase-16 receipts (100% PASS); the MCP-proof gate was strengthened 2026-12-08 (the `origin revision` line replaces the echoed tool-name grep) and `model.context_length` now seeds from the engine's `/health` |
+| 17 | Q SPIFFE mTLS | Done | tag `v0.2.0` (PR #20); phase-17 receipts (SVID-less pod refused at TLS 1.3) |
+| 18 | R image-automation handover | Done | PRs #22–#24; phase-18 receipts (bot commit on `review/image-updates`, `main` fenced) |
 | — | S fork remote-engine | Done | route A (000944 eval) |
 
 **Documented deferrals (not misses):** MetalLB BGP + multi-node Cozystack →
-"phase 20+" (phase-18 README); Flagger canary for Hermes → "no Canary for
-Hermes, for now" (`apps-canary/kustomization.yaml`).
+"phase 20+" (phase-18 README); TLS :443 on the Gateway → later, no phase owns
+it yet; Flagger canary for Hermes → #41 (stateful, single-writer SQLite —
+"no Canary for Hermes, for now").
 
-**Conscious deviations the receipts record:** the phase-13 Gateway address is
-a stable **node-IP** (single-node k3s), not MetalLB; the MCP-proof gate in
-phase-16's verify.sh was found too weak (echoed prompt) and was replaced by
-the `origin revision` line check on 2026-12-08; the v0.2.0 CHANGELOG
-over-claimed the PVC keep annotation — corrected in the CHANGELOG's
-"Correction to v0.2.0" entry (the cluster carries it via postRenderers until
-chart 0.2.0).
+**Conscious deviations the record shows:** the phase-13 stable address is a
+node-IP (single-node k3s), not MetalLB; the phase-16 MCP-proof gate was
+replaced after it was found too weak; the v0.2.0 CHANGELOG over-claimed the
+PVC keep annotation, corrected by its own "Correction to v0.2.0" entry (the
+cluster carries it via postRenderers until chart 0.2.0).
 
-## Part 2 — repo state today (the three moving pieces)
+## Part 2 — repo and cluster state today
 
-| Repo | Released | In flight | Notes |
-|---|---|---|---|
-| `urmanac/hermes-agent` | v0.1.0 (chart 0.1.0, app 0.23.4) | branch `feat/config-values` = **chart 0.2.0** | CHANGELOG's own precondition: **"The kind run is pending"** — `kind-smoke.sh` (plain + `FROM_IMAGE=…:v0.23.5` upgrade leg) must run before the `v0.2.0` tag; then retitle the CHANGELOG section and add the compare link |
-| `urmanac/chudmax-mcp` | v0.2.0 (2026-12-02) | **Unreleased** work on main: Flux Operator bootstrap root, Renovate config, mirror fix (v1.0.0 in), Hermes v1.0.0 runbook | `k8s/clusters/chudmax/` is **"target state, not live yet"** — nothing on the cluster reads it until the cutover runbook runs |
-| `urmanac/chudmax-engine` / `-web` | chart 0.1.0 | — | cluster HelmReleases pin them at 0.1.0 (mcp at 0.2.0) |
+| Piece | State | Evidence |
+|---|---|---|
+| `urmanac/chudmax-mcp` | v0.2.0 released and already `Latest`; unreleased on main: the clusters tree, Renovate config (off), mirror fix, Hermes runbook docs | tags + CHANGELOG (`verified-here`); Latest status (`handoff-reported`) |
+| Cluster `chudmax` | **Cutover executed** 2026-12-09 04:23–04:25 UTC at `main@42ac1fb`: FluxInstance live with sync enabled, **8 Kustomizations + 11 HelmReleases Ready**, every adopted release +1 helm revision, zero pod restarts; Hermes still chart 0.1.0 / image v0.23.5; legacy `GitRepository flux-system/chudmax-mcp` still installed; the soak (runbook step 5) not finished | `handoff-reported` |
+| `k8s/clusters/chudmax/README.md` | Status paragraph still says "target state, not live yet" — stale after the cutover | `verified-here` |
+| `urmanac/hermes-agent` | v0.1.0 published; PR #3 (`feat/config-values`) = chart 0.2.0; kind-smoke **ran on arm64** (fresh v1.0.0 install, in-place v0.23.5 upgrade, webapp legs); the CHANGELOG's "The kind run is pending" paragraph is stale branch text; owed: the upgrade-leg re-run after the latest template edits, digests recorded, an **amd64** run (the live cluster is amd64) | branch + tags (`verified-here`); the kind run (`handoff-reported`) |
+| `urmanac/chudmax-engine` / `-web` | chart 0.1.0 published; cluster HelmReleases pin engine/web OCIRepository tags at 0.1.0, mcp at 0.2.0 | `verified-here` |
 
-Cluster runtime state (per the helmrelease + runbook): Hermes runs release
-`hermes` in `chudmax-releases`, chart **0.1.0**, image **v0.23.5 held for the
-cutover**, PVC `hermes` with a postRenderers `resource-policy: keep` patch,
-Telegram wired via Secret `hermes-telegram`, MCP token via pod env
-(`${CHUDMAX_TICKETS_TOKEN}` — never on the PVC).
+Hermes runtime shape (helmrelease + README, `verified-here`): release `hermes`
+in `chudmax-releases`, chart 0.1.0, image v0.23.5 held for the cutover, PVC
+`hermes` + postRenderers keep patch, Telegram via Secret `hermes-telegram`,
+MCP token via pod env, `model.api_key` seeded into PVC `config.yaml` by
+`phase-16/install.sh`.
 
 ## Part 3 — what upstream v1.0.0 triggers
 
-Upstream released v1.0.0 on 2026-12-08. Consequences already handled on main:
+Upstream released v1.0.0 on 2026-12-08. Already handled on `main`
+(`verified-here` unless noted): the mirror selector fix (PR #37; mirror-sync
+verified v1.0.0 against the upstream index digest — `handoff-reported`); chart
+PR #3 defaulting `image.tag: v1.0.0` / `appVersion: 1.0.0`; the cluster held
+v0.23.5 so the Flux cutover adopted Hermes with **no version change** (now
+done). Still ahead (`handoff-reported` via #40): the bump is its own PR after
+a backup, because v1.0.0's first boot migrates the PVC one way (config 54→57,
+state.db 33→35); rollback is **restore, not tag-revert**; and production is
+additionally gated on the `hermes-test` rehearsal (steps 6–8) before the bump.
 
-- the mirror selector stopped at `<1.0.0` → fixed (PR #37; the mirror now
-  carries v1.0.0, v0.23.6, v0.23.5 with a pull-back receipt against the
-  upstream index digest);
-- chart `feat/config-values` defaults `image.tag: v1.0.0`, `appVersion: 1.0.0`;
-- the cluster **holds v0.23.5** so the Flux cutover adopts Hermes with **no
-  version change** (the helmrelease comment and the runbook both pin this);
-- the bump is then **its own PR after a backup** because v1.0.0's first boot
-  migrates the PVC one way (config schema 54→57, state.db 33→35); rollback is
-  **restore, not tag-revert** (v0.23.5 on a migrated home is untested) — the
-  runbook spells out the stop-gateway/restore-pod dance.
+## Part 4 — the release sequence = #40 (rebased)
 
-So "as a matter of course" = the runbooks already exist; what's missing is
-**executing them in order and closing the Flux-world gaps first**.
+Canonical tracker: **`urmanac/chudmax-mcp#40`** (11-step serial gate,
+`handoff-reported`). Steps 1–2 are done; `tasks.md` mirrors steps 3–11 plus a
+parallel hygiene lane. The sequence:
 
-## Part 4 — the release sequence (what tasks.md implements)
+1. `[x]` Mirror carries v1.0.0 (PR #37; verified against the upstream digest).
+2. `[x]` Bootstrap root merged (#36) with Hermes held on v0.23.5; initial
+   cutover applied (2026-12-09, 8 Kustomizations + 11 HelmReleases Ready).
+3. `[ ]` **Cutover soak** (runbook step 5): Renovate ON **before** any Hermes
+   bump; image-automation values wired into the chudmax-mcp and chudmax-web
+   HelmReleases (an active change — the setter file's 0.2.0/0.1.0 tags differ
+   from some chart defaults); 1 Renovate PR + 1 image-automation review PR
+   merged and applied; legacy `GitRepository flux-system/chudmax-mcp`
+   deleted; README status paragraph updated.
+4. `[ ]` **LICENSEs (#32)** across all four `urmanac/*` repos — Apache-2.0 for
+   Urmanac's code, MIT notices preserved for Strata and Hermes Agent; entails
+   patch releases `chudmax-engine 0.1.1` and `chudmax-web 0.1.1` before
+   `hermes-agent 0.2.0` and `chudmax-mcp v0.3.0`.
+5. `[ ]` **`hermes-agent#3` remaining checks** (the v0.23.5 upgrade-leg
+   re-run after the latest template edits, digests recorded, amd64 leg,
+   CHANGELOG cleanup) → merge to main; **do not tag v0.2.0 yet**.
+6. `[ ]` **`hermes-test` stand-up**: isolated PVC, no Telegram, chart 0.2.0
+   **from Git** on v1.0.0 — the first amd64 run; check gateway-restart drain
+   vs. the 60 s `terminationGracePeriodSeconds` and whether `hermes doctor`
+   on v1.0.0 still reports "install out of sync".
+7. `[ ]` **Restore + upgrade rehearsal**: restore a copy of the real v0.23.5
+   volume into `hermes-test`, then upgrade it in place to v1.0.0 — proves the
+   migration AND the rollback/restore path; its receipts carry the abort
+   criterion the production bump honors.
+8. `[ ]` **Chart prerelease `v0.2.0-rc.1`**: `publish.yml` updated FIRST
+   (#33 — today it requires tag == `Chart.yaml` version and a matching
+   `## [v$VER]` CHANGELOG heading, blocking RC tags, and creates no GitHub
+   Releases); `hermes-test` then follows the prerelease chart from OCI GHCR.
+9. `[ ]` **Stable tag `urmanac/hermes-agent` v0.2.0** + GitHub Release
+   `prerelease: true` (repo names matter: `chudmax-mcp v0.2.0` is already
+   `Latest`; this promotion gate is hermes-agent's).
+10. `[ ]` **The production Hermes bump**: 0600 off-pod `hermes backup` → the
+   single PR (`ocirepository.yaml` → 0.2.0, image → v1.0.0, `postRenderers`
+   removed; `webapp.enabled` stays `false` on this cluster) → migration
+   (54→57, 33→35), `ENGINE_MODEL=qwen4-35b-a3b-compact phase-16/verify.sh`,
+   `hermes mcp test chudmax-tickets`, live Telegram polling.
+11. `[ ]` **Closeout**: promote `hermes-agent v0.2.0` to Latest, remove
+   `hermes-test`, land the loose ends, cut `chudmax-mcp v0.3.0` (factual
+   release brief → Chudmax-authored minor-release blog post).
 
-```
-1. Chart 0.2.0 (hermes-agent)          kind-smoke ×2 → CHANGELOG retitle → merge → tag v0.2.0
-2. Flux cutover (chudmax-mcp)          runbook in k8s/clusters/chudmax/README.md — adopts hermes at 0.1.0/v0.23.5, no version change
-3. Hermes v1.0.0 bump (one PR)         backup first → ocirepository 0.2.0 + image v1.0.0 + drop postRenderers → verify.sh (ENGINE_MODEL set) + mcp test + Telegram log
-4. Flux-world loose ends               Renovate on; image-automation values wired into the HelmReleases; declarative engine key (api_key: ${ENGINE_API_KEY})
-5. chudmax-mcp v0.3.0 minor            CHANGELOG [Unreleased] → [v0.3.0]; release brief; the blog post written by Chudmax via the read-only MCP door
-```
+#40 is serial: 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11; the only parallel track
+is the hygiene lane in `tasks.md`.
 
-Steps 1 and 2 are independent (parallel); step 3 needs both; steps 4–5 follow.
-The engine/web/mcp component versions are untouched by 1–3 (only Hermes moves).
+## Part 5 — the gap inventory
 
-## Part 5 — the gap inventory (US-3)
-
-| # | Gap | Where it lives | Plan |
+| # | Gap | Evidence | Plan (tasks.md) |
 |---|---|---|---|
-| 1 | kind-smoke run for chart 0.2.0 never executed on a cluster | hermes-agent `feat/config-values` CHANGELOG | task in §Chart |
-| 2 | Cluster tree is target-state; cutover not run | chudmax-mcp `k8s/clusters/chudmax/README.md` status paragraph | task in §Cutover |
-| 3 | Renovate configured but **not enabled** (hand bumps until it is) | `docs/RELEASING.md` §5 caveat | task in §Wiring |
-| 4 | No HelmRelease reads the image-automation values — the phase-18 automation→upgrade chain is inert in the Flux world | `docs/RELEASING.md` §5 caveat | task in §Wiring |
-| 5 | Engine API key still hand-seeded in PVC `config.yaml` (not rebuildable from Git + Secrets) | `apps/hermes/helmrelease.yaml` header comment | task in §Wiring |
-| 6 | GitHub releases: fresh v0.x stay prerelease until the cluster runs them — promotion steps owed per release | `docs/RELEASING.md` §3/§5 | folded into the release tasks |
-| 7 | Stale branches: `feat/hermes-helmrelease` (superseded), `feat/rehome t0039` (empty), `chore/canary-kind-opt-in` (1 old commit) | chudmax-mcp remote branches | housekeeping task |
-| 8 | phase-18 README header still says "LIVE-FIRE STATUS: PENDING" though receipts say 100% PASS | `k8s/placement/phase-18/README.md` | housekeeping task |
-| 9 | Mirror admits 1.x but the chart-side `HELM_IMAGE` default and mirror `limit 3` interplay should be re-checked at the bump | `k8s/mirror/flux-mirror.yaml` | verified during task in §Cutover preflight |
+| 1 | Chart 0.2.0 publish gates not fully discharged: kind run passed on arm64 only; the v0.23.5 upgrade leg needs a re-run after the latest template edits; digests unrecorded; no amd64 run; stale "kind run is pending" CHANGELOG text | PR #3 `handoff-reported`; branch text `verified-here` | steps 5, 8, 9 |
+| 2 | Flux cutover: initial adoption done; the soak (runbook step 5) open; legacy `GitRepository flux-system/chudmax-mcp` still installed; README status paragraph stale | `handoff-reported` + `verified-here` | step 3 |
+| 3 | Renovate configured but not enabled; `renovate.json` does not exclude the hermes `ref.tag` | `docs/RELEASING.md` §5 caveat (`verified-here`) | step 3 (ON before the bump; Open Question 1) |
+| 4 | No HelmRelease reads the image-automation values — the phase-18 automation→upgrade chain is inert in the Flux world; the setter tags (0.2.0/0.1.0) differ from some chart defaults, so wiring is an active change, not a no-op | `docs/RELEASING.md` §5 caveat (`verified-here`) | step 3 |
+| 5 | `model.api_key` lives in PVC `config.yaml` (seeded by `phase-16/install.sh`) — Git + Secrets cannot rebuild a working Hermes on a fresh PVC; the declarative fix (`api_key: ${ENGINE_API_KEY}` + secretKeyRef) restarts the pod | helmrelease header comment (`verified-here`) | step 11 (loose ends) |
+| 6 | `publish.yml` (hermes-agent) blocks `-rc.*` tags, requires a matching CHANGELOG heading, and creates no GitHub Releases (#33) | `handoff-reported` | steps 8–9 |
+| 7 | Merged/stale branches pending deletion: `feat/hermes-helmrelease` (closed PR #35), `chore/canary-kind-opt-in` (PR #11 head), the `feat/rehome t0039-fetcher-sidecar` pair (PR #1 heads), plus `feat/flux-operator-bootstrap`, `fix/mirror-hermes-v1`, and the 10 merged `feature/0008xx–0009xx` branches | `handoff-reported` | hygiene |
+| 8 | Stale "LIVE-FIRE STATUS: PENDING" headers in the phase-15b **and** phase-18 READMEs (#28) | `verified-here` (both files) | hygiene |
+| 9 | #38: chudmax-web drops an MCP server for the life of the pod when `initialize` times out at boot (stalled the chudmax-web canary pre-rollout smoke during the cutover) | `handoff-reported` | hygiene (Open Question 2) |
+| 10 | #39: cutover runbook defects found live — `flux export source all -A` / `flux export hr -A` return empty snapshots on Flux 2.10.1; `--force-conflicts`, `-n <ns>`, and tool prerequisites missing | `handoff-reported` | step 3 |
+| 11 | #32: LICENSEs across all four repos (Apache-2.0 for Urmanac's code; MIT notices preserved for Strata and Hermes Agent), entailing engine 0.1.1 / web 0.1.1 patch releases | `handoff-reported` | step 4 |
+
+(Dropped from the first draft: the old Gap 9 "mirror/chart image-default
+interplay" — no `HELM_IMAGE` exists; `HERMES_IMAGE` in `kind-smoke.sh` pulls
+Docker Hub directly, and the GHCR mirror's v1.0.0 digest is already verified.)
 
 ## Key decisions
 
-1. **Cutover before the version bump.** The runbook's design (adopt at no
-   version change, bump separately after a backup) is kept exactly — the
-   one-way PVC migration must never ride an infrastructure change.
-2. **The bump PR is manual, not Renovate.** The ocirepository comment forbids
-   merging a Renovate `ref.tag` bump on its own; Renovate enablement (gap 3)
-   happens after the bump so it cannot race it.
-3. **Chart 0.2.0's kind run is the hard publish gate** — the CHANGELOG makes
-   it explicit; no tag before it.
-4. **Deferrals stay deferrals** — MetalLB/multi-node and Hermes-canary are
-   recorded decisions, re-evaluated at phase 20+, not tasks now.
+1. **Rebase, don't parallel-plan.** #40 is the canonical sequence; `tasks.md`
+   mirrors it; this spec carries the analysis, not a competing order.
+2. **`hermes-test` is the production gate** (stateful Hermes + no Flagger
+   canary, #41): Git-chart soak → restore+upgrade rehearsal → `-rc.1` from
+   OCI → stable tag → the bump. The bump honors an explicit abort criterion
+   fed by step 7's receipts (any failed rehearsal leg, or a failed production
+   first boot → stop and restore the backup; never retry in place).
+3. **Renovate ON before the Hermes bump** (reverses the first draft: the soak
+   cannot finish without a merged-and-applied Renovate PR). The human-review
+   rule stands — a Hermes `ref.tag` bump never merges on its own; whether to
+   also exclude it in `renovate.json` is Open Question 1.
+4. **LICENSE before the chart tag** — the engine/web 0.1.1 patch releases
+   (#32) precede `hermes-agent 0.2.0` and `chudmax-mcp v0.3.0`.
+5. **The model id is settled:** `qwen4-35b-a3b-compact` (262144) is live on
+   both the engine's `/v1/models` and Hermes' PVC config
+   (`handoff-reported`). The `inkling-2-mini-sq-10` default in
+   `phase-16/{install,verify}.sh` is the intentional public default (public
+   defaults never pull Qwen — not drift). Model verification belongs at the
+   0.2.0 bump step: `config:` is inert under chart 0.1.0, so there is nothing
+   to verify at a cutover preflight.
+6. **webapp stays off on this cluster** — stated explicitly in the bump PR;
+   the chart's webapp work serves future exposure and is out of scope here.
+7. **Deferrals stay deferrals:** MetalLB BGP/multi-node (phase 20+), TLS :443
+   (deferred, unowned), Hermes canary (#41, for now).
 
 ## Learnings for future agents
 
-- The public repos carry the receipts; the private source-of-truth repo's
-  STATE.md/tickets.md closes (T-0024/T-0027 etc.) are the coordinator's merges,
-  not public artifacts.
-- `docs/RELEASING.md` is the release contract across all four repos: tags cut
-  from green main only, tag==Chart.yaml version asserted by publish.yml, v0.x
-  stay prerelease until the cluster runs them, minor releases get a blog post
-  authored by Chudmax through the `read_doc` MCP door.
-- The cluster tree follows different rules: no tag, no release — a merge to
-  main that touches it IS the deploy, but only after the cutover.
-- The helmrelease's `config:` overlay is inert under chart 0.1.0 and turns on
-  with 0.2.0 — that flip is the moment the declared model id starts to matter.
-- `helm upgrade` value modes are settled: `--reset-then-reuse-values`, never
-  `--reuse-values` (phase-14 receipt).
-- Local sandbox has no helm/kind/kubectl-cluster: cluster steps execute on the
-  k3s host by the coordinator, with sanitized receipts pasted back.
+- The three canonical labels are the only epistemic markers
+  (`verified-here` / `handoff-reported` / `speculation`); do not invent
+  synonyms like "receipted".
+- The bootstrap tree manages **11 HelmReleases and 8 Kustomizations** — count
+  from the tree, not from the four `apps/` directories.
+- Renovate ordering matters: finishing the soak requires a Renovate PR merged
+  AND applied, so enablement precedes the Hermes bump, and the hermes
+  `ref.tag` needs guarding either way.
+- `publish.yml`'s tag==`Chart.yaml` + CHANGELOG-heading assertions are the
+  reason an RC tag needs workflow work first (#33).
+- `docs/RELEASING.md` is the release contract across all four repos; the
+  cluster tree is not released — a merge to `main` that touches it is the
+  deploy (after the cutover, which has now happened).
+- The private source-of-truth repo's STATE.md/tickets.md closes (T-0024/T-0027
+  etc.) are the coordinator's merges, not public artifacts.
+- The local sandbox has no helm/kind/gh/cluster access: cluster steps execute
+  on the host by the coordinator, with sanitized receipts pasted back.
