@@ -97,3 +97,13 @@ Tool pins from `.github/workflows/monitoring-validate.yml`: kustomize v5.4.3, ku
 - The four `enabled: false` keys must go under `spec.values` directly (the chart reads them at top level), not under `prometheus:`; keep the existing inline-comment style of the file.
 - `gotk_resource_info` phase values are the raw `status.phase` strings — case-sensitive regex; verify against a rendered canary's phase if a cluster is reachable.
 - Branch discipline: feature branch from `main`, PR only; the write set stays disjoint from parallel PRs (never touch `networkpolicy-allow-monitoring-scrape.yaml`, `k8s/clusters/chudmax/`, `renovate.json`, `LICENSE`).
+
+## Implementation Notes (from the implementing session)
+
+- Tooling: installed the CI pins into `/tmp/monitoring-tools` (kustomize v5.4.3, kubeconform v0.6.7, promtool from prometheus v2.53.4) — nothing was preinstalled in the sandbox; replicate CI's exact commands rather than improvising tool versions.
+- `kustomize build k8s/monitoring/controllers` renders ONLY the Flux objects (4 docs: OCIRepository, HelmRelease, ConfigMap, Kustomization) — the chart's ServiceMonitors/alerts never appear in any kustomize render, before or after this change. The pre-change "ServiceMonitors present" state also never appeared; the receipt for the component disables is the HelmRelease `spec.values` (grep the four `enabled: false` keys). CI's kustomize job has the same blind spot, so this matches the authoritative receipts.
+- promtool v2.53.4 parses `and on(exported_namespace, name)` and `and on()` fine — 4 alerts + 4 MetricTemplate queries all SUCCESS via the CI's python-extraction pattern (reused verbatim from `monitoring-validate.yml`).
+- flux CLI (schema plugin) is not installed in the sandbox → `flux schema validate` is deferred to CI; kubeconform `-strict` already validates the HelmRelease object against the Flux CRD schema, so the values-only change is covered locally.
+- No kubeconfig / cluster reachable from the sandbox → the engine `/metrics` kv-gauge check and the `kubectl` Service-label receipt are deferred to the cluster (the audit's findings ARE the live receipts; the changes follow them verbatim).
+- README: only ONE stale row found (the phase-7 interop table's "flagger clones them / keep original labels" row) — corrected to the verified v1.45 label scheme. No other alert/scrape wording needed edits.
+- Commit message hook in chudmax-mcp enforces conventional commits (`type(scope): description`) — same as helix-specs.
