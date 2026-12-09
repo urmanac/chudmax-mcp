@@ -165,3 +165,28 @@ kustomization-level namespace transformer.
   `servicemonitor-chudmax-web.yaml` needs no change for this fix.
 - Only `kubectl` is preinstalled in the sandbox; kustomize/kubeconform come
   from the pinned release URLs the workflows download (sha256-verified there).
+
+## Implementation Notes (2026-12-09 run)
+
+- Four code commits on the feature branch, one per file: monitoring selector,
+  canary-ingress selector + header, new hermes policy, kustomization wiring.
+- Tools fetched exactly per the CI pins — kustomize v5.8.3 + kubeconform
+  v0.6.7, both sha256-verified against the values in `clusters-validate.yml`;
+  the sandbox reaches github.com/releases fine.
+- `kustomize build` green on all 13 kustomization dirs under
+  `k8s/clusters/chudmax/` plus `k8s/monitoring/configs` (hermes renders 3
+  objects now, the third being the new policy).
+- kubeconform wrinkle (local-only): 2 pre-existing `ClusterSPIFFEID`
+  "could not find schema" errors in `infrastructure/configs` — the datreeio
+  catalog has no spiffe schema; the CI generates one from the spire-crds
+  chart. Untouched by this diff. Local equivalent: `-skip
+  CustomResourceDefinition,ClusterSPIFFEID` → 89 valid / 0 invalid; plus a
+  no-skip default-schemas strict run over the three changed policy files →
+  4/4 valid. CI will do the full schema dance.
+- Hygiene green, mirroring step 8 + the monitoring-validate rules: no RFC1918,
+  no bearer literals, no Secret manifests (nor rendered ones in any build),
+  no ticket ids under `k8s/clusters/`, model-name containment holds.
+- Rendered-output spot checks: hermes policy ships `ingress: []` /
+  `policyTypes: [Ingress]` / the `hermes-agent` label; both web policies ship
+  the `In [chudmax-web, chudmax-web-primary]` selector with every admission
+  rule byte-identical to before.
