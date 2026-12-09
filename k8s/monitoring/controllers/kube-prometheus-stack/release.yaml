@@ -59,6 +59,24 @@ spec:
   values:
     alertmanager:
       enabled: false
+    # k3s runs NONE of these control-plane components as scrapeable targets
+    # (audit 2026-12-09): kube-controller-manager/scheduler bind localhost
+    # only, kube-proxy is embedded in the agent, and default k3s has no etcd
+    # (kine+sqlite). Their ServiceMonitors discover zero targets and their
+    # absent()-based Kube*Down alerts (KubeSchedulerDown, KubeProxyDown,
+    # KubeControllerManagerDown, ...) fire permanently. Disabled HERE —
+    # every environment this repo ships (standalone k3s, the chudmax cluster,
+    # kind rehearsals) runs a k3s/kind control-plane that exposes none of
+    # them. kubeApiServer, kubelet, coreDns, kubeStateMetrics and
+    # nodeExporter all exist on k3s and stay enabled.
+    kubeControllerManager:
+      enabled: false
+    kubeEtcd:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeProxy:
+      enabled: false
     prometheus:
       prometheusSpec:
         retention: 24h

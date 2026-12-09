@@ -7,8 +7,14 @@
 #   strata:gpu_*                  — Strata's own exposition (verified names:
 #                                   gpu_mem_total_bytes — the brief's
 #                                   gpu_total_bytes does not exist in the source)
+#   vllm:kv_cache_usage_perc      — the KV-cache fraction (0..1) from the same
+#                                   exposition — the honest VRAM-pressure signal
+#                                   (a loaded idle model parks ~97% VRAM by
+#                                   design; KV near-full is the part that hurts)
 # GPU families label every sample with gpu="<index>"; the ratio aggregates per
-# card, so a multi-card host alerts on its hottest/fullest card only.
+# card, so a multi-card host alerts on its hottest/fullest card only. The KV
+# gauge is folded with max() and joined with and on() so the cross-metric gate
+# is label-set agnostic.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -31,23 +37,48 @@ spec:
             description: "{{ $labels.customresource_kind }} {{ $labels.exported_namespace }}/{{ $labels.name }} reports Ready=False — repo-sync (or its generator) is stuck; check `flux get sources` and the controller logs."
     - name: chudmax.canary
       rules:
+        # Phase-gated (audit 2026-12-09): a bare gotk_canary_failed_checks > 0
+        # fires FOREVER on a Succeeded canary — Flagger v1.45 resets
+        # status.failedChecks only via SyncStatus at the start of a new run
+        # (pkg/controller/scheduler.go, pkg/canary/status.go), so a canary that
+        # passed with mid-run failed checks keeps the stale count until the
+        # next revision. The join on exported_namespace/name with the phase
+        # label (exposed by kube-state-metrics-config.yaml's
+        # AdditionalCustomResourcePerResourceInfoLabels) keeps the alert on
+        # while an analysis runs with accumulated checks AND on a Failed
+        # (rolled-back) canary until the next run resets the counter; it
+        # resolves on Succeeded.
         - alert: ChudmaxFlaggerCanaryFailedChecks
-          expr: gotk_canary_failed_checks > 0
+          expr: |
+            gotk_canary_failed_checks > 0
+              and on(exported_namespace, name)
+              gotk_resource_info{customresource_kind="Canary", phase=~"Progressing|Waiting|WaitingPromotion|Promoting|Finalising|Failed"} == 1
           labels:
             severity: warning
           annotations:
             summary: "A Flagger canary is accumulating failed checks"
-            description: "Canary {{ $labels.exported_namespace }}/{{ $labels.name }} has {{ $value }} failed analysis checks — phase 7's canary thresholds decide rollback; this alert says the analysis is unhappy while it runs."
+            description: "Canary {{ $labels.exported_namespace }}/{{ $labels.name }} has {{ $value }} failed analysis checks while the analysis runs (or after a failed rollout) — the canary thresholds decide rollback; check `kubectl get canary -o yaml` and Flagger's analysis logs."
     - name: chudmax.strata-gpu
       rules:
+        # Pressure-gated (audit 2026-12-09): a loaded idle model parks ~97%
+        # VRAM by design (weights), so a bare ratio threshold fires forever —
+        # and no threshold can separate parked weights from pressure. The
+        # gate is the KV cache: near-full KV means new sequences will
+        # wait/preempt (real allocation pressure); an idle loaded model has
+        # kv ≈ 0 and stays silent. max() + and on() keep the join
+        # label-set agnostic (the kv gauge's labels differ from the gpu
+        # families).
         - alert: ChudmaxStrataGpuMemorySaturated
-          expr: (strata:gpu_mem_used_bytes / strata:gpu_mem_total_bytes) > 0.95
+          expr: |
+            (strata:gpu_mem_used_bytes / strata:gpu_mem_total_bytes) > 0.95
+              and on()
+              (max(vllm:kv_cache_usage_perc) > 0.9)
           for: 5m
           labels:
             severity: warning
           annotations:
-            summary: "Strata GPU VRAM above 95% for 5 minutes"
-            description: "GPU {{ $labels.gpu }} is at {{ $value | humanizePercentage }} of VRAM — model placement (phase 11+) or the expert cache needs room."
+            summary: "Strata GPU VRAM saturated with KV-cache pressure for 5 minutes"
+            description: "GPU {{ $labels.gpu }} is at {{ $value | humanizePercentage }} of VRAM and the KV cache is >90% — real allocation pressure, new sequences will wait or preempt; check vllm:num_requests_running/waiting and the expert cache."
         - alert: ChudmaxStrataGpuHot
           expr: strata:gpu_temp_celsius > 83
           for: 5m

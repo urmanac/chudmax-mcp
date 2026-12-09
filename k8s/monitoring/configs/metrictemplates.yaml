@@ -100,12 +100,19 @@ spec:
   provider:
     type: prometheus
     address: http://kube-prometheus-stack-prometheus.monitoring:9090
-  # LLM prefill responsiveness: the 95th percentile time-to-first-token across
-  # every Strata target (the histogram's label set is the model name only).
+  # LLM prefill responsiveness: the 95th percentile time-to-first-token of the
+  # REAL engine's series (the histogram's label set is the model name only).
+  # The job selector pins the query to the engine ServiceMonitor's targets
+  # (the operator sets job = Service name = chudmax-engine-chudmax-engine —
+  # audit 2026-12-09): the web's own in-process mock Strata also serves
+  # vllm:* series under job="chudmax-web" and would otherwise pollute the
+  # canary's measurements with mock traffic. Empty result (engine scrape
+  # down) fails the check — correct: canary decisions must come from the
+  # engine that serves traffic.
   # Threshold: queue-aware — see chudmax-strata-queue-depth; expect multi-second
   # values on long prefill, never microservice-scale ones.
   query: |
-    histogram_quantile(0.95, sum(rate(vllm:time_to_first_token_seconds_bucket[2m])) by (le))
+    histogram_quantile(0.95, sum(rate(vllm:time_to_first_token_seconds_bucket{job="chudmax-engine-chudmax-engine"}[2m])) by (le))
 ---
 apiVersion: flagger.app/v1beta1
 kind: MetricTemplate
@@ -120,7 +127,10 @@ spec:
     type: prometheus
     address: http://kube-prometheus-stack-prometheus.monitoring:9090
   # Queue-awareness as a checkable metric: requests waiting for a slot
-  # (vllm:num_requests_waiting). A canary can gate its TTFT threshold on this
-  # (loosen the bound while the queue is draining) or alert on it directly.
+  # (vllm:num_requests_waiting) on the REAL engine's targets only (the
+  # job selector keeps the web mock-engine's series out — audit
+  # 2026-12-09, see chudmax-strata-ttft-p95). A canary can gate its TTFT
+  # threshold on this (loosen the bound while the queue is draining) or
+  # alert on it directly.
   query: |
-    max(vllm:num_requests_waiting)
+    max(vllm:num_requests_waiting{job="chudmax-engine-chudmax-engine"})

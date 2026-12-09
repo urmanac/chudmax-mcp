@@ -1,9 +1,19 @@
 # The web's Strata metrics. Strata serves the Prometheus text format on
 # GET /metrics?format=prometheus (verified: it also honors Prometheus's own
-# Accept: text/plain — the param is belt-and-suspenders). The selector targets
-# Services labeled app.kubernetes.io/name: chudmax-web, which catches the
-# original Service AND Flagger's cloned -primary/-canary Services (flagger
-# copies the original Service's labels — verified when phase 7 lands).
+# Accept: text/plain — the param is belt-and-suspenders).
+#
+# The selector covers the Flagger-generated Services by their OWN app label
+# (audit 2026-12-09; verified from fluxcd/flagger@v1.45.0
+# pkg/router/kubernetes_default.go — the non-mesh router sets each generated
+# Service's own label <labelSelector>: <service name>):
+#   chudmax-web        — the apex Service (label value chudmax-web; its pod
+#                        selector routes to the -primary pods, so steady-state
+#                        serving is scraped here)
+#   chudmax-web-canary — the canary Service (label value chudmax-web-canary —
+#                        NOT a copy of the original Service's labels); matched
+#                        so canary pods are scraped DURING rollouts
+# chudmax-web-primary is deliberately NOT matched: its pods are the same ones
+# the apex Service selects — adding it would double-scrape them.
 #
 # No relabeling needed: Strata's Host guard admits IP-literal hosts (verified
 # in http_api.py::host_allowed), and Prometheus scrapes endpoints by IP.
@@ -25,8 +35,10 @@ spec:
   namespaceSelector:
     any: true
   selector:
-    matchLabels:
-      app.kubernetes.io/name: chudmax-web
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [chudmax-web, chudmax-web-canary]
   endpoints:
     - port: http
       path: /metrics
