@@ -335,6 +335,22 @@ jobs:
           p="$(yq -N 'select(.kind == "ImageUpdateAutomation") | .spec.update.path' "$OUT/layers/infra-configs.yaml")"
           [ "$p" = "./k8s/image-automation/values" ] || { echo "IUA update.path is '$p'"; exit 1; }
 
+          # The web release's key shape, proven against the published chart:
+          # the standalone chudmax-web chart consumes TOP-LEVEL image.* — the
+          # sibling values-image-policy-web.yaml (values-image-policy.yaml's
+          # web.image.* is the mcp/umbrella shape; feeding that file to this
+          # chart would merge the fetcher's image key in).
+          wf=k8s/image-automation/values/values-image-policy-web.yaml
+          web_repo="$(awk '/chudmax-web:name/ { print $2 }' "$wf")"
+          web_tag="$(awk '/chudmax-web:tag/ { gsub(/\"/, "", $2); print $2 }' "$wf")"
+          chart_ver="$(yq -N 'select(.kind == "OCIRepository" and .metadata.name == "chudmax-web") | .spec.ref.tag' k8s/clusters/chudmax/apps/chudmax-web/ocirepository.yaml)"
+          [ -n "$web_repo" ] && [ -n "$web_tag" ] && [ -n "$chart_ver" ] \
+            || { echo "$wf: missing web markers or the OCIRepository pin"; exit 1; }
+          helm template web "oci://ghcr.io/urmanac/chudmax-web" --version "$chart_ver" \
+            -f "$wf" | grep -q "${web_repo}:${web_tag}" \
+            || { echo "the web chart ${chart_ver} does not render ${web_repo}:${web_tag} from $wf"; exit 1; }
+          echo "web consumption contract OK (the published chart renders $web_repo:$web_tag from the sibling file)"
+
           for layer in "$OUT"/layers/*.yaml; do
             yq ea -o=json -I=0 '[.] | map(select(. != null))' "$layer" > "$layer.json"
             python3 - "$layer.json" <<'EOF'

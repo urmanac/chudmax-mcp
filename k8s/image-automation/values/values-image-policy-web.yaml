@@ -1,0 +1,17 @@
+# The web release's slice of the automation values — a sibling of
+# values-image-policy.yaml, not a replacement.
+#
+# The ImageUpdateAutomation's Setters walker covers this whole directory
+# (update.path ./k8s/image-automation/values), so BOTH files are rewritten on
+# every automation run and stay in sync.
+#
+# Why a separate file: the STANDALONE chudmax-web chart (OCIRepository
+# chudmax-web) consumes top-level image.* (chudmax-web/values.yaml has no
+# web.* wrapper), while values-image-policy.yaml's web.image.* is the
+# mcp/umbrella shape. Feeding that file to the web release would merge the
+# FETCHER image (its top-level image.* key) into the web chart — so the web
+# release reads THIS file instead (generated into ConfigMap
+# chudmax-web-image-values by apps/chudmax-web/kustomization.yaml).
+image:
+  repository: ghcr.io/urmanac/chudmax/web # {"$imagepolicy": "flux-system:chudmax-web:name"}
+  tag: "0.1.0" # {"$imagepolicy": "flux-system:chudmax-web:tag"}
