@@ -149,3 +149,19 @@ metadata:
 - The monitoring dashboard ConfigMap switched from `configMapGenerator` to static in 9dc9149 —
   the old hash-named ConfigMap is the one known live orphan candidate (`grafana_dashboard: "1"`
   label finds it).
+
+## Implementation notes (post-implementation)
+
+- Delivered in one commit (87ce19e) touching exactly the four allowed files; nothing else
+  changed (`git diff --stat`: README +39/-13ish, apps.yaml +11, crds/namespaces.yaml +18,
+  infrastructure.yaml +11).
+- No cluster access in the sandbox (no kubeconfig; kubectl fails with localhost:8080) — the
+  inventory check and the live-namespace label check are operator steps in the PR runbook.
+- Local validation without CI tooling: downloaded kustomize v5.8.3 (the exact CI pin, with its
+  sha256 verified) to /tmp/bin and built all 13 kustomizations under `k8s/clusters/chudmax/` —
+  all clean. flux CLI / kubeconform are unavailable locally; the PR CI runs those steps.
+- Rendered-object counts confirmed against the audit table: infra-configs 15 docs, apps 13
+  (4 OCIRepository + 4 HelmRelease + 2 hashed ConfigMaps + 3 repo-sync), apps-canary 2,
+  crds 4 (2 Namespaces + spire-crds HelmRelease + spiffe HelmRepository), root 10.
+- The spec repo enforces conventional commits (`commit-msg` hook) — the suggested free-form
+  message in the task brief must be prefixed `type(scope):`.
