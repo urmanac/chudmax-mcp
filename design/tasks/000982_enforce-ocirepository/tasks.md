@@ -5,18 +5,18 @@ paths listed in design.md's constraints recap.
 
 ## #34 — Flux spec.verify on house OCIRepositories
 
-- [~] Add the `verify:` block (provider cosign + matchOIDCIdentity issuer/subject, single-quoted YAML) under `spec:` of `k8s/clusters/chudmax/apps/chudmax-engine/ocirepository.yaml` with subject `^https://github.com/urmanac/chudmax-engine/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)`
-- [ ] Same for `k8s/clusters/chudmax/apps/chudmax-mcp/ocirepository.yaml` (subject `.../urmanac/chudmax-mcp/...`)
-- [ ] Same for `k8s/clusters/chudmax/apps/chudmax-web/ocirepository.yaml` (subject `.../urmanac/chudmax-web/...`)
-- [ ] Same for `k8s/clusters/chudmax/apps/hermes/ocirepository.yaml` (repo is `hermes-agent`, subject `.../urmanac/hermes-agent/...`)
-- [ ] Verify each subject regex byte-identical to the `--certificate-identity-regexp` in that repo's `.github/workflows/publish.yml` cosign verify step (chudmax-engine, chudmax-mcp, chudmax-web, hermes-agent)
+- [x] Add the `verify:` block (provider cosign + matchOIDCIdentity issuer/subject, single-quoted YAML) under `spec:` of `k8s/clusters/chudmax/apps/chudmax-engine/ocirepository.yaml` with subject `^https://github.com/urmanac/chudmax-engine/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)`
+- [x] Same for `k8s/clusters/chudmax/apps/chudmax-mcp/ocirepository.yaml` (subject `.../urmanac/chudmax-mcp/...`)
+- [x] Same for `k8s/clusters/chudmax/apps/chudmax-web/ocirepository.yaml` (subject `.../urmanac/chudmax-web/...`)
+- [x] Same for `k8s/clusters/chudmax/apps/hermes/ocirepository.yaml` (repo is `hermes-agent`, subject `.../urmanac/hermes-agent/...`)
+- [x] Verify each subject regex byte-identical to the `--certificate-identity-regexp` in that repo's `.github/workflows/publish.yml` cosign verify step (chudmax-engine, chudmax-mcp, chudmax-web, hermes-agent) — done via python yaml parse + re.match sanity suite in the sandbox
 - [ ] Pre-merge smoke gate: `cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity-regexp '<subject>' ghcr.io/urmanac/<repo>:<pinned-tag>` passes for engine:0.1.0, chudmax-mcp:0.2.0, chudmax-web:0.1.0, hermes-agent:0.1.0 (do not merge on failure)
 - [ ] `clusters-validate` passes on the cluster tree (kubeconform strict accepts the `verify:` block)
 
 ## #34 — Placement runbooks: tighten cosign verify
 
-- [ ] `k8s/placement/phase-12/sync-install.sh`: add `--certificate-oidc-issuer https://token.actions.githubusercontent.com` and `--certificate-identity-regexp '^https://github.com/urmanac/chudmax-mcp/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)'` to the `cosign verify` call; update the adjacent log line to say identity-pinned
-- [ ] `k8s/placement/phase-14/cutover.sh`: same flags on its `cosign verify` call (keep `run ... || die` shape and exit codes)
+- [~] `k8s/placement/phase-12/sync-install.sh`: add `--certificate-oidc-issuer https://token.actions.githubusercontent.com` and `--certificate-identity-regexp '^https://github.com/urmanac/chudmax-mcp/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)'` to the `cosign verify` call; update the adjacent log line to say identity-pinned
+- [~] `k8s/placement/phase-14/cutover.sh`: same flags on its `cosign verify` call (keep `run ... || die` shape and exit codes)
 - [ ] Both scripts pass `bash -n` and shellcheck v0.10.0 locally; `placement-validate` green in CI
 
 ## #33 — publish.yml prerelease + create-release
