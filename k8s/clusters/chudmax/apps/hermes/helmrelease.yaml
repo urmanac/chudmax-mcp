@@ -60,7 +60,7 @@ spec:
     fullnameOverride: hermes
     image:
       repository: ghcr.io/urmanac/nousresearch/hermes-agent
-      tag: v0.23.5  # held for the cutover; see README.md "Upgrading to Hermes v1.0.0"
+      tag: v0.23.6  # the last 0.23 release; next is README.md "Upgrading to Hermes v1.0.0"
     apiServer:
       existingSecret: hermes-api-key
     extraEnv:

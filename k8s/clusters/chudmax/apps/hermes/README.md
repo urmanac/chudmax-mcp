@@ -29,9 +29,12 @@ because env from a Secret is read only when the pod starts:
 
 ## Upgrading to Hermes v1.0.0
 
-The release runs image `v0.23.5` and chart 0.1.0, held there so the Flux cutover adopts it with no
-version change. The first v1.0.0 boot migrates the PVC one way (config schema 54 -> 57, state.db
-33 -> 35), so the bump is its own change.
+The release ran image `v0.23.5` and chart 0.1.0 through the Flux cutover, so that the cutover
+adopted it with no version change. It then moved to `v0.23.6`, the last 0.23 release, still on
+chart 0.1.0. That step already migrates the PVC one way (config schema 54 -> 56, state.db
+33 -> 34), and it was taken without a backup, by decision: this Hermes's state is expendable.
+The first v1.0.0 boot migrates again (config schema 56 -> 57, state.db 34 -> 35), so that bump
+is its own change. From `v0.23.6` the log line below reads `56 -> 57`.
 
 Before:
 
