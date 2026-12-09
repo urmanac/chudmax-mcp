@@ -5,7 +5,7 @@ paths listed in design.md's constraints recap.
 
 ## #34 — Flux spec.verify on house OCIRepositories
 
-- [ ] Add the `verify:` block (provider cosign + matchOIDCIdentity issuer/subject, single-quoted YAML) under `spec:` of `k8s/clusters/chudmax/apps/chudmax-engine/ocirepository.yaml` with subject `^https://github.com/urmanac/chudmax-engine/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)`
+- [~] Add the `verify:` block (provider cosign + matchOIDCIdentity issuer/subject, single-quoted YAML) under `spec:` of `k8s/clusters/chudmax/apps/chudmax-engine/ocirepository.yaml` with subject `^https://github.com/urmanac/chudmax-engine/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)`
 - [ ] Same for `k8s/clusters/chudmax/apps/chudmax-mcp/ocirepository.yaml` (subject `.../urmanac/chudmax-mcp/...`)
 - [ ] Same for `k8s/clusters/chudmax/apps/chudmax-web/ocirepository.yaml` (subject `.../urmanac/chudmax-web/...`)
 - [ ] Same for `k8s/clusters/chudmax/apps/hermes/ocirepository.yaml` (repo is `hermes-agent`, subject `.../urmanac/hermes-agent/...`)
