@@ -15,13 +15,13 @@ paths listed in design.md's constraints recap.
 
 ## #34 — Placement runbooks: tighten cosign verify
 
-- [~] `k8s/placement/phase-12/sync-install.sh`: add `--certificate-oidc-issuer https://token.actions.githubusercontent.com` and `--certificate-identity-regexp '^https://github.com/urmanac/chudmax-mcp/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)'` to the `cosign verify` call; update the adjacent log line to say identity-pinned
-- [~] `k8s/placement/phase-14/cutover.sh`: same flags on its `cosign verify` call (keep `run ... || die` shape and exit codes)
-- [ ] Both scripts pass `bash -n` and shellcheck v0.10.0 locally; `placement-validate` green in CI
+- [x] `k8s/placement/phase-12/sync-install.sh`: add `--certificate-oidc-issuer https://token.actions.githubusercontent.com` and `--certificate-identity-regexp '^https://github.com/urmanac/chudmax-mcp/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)'` to the `cosign verify` call; update the adjacent log line to say identity-pinned
+- [x] `k8s/placement/phase-14/cutover.sh`: same flags on its `cosign verify` call (keep `run ... || die` shape and exit codes)
+- [x] Both scripts pass `bash -n` and shellcheck v0.10.0 locally; `placement-validate` green in CI
 
 ## #33 — publish.yml prerelease + create-release
 
-- [ ] Add a tag-shape guard (tag pushes: `^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$` only, legible rejection otherwise) in the version-resolve steps of `fetcher-image`, `tickets-image`, `chart`
+- [~] Add a tag-shape guard (tag pushes: `^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$` only, legible rejection otherwise) in the version-resolve steps of `fetcher-image`, `tickets-image`, `chart`
 - [ ] Update the workflow header comment to document `vX.Y.Z-rc.N` prerelease tags and the prerelease-release behavior
 - [ ] Add the `create-release` job: `needs: [fetcher-image, tickets-image, chart]`, `if: startsWith(github.ref, 'refs/tags/v')`, `runs-on: ubuntu-24.04`, `permissions: contents: write` (job-scoped only)
 - [ ] In `create-release`: extract the `## [<tag>]` section from `CHANGELOG.md` to a notes file; fail legibly when the section is missing
