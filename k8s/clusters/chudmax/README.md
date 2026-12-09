@@ -4,11 +4,13 @@ This directory is the bootstrap root of Headframe's own cluster, `chudmax`. The 
 Operator's `FluxInstance` syncs `https://github.com/urmanac/chudmax-mcp`, branch `main`,
 path `k8s/clusters/chudmax`.
 
-**Status: target state, not live yet.** The cluster still runs `flux install` plus
-hand-applied objects; nothing reads this tree until step 3b of the
-[cutover runbook](#cutover-runbook). After the cutover, a merge to `main` that touches
-this tree is a deploy. The pull request that records a completed cutover changes this
-paragraph.
+**Status: live since 2026-12-09, in its soak.** The cluster was cut over with the
+[cutover runbook](#cutover-runbook) below: the Flux Operator runs the controllers, and
+every layer and every HelmRelease reconciles from this tree. A merge to `main` that
+touches this tree is a deploy. The soak ([step 5](#step-5-soak)) runs until at least
+2026-12-16; its clean-up and the two follow-up pull requests are still to do. The
+runbook stays as the record of how the cutover was done, corrected where the run found
+it wrong.
 
 ## The pattern
 
@@ -407,8 +409,11 @@ rehearsed is described as *expected*.
 
 ```sh
 mkdir -p ~/chudmax-cutover && cd ~/chudmax-cutover
-flux export source all -A > before-sources.yaml
-flux export hr -A > before-hr.yaml
+# `flux export` has no -A and no `source all`: go per namespace and per kind.
+for ns in $(kubectl get ns -o jsonpath='{.items[*].metadata.name}'); do
+  for k in git oci helm bucket chart; do flux export source $k --all -n $ns; done >> before-sources.yaml
+  flux export helmrelease --all -n $ns >> before-hr.yaml
+done
 kubectl -n flux-system get deploy -o yaml > before-flux-deploys.yaml
 kubectl get secret -A -l owner=helm \
   -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STATUS:.metadata.labels.status \
@@ -420,7 +425,8 @@ kubectl get pods -A -o wide > before-pods.txt
 cd -
 ```
 
-Check: every file exists and is non-empty (`wc -l ~/chudmax-cutover/*`). Nothing on the
+Check: every file exists and is non-empty (`wc -l ~/chudmax-cutover/*`). A failed
+command behind a `>` leaves an empty file and no other sign, so do look. Nothing on the
 cluster changed.
 
 ## Step 0a. Create the three new Secrets (changes the cluster)
@@ -574,8 +580,11 @@ would change and change nothing.
    ```sh
    flux-operator build instance -f k8s/clusters/chudmax/flux-system/flux-instance.yaml \
      --distribution-artifact oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.64.1 \
-     | kubectl diff --server-side --field-manager=flux-operator -f -
+     | kubectl diff --server-side --force-conflicts --field-manager=flux-operator -f -
    ```
+
+   `--force-conflicts` is needed: without it the diff stops at the CRDs with a conflict
+   on `.spec.versions`, owned by the `flux` manager that `flux install` used.
 
    Expected: label and annotation additions, the `--events-addr` argument in its
    operator form (same address), the NetworkPolicies unchanged, the source-watcher SPIFFE
@@ -634,7 +643,7 @@ would change and change nothing.
        oci://*) helm template "$rel" "$chart" --version "$ver" -n "$ns" --dry-run=server "$@" > "$out/$rel-rendered.yaml" ;;
        *)       helm template "$rel" "$chart" --repo https://spiffe.github.io/helm-charts-hardened/ --version "$ver" -n "$ns" --dry-run=server "$@" > "$out/$rel-rendered.yaml" ;;
      esac
-     kubectl diff --server-side --force-conflicts --field-manager=helm-controller -f "$out/$rel-rendered.yaml" > "$out/$rel-rendered.diff"
+     kubectl diff -n "$ns" --server-side --force-conflicts --field-manager=helm-controller -f "$out/$rel-rendered.yaml" > "$out/$rel-rendered.diff"
      echo "$rel: exit $? ($(wc -l < "$out/$rel-rendered.diff") diff lines)"
    done <<EOF
    chudmax-engine chudmax-releases oci://ghcr.io/urmanac/chudmax-engine 0.1.0 $C/apps/chudmax-engine/helmrelease.yaml chudmax-engine-values
@@ -649,8 +658,13 @@ would change and change nothing.
    `*-rendered.diff`. Expected: Helm's own labels and annotations, and the `helm.sh/chart`
    label where the chart digest differs. `--dry-run=server` lets the charts' `lookup`
    calls read the cluster (the chudmax-mcp NetworkPolicy adds the API server's endpoint
-   IPs that way; without it they show as removed). This is still approximate (chart hooks
-   are not part of the diff), so investigate before dismissing anything else. **Stop** on any change
+   IPs that way; without it they show as removed). `-n "$ns"` is needed because the
+   chudmax-engine and chudmax-mcp charts render no `metadata.namespace`; without it the
+   diff compares against `default` and reports every object as new. Also expected: chart
+   hooks show as new objects (test pods, the spire pre- and post-upgrade jobs), and the
+   spire webhook's `failurePolicy` shows as `Fail` to `Ignore`, which the chart's own
+   post-upgrade hook sets back. In the 2026-12-09 run chudmax-mcp showed no difference at
+   all. This is still approximate, so investigate before dismissing anything else. **Stop** on any change
    to a pod template (image, args, env, volumes) or to an EndpointSlice address, Service,
    NetworkPolicy or CRD schema.
 
@@ -845,6 +859,10 @@ own HelmRelease is adopted here, not in a layer.
   shows the new revision within seconds).
 
 ## Step 5. Soak
+
+The soak began on 2026-12-09, when step 4 passed: all eight Kustomizations and all
+eleven HelmReleases Ready, one new Helm revision on each adopted release, and no pod
+restarted.
 
 Seven days. Daily (read-only):
 

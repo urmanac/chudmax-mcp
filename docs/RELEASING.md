@@ -62,9 +62,9 @@ Its bootstrap root, [`k8s/clusters/chudmax/`](../k8s/clusters/chudmax/README.md)
 follows different rules from the charts and images above:
 
 - **It is not released.** There is no tag, version or GitHub Release for the
-  cluster tree. After the cutover (the runbook in that directory), a merge to
-  `main` that touches it is the deploy: the Flux Operator's `FluxInstance` syncs
-  `main` and applies it. Until then the cluster does not read it.
+  cluster tree. A merge to `main` that touches it is the deploy: the Flux
+  Operator's `FluxInstance` syncs `main` and applies it (live since the
+  2026-12-09 cutover; the runbook is in that directory).
 - **Chart and image tags are the release artifacts.** The cluster consumes the
   published, signed OCI charts and images by tag, exactly like any other user.
 - **Upgrades arrive as pull requests** (the target; see the two caveats):
