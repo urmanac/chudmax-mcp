@@ -7,6 +7,17 @@ promotion, and minor-release blog policy.
 ## [Unreleased]
 
 ### Added
+- **License: Apache License 2.0.** `LICENSE`, a `NOTICE`, and `THIRD_PARTY_NOTICES.md`
+  (the third-party material the repository contains and its published artifacts
+  redistribute, with the MIT notice texts). The charts carry
+  `artifacthub.io/license` and `org.opencontainers.image.licenses` annotations and the
+  `chudmax-mcp` chart package ships the `LICENSE`; both images carry the
+  `org.opencontainers.image.licenses=Apache-2.0` label and ship the project's `LICENSE`
+  and `NOTICE` under `/usr/share/licenses/chudmax-mcp`; the fetcher image now ships the
+  license and notice files of the Go packages linked into its binary (including the ones
+  nested below a module's root) under `/usr/share/licenses/fetcher`, with a note on where
+  to get the source of the MPL-2.0 modules. The monitoring manifests adapted from the Flux
+  monitoring example name their upstream file. Earlier releases were published without a license.
 - **GitOps bootstrap root (`k8s/clusters/chudmax/`):** this repo is now also Headframe's
   deployment repo (the cluster moves onto the root through the cutover runbook). A Flux
   Operator `0.64.1` HelmRelease (installed once by Helm, then managed by Flux from its

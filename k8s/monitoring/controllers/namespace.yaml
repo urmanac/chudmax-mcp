@@ -1,6 +1,10 @@
 # The monitoring namespace — home of the Prometheus stack (full-stack profile).
 # The configs profile objects (PodMonitors, ServiceMonitors, PrometheusRules)
 # land here too, whatever profile installs them.
+#
+# Adapted from github.com/fluxcd/flux2-monitoring-example,
+# monitoring/controllers/kube-prometheus-stack/namespace.yaml (Apache-2.0).
+# Changed here: the part-of label added, the pod-security enforce label removed.
 apiVersion: v1
 kind: Namespace
 metadata:

@@ -11,8 +11,15 @@
 FROM python:3.12-alpine
 # GHCR links the published image to this repo via this label.
 LABEL org.opencontainers.image.source=https://github.com/urmanac/chudmax-mcp
+# The ticket server is Apache-2.0 (the repository's LICENSE). The label names
+# the license of this project's own software; the python base image keeps its
+# own licenses.
+LABEL org.opencontainers.image.licenses=Apache-2.0
 
 COPY tools/mcp/ticket_mcp.py /app/ticket_mcp.py
+# This project's own license and notice. The build context is this directory, so
+# these are the copies kept here, byte-identical to the repository root's (CI checks).
+COPY LICENSE NOTICE /usr/share/licenses/chudmax-mcp/
 
 # The same non-root uid the fetcher image runs as.
 USER 65532:65532

@@ -1,4 +1,8 @@
-# The kube-prometheus-stack release (upstream's release.yaml, chudmax-adapted).
+# The kube-prometheus-stack release, adapted from
+# github.com/fluxcd/flux2-monitoring-example,
+# monitoring/controllers/kube-prometheus-stack/release.yaml (Apache-2.0).
+# Changed here: labels, the open selectors and EndpointSlice discovery described
+# below, Grafana disabled and the inline admin password removed.
 # Alertmanager is off by design (no paging contract yet); Grafana is
 # values-gated — upstream ships `grafana.adminPassword: flux` inline, an
 # inline credential this repo forbids, so Grafana is DISABLED here and the

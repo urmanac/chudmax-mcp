@@ -4,6 +4,10 @@
 # same name as the Flux controllers'). Flux's shipped allow-scraping policy
 # already admits cross-namespace scrapes on :8080, so this PodMonitor needs no
 # companion NetworkPolicy.
+#
+# Adapted from github.com/fluxcd/flux2-monitoring-example, monitoring/configs/podmonitor.yaml
+# (Apache-2.0). Changed here: explicit namespace, the part-of label value, and
+# source-watcher added to the controller list.
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
