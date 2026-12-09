@@ -19,8 +19,8 @@
       applies cleanly); run the new test suite
 - [x] Bump `Chart.yaml` `version` + `appVersion` and `values.yaml` `image.tag` to `0.1.1` (the publish workflow
       asserts tag == Chart version)
-- [~] Propose the PR (feature branch → `main`), address review, merge — proposal `prp_01m9cnepq46mn2e88j8wr4ter6`
-      awaits the user's approval
+- [~] Propose the PR (feature branch → `main`), address review, merge — PR #3 is open with CI **green** (run
+      48239766791, head c8f2316); awaiting the merge on GitHub
 - [ ] Release: maintainer pushes tag `v0.1.1` → publish workflow ships the signed image + chart; then the live check —
       chudmax-mcp down, web pod rolled to the new image, `/health` 200 with tools absent, mcp back → the 7 ticket
       tools recover on `/v1/mcp/tools` without a pod deletion; record the receipt
