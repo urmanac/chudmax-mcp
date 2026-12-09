@@ -1,6 +1,10 @@
 # Layer 5 (Flux Kustomization `apps-canary`): Flagger's Canary on chudmax-web
 # and the ingress allowance its analysis needs. Applied after `apps` and
 # `monitoring-configs` (the Canary's MetricTemplates live there).
+#
+# No Canary for Hermes, for now. Hermes is stateful and single-writer: Flagger
+# would run a second gateway on the same volume and the same Telegram token.
+# A Hermes canary is later work and goes here when it exists.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
