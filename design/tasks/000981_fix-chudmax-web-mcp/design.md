@@ -106,6 +106,11 @@ merge → release bump (Chart.yaml `version`/`appVersion`, `values.yaml` `image.
   which is exactly the double-apply/drift guard. Verified live.
 - The clone's tree must stay PRISTINE for the image build (the Dockerfile applies the patch); the CI test step uses a
   SEPARATE `cp -a` copy patched with `git apply`. Two consumers, no double-apply.
+- CI incident on the first PR run (48239041969): build + tests PASSED; the 'verify both architectures' step failed
+  instantly — the release bump had renamed the validate build's manifest tag but not the verify step's hard-coded
+  inspect of the old tag. Fixed by giving the throwaway validate manifest a version-independent name
+  (`VALIDATE_MANIFEST: web-ci:validate`) shared by both steps — version bumps can no longer desync them. Lesson: when
+  renaming anything two steps reference, grep the workflow for the old name before committing.
 
 - The hub already survives later crashes: `routes()` keeps `stopped` servers' tools and `call()` restarts lazily. The
   ONLY hole is `failed` at startup — don't touch the working lazy path.
