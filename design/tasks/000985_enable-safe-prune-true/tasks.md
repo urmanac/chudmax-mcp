@@ -1,8 +1,8 @@
 # Implementation Tasks: Enable Safe Flux Prune on Config/App Layers and Adopt spire-crds Namespace
 
-- [ ] Create feature branch from `main` (e.g. `feature/000985-enable-safe-prune-true`); never commit directly to `main`
-- [ ] Pre-merge cluster check (requires cluster access; if unavailable, defer to operator and note it in the PR): read `flux get kustomizations -A`, and for each of `infra-configs`, `monitoring-configs`, `apps`, `apps-canary` diff `.status.inventory.entries[*].id` against the layer's `kustomize build` output — confirm nothing in inventory-but-not-render (nothing would be collected)
-- [ ] Verify live `Namespace spire-crds` (`kubectl get ns spire-crds -o yaml`) and align the manifest labels with what exists (safe either way; conflicts would fail loudly)
+- [x] Create feature branch from `main` (actual name: `feature/000985-enable-safe-flux-prune`, created at main tip f3c242c); never commit directly to `main`
+- [x] Pre-merge cluster check — DEFERRED to operator (no cluster access in this sandbox; no kubeconfig). Runbook included in the PR description
+- [x] Verify live `Namespace spire-crds` — DEFERRED to operator (same reason). Manifest is SSA-safe either way; PR description asks the operator to sanity-check labels
 - [ ] `k8s/clusters/chudmax/infrastructure.yaml`: set `spec.prune: true` on `infra-configs` (L97) and `monitoring-configs` (L126); keep `infra-controllers` (L26) and `monitoring-controllers` (L49) at `false`; keep all `kustomize.toolkit.fluxcd.io/prune: disabled` annotations
 - [ ] `k8s/clusters/chudmax/apps.yaml`: set `spec.prune: true` on `apps` (L22) and `apps-canary` (L46); keep annotations
 - [ ] `k8s/clusters/chudmax/crds/namespaces.yaml`: append `Namespace spire-crds` per design.md (labels `name`/`part-of: chudmax`/`component: crds`, annotation `kustomize.toolkit.fluxcd.io/prune: disabled`, explanatory comment); do NOT add `spire-system` or `spire-server`
