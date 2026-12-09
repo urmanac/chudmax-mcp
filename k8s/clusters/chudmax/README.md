@@ -188,7 +188,8 @@ Canary's webhook shell.
 
 ## Prune policy
 
-During adoption every layer had `prune: false`. The T-0049 flip then turned prune on for
+During adoption every layer had `prune: false`. The flip that followed the 2026-12-09 cluster
+audit then turned prune on for
 the four config/app layers (`infra-configs`, `monitoring-configs`, `apps`, `apps-canary`);
 the controller layers and `crds` stay `false` (adopted controllers, the cluster's CRDs, and
 the controller layers' generated-hash objects would orphan on values bumps — triage before

@@ -19,7 +19,7 @@ spec:
   interval: 10m
   retryInterval: 2m
   timeout: 15m
-  # Prune on (T-0049 audit): the layer renders OCIRepositories, HelmReleases,
+  # Prune on (2026-12-09 cluster audit): the layer renders OCIRepositories, HelmReleases,
   # repo-sync objects and the hashed image-values ConfigMaps. The engine/mcp/web
   # releases stay unprotected by design (removal from Git is the documented
   # uninstall path); hermes is annotation-protected (it owns the PVC). Hash
@@ -48,7 +48,7 @@ spec:
   interval: 10m
   retryInterval: 2m
   timeout: 5m
-  # Prune on (T-0049 audit): the Canary carries prune: disabled permanently; the
+  # Prune on (2026-12-09 cluster audit): the Canary carries prune: disabled permanently; the
   # ingress NetworkPolicy is re-creatable config.
   prune: true
   wait: true

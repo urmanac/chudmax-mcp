@@ -94,7 +94,7 @@ spec:
   interval: 1h
   retryInterval: 2m
   timeout: 5m
-  # Prune on (T-0049 audit): every object this layer renders is re-creatable
+  # Prune on (2026-12-09 cluster audit): every object this layer renders is re-creatable
   # config — routes, NetworkPolicies, ClusterSPIFFEIDs, the image-automation
   # objects. Protected state lives in the unpruned controller/crds layers.
   prune: true
@@ -126,7 +126,7 @@ spec:
   interval: 1h
   retryInterval: 2m
   timeout: 5m
-  # Prune on (T-0049 audit): monitors, rules, MetricTemplates and the static
+  # Prune on (2026-12-09 cluster audit): monitors, rules, MetricTemplates and the static
   # dashboard ConfigMap — all re-creatable. The monitoring Namespace and the
   # kube-prometheus-stack HelmRelease carry prune-disabled patches above; the
   # controllers layer itself stays prune: false.
