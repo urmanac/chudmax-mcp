@@ -114,8 +114,12 @@ run kubectl -n "$FLUX_NS" get gitrepository chudmax-mcp
 # --- 5. the mcp release: the published OCI chart, auth ON from day one --------
 log "== install ${RELEASE} from ${CHART_REF} (version ${CHART_VERSION}) — the published package =="
 if command -v cosign >/dev/null 2>&1; then
-  log "cosign present — verifying the chart package's signature (keyless, the phase-10 workflow's shape)"
-  run cosign verify "${CHART_REF#oci://}:${CHART_VERSION}" || \
+  log "cosign present — verifying the chart package's signature (keyless, identity pinned to the publish.yml workflow)"
+  run cosign verify \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity-regexp \
+      '^https://github.com/urmanac/chudmax-mcp/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)' \
+    "${CHART_REF#oci://}:${CHART_VERSION}" || \
     die "cosign verify did not pass — STOP and escalate (the phase-10 receipt says the package is signed)" 2
 else
   log "cosign absent on this host — the phase-10 receipt covers the package's signature; verify manually if in doubt"
