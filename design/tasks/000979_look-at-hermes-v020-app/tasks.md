@@ -10,6 +10,8 @@ GitHub Release edits, and live `kubectl`/host operations.
 
 Sibling sandbox tasks own the other `[sandbox-pr]` slices; this task's branch
 (`feature/000979-hermes-v020-chart-and`) stays strictly inside the files below.
+PR **#47** (`chudmax-mcp`) is open on the rebased branch (`ef68088` on `f84b8d7`);
+CI green (all checks passed); awaiting merge.
 
 - [x] [sandbox-pr] `k8s/clusters/chudmax/README.md`: status paragraph → executed cutover *(landed via #42; this PR keeps only the fixes #42 did not carry — step 0a EndpointSlice host, step 0b notes, step 0 CR snapshots, prerequisites versions, first bullet)*
 - [x] [sandbox-pr] #39 runbook fixes: step 0 export loop + step 1.1 `--force-conflicts` + step 1.3 `-n <ns>` + hook/SPIRE notes *(landed via #42; this PR adds the CR snapshots and the step-0a/0b pieces that were missing)*
