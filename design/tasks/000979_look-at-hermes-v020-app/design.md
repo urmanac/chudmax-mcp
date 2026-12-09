@@ -169,11 +169,29 @@ Docker Hub directly, and the GHCR mirror's v1.0.0 digest is already verified.)
 
 ## Implementation notes (000979 execution)
 
+- Rebase record (pre-PR review): PRs #42 (docs/cutover-done), #43 (Apache-2.0),
+  #44 (Hermes v0.23.6) and #45 (cosign + publish.yml) merged to `main` at
+  `f84b8d7`. The branch was rebuilt from `origin/main` with the exact adjustments:
+  DROPPED the hunks #42 already landed (both status paragraphs, the step-0 export
+  loop — their per-namespace variant, the step-0 check line, step 1.1
+  `--force-conflicts`, step 1.3 `-n` + hook/SPIRE notes, the intro rewrite).
+  KEPT as unique commits: the placement index + 15b/18 receipt banners (#28), the
+  fetcher mTLS shipped note, the renovate hold (description updated: Hermes runs
+  image v0.23.6; no backup phrase — the v1.0.0 bump is one PR combining the chart
+  ref.tag and the image tag), and the genuinely-missing non-overlapping fixes:
+  step 0a EndpointSlice-sourced engine host, step 0b tools-check + stale-phase
+  note, the Receiver/ArtifactGenerator/image-automation CR snapshots in step 0,
+  the runbook prerequisites with versions, the first Before-you-start bullet, and
+  the top-README placement/mTLS/image-tag touches. Verified:
+  `git merge-tree --write-tree origin/main HEAD` zero conflicts; renovate.json
+  valid JSON; hygiene greps PASS; force-pushed as instructed and re-proposed.
+
 - This task's PR is the reviewer-approved slice only: clusters README (status + #39
   runbook fixes), the #28 banners, the top/fetcher README updates, the new
-  `k8s/placement/README.md` index, and the `renovate.json` guard — four commits on
+  `k8s/placement/README.md` index, and the `renovate.json` guard — on
   `feature/000979-hermes-v020-chart-and`, no direct `main` pushes, `hermes-agent`/
-  `chudmax-web`/LICENSE untouched (sibling tasks own those).
+  `chudmax-web`/LICENSE untouched (sibling tasks own those; the LICENSE slice landed
+  via #43, cosign enforcement via #45).
 - OQ answers applied: the Renovate guard is the explicit exclusion (`matchFileNames:
   [k8s/clusters/chudmax/apps/hermes/ocirepository.yaml]`, `enabled: false`, described
   as temporary until the v1.0.0 bump PR); #38 is owned by `chudmax-web` (sibling task).
