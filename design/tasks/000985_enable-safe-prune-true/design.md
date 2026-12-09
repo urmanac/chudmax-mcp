@@ -165,3 +165,8 @@ metadata:
   crds 4 (2 Namespaces + spire-crds HelmRelease + spiffe HelmRepository), root 10.
 - The spec repo enforces conventional commits (`commit-msg` hook) — the suggested free-form
   message in the task brief must be prefixed `type(scope):`.
+- **Gotcha (pre-PR review): `clusters-validate` step 8 rejects any private ticket ID matching
+  `T-00[0-9][0-9]` anywhere under `k8s/clusters/`.** Never write ticket IDs in manifest
+  comments or the cluster README — reference "the 2026-12-09 cluster audit" style dates
+  instead. Same caution for PR titles/bodies on the public repo: use the audit date, not the
+  ticket ID.
