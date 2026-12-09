@@ -9,8 +9,8 @@ GitHub Release edits, and live `kubectl`/host operations.
 ## #40 step 3 — cutover soak
 
 - [ ] [coordinator] Turn Renovate ON for `urmanac/chudmax-mcp` (config already validated in CI) — before any Hermes bump
-- [ ] [sandbox-pr] Apply the hermes `ref.tag` guard per Open Question 1: document the never-merge-alone rule, or add the Renovate exclusion until the v1.0.0 bump lands
-- [ ] [sandbox-pr] Wire `k8s/image-automation/values/` into the `chudmax-mcp` and `chudmax-web` HelmReleases (an active change — the setter file's 0.2.0/0.1.0 tags differ from some chart defaults; verify the rendered result)
+- [~] [sandbox-pr] Apply the hermes `ref.tag` guard per Open Question 1: document the never-merge-alone rule, or add the Renovate exclusion until the v1.0.0 bump lands (THIS task's PR: the `renovate.json` packageRule; answer 1 chosen: explicit exclusion)
+- [ ] [sandbox-pr] Wire `k8s/image-automation/values/` into the `chudmax-mcp` and `chudmax-web` HelmReleases (an active change — the setter file's 0.2.0/0.1.0 tags differ from some chart defaults; verify the rendered result) *(sibling task)*
 - [ ] [coordinator] Merge and apply 1 Renovate PR + 1 image-automation review PR (this finishes the soak)
 - [ ] [coordinator] Delete the legacy `GitRepository flux-system/chudmax-mcp`
 - [ ] [sandbox-pr] Update the `k8s/clusters/chudmax/README.md` status paragraph: cutover executed 2026-12-09 04:23–04:25 UTC at `main@42ac1fb` (8 Kustomizations + 11 HelmReleases Ready, +1 helm revision each, zero pod restarts)
