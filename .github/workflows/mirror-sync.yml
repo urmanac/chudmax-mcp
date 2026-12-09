@@ -42,6 +42,7 @@ permissions:
 env:
   FLUX_VERSION: v2.10.1
   HERMES_DIGEST: sha256:ef0650d523ee1b5ab32c779acabc446d9936869a9932591553688a62bcf0c42f # the phase-9 pin receipt
+  HERMES_V1_DIGEST: sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8 # docker.io/nousresearch/hermes-agent:v1.0.0 index, read 2026-12-08
 
 jobs:
   validate:
@@ -113,6 +114,14 @@ jobs:
           echo "mirror digest: $got"
           [ "$got" = "$HERMES_DIGEST" ] || { echo "digest drift vs upstream"; exit 1; }
           echo "digest matches the upstream receipt OK" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: pull-back receipt — the hermes-agent image at v1.0.0 (the chart's default from 0.2.0)
+        run: |
+          docker pull ghcr.io/urmanac/nousresearch/hermes-agent:v1.0.0
+          got=$(docker image inspect --format '{{index .RepoDigests 0}}' \
+            ghcr.io/urmanac/nousresearch/hermes-agent:v1.0.0 | grep -oE 'sha256:[a-f0-9]+')
+          echo "mirror digest: $got"
+          [ "$got" = "$HERMES_V1_DIGEST" ] || { echo "digest drift vs upstream"; exit 1; }
+          echo "v1.0.0 digest matches the upstream receipt OK" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: pull-back receipt — the flagger chart at the phase-7 pin
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
