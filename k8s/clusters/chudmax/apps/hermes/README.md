@@ -34,7 +34,9 @@ adopted it with no version change. It then moved to `v0.23.6`, the last 0.23 rel
 chart 0.1.0. That step already migrates the PVC one way (config schema 54 -> 56, state.db
 33 -> 34), and it was taken without a backup, by decision: this Hermes's state is expendable.
 The first v1.0.0 boot migrates again (config schema 56 -> 57, state.db 34 -> 35), so that bump
-is its own change. From `v0.23.6` the log line below reads `56 -> 57`.
+is its own change: chart 0.2.0 and image `v1.0.0` together. This cluster took it without a
+backup and without a test instance, by the same decision. Anyone whose Hermes holds state they
+want should do the "Before" list.
 
 Before:
 
@@ -55,7 +57,7 @@ The change is one pull request: `ocirepository.yaml` to `0.2.0`, the image tag i
 
 On the first boot the pod log should show:
 
-    [config-migrate] Migrating config schema 54 -> 57; backups: ...
+    [config-migrate] Migrating config schema 56 -> 57; backups: ...
 
 After:
 

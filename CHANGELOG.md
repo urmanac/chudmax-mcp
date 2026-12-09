@@ -45,6 +45,11 @@ promotion, and minor-release blog policy.
   every hand-installed release in place: one new Helm revision each, no pod restarts, no
   version changes. The seven-day soak is running; the old `flux-system/chudmax-mcp`
   GitRepository goes after it.
+- **Hermes runs chart 0.2.0 and image v1.0.0** (from v0.23.6). The chart's managed config
+  now pins the model, endpoint and context window from Git, and the PVC carries
+  `helm.sh/resource-policy: keep` from the chart, so the post-render patch is gone. The
+  first boot migrates the volume one way (config schema 56 -> 57, state.db 34 -> 35). The
+  temporary Renovate hold on the chart is removed.
 
 ### Fixed
 - **Cutover runbook, from the real run:** step 0's `flux export` commands used a flag
