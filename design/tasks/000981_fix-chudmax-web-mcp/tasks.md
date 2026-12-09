@@ -13,12 +13,11 @@
 - [x] Add `web-image/tests/test_mcp_retry.py` with the four deterministic tests (startup failure → recovery without
       restart; bounded attempts; `close()` stops the retry; lost connection recovers — `127.0.0.1` only, stdlib +
       `serve/mcp_fake_server.py`, fast retry settings)
-- [~] Update `.github/workflows/publish.yml`: `cp -r web-image/patches` into both build contexts before `podman build`;
+- [x] Update `.github/workflows/publish.yml`: `cp -r web-image/patches` into both build contexts before `podman build`;
       add the pytest step running the tests against a patched scratch checkout
-- [ ] Validate locally: `helm lint`, `helm template`, `kubeconform -strict`; `podman build` the amd64 image (patch
+- [x] Validate locally: `helm lint`, `helm template`, `kubeconform -strict`; `podman build` the amd64 image (patch
       applies cleanly); run the new test suite
-- [ ] Bump `Chart.yaml` `version` + `appVersion` and `values.yaml` `image.tag` to `0.1.1` so the release tag matches
-      (the publish workflow asserts tag == Chart version)
+- [~] Bump `Chart.yaml` `version` + `appVersion` and `values.yaml` `image.tag` to `0.1.1`
 - [ ] Propose the PR (feature branch → `main`), address review, merge
 - [ ] Release: maintainer pushes tag `v0.1.1` → publish workflow ships the signed image + chart; then the live check —
       chudmax-mcp down, web pod rolled to the new image, `/health` 200 with tools absent, mcp back → the 7 ticket

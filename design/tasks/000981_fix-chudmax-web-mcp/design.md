@@ -86,7 +86,26 @@ merge → release bump (Chart.yaml `version`/`appVersion`, `values.yaml` `image.
 `v0.1.1` → the publish workflow pushes the signed image + chart. Pods pick it up on the next rollout. The live check
 (stop chudmax-mcp, restart the web pod, watch the tools return when mcp is back — no pod deletion) closes issue #38.
 
-## Notes for implementers (learnings)
+## Implementation notes (2026-12-09, what actually happened)
+
+- The patch, the tests, the Dockerfile, the README, the CI step and the 0.1.1 bump are all on
+  `feature/000981-mcp-reconnect-retry-with` — validated locally: `git apply --check` clean on the pristine pin, docker
+  build OK (amd64; the builder's `patch` failed loudly when fed an already-patched tree, which PROVED the re-pin
+  guard), the image runs standalone (`/health` 200, patched `DEFAULTS` present), chart lint/template/kubeconform
+  clean, LAN-hygiene grep clean, and the test suite 6/6 green twice (5.6 s).
+- Discovery: `McpHub.call()` converts a server's `McpError` into an `{'ok': False, 'text': 'error: ...'}` result dict
+  (the model reads it as text — upstream's `test_errors_become_text`). So tests assert on the dict, not on a raised
+  exception; only `McpServer.call` raises.
+- Gotcha: in test code `from serve.server import ... serve` shadows the `serve` MODULE with the `serve` FUNCTION —
+  compute paths from `mcp_fake_server.__file__` instead of `serve.__file__`.
+- The sandbox has no pip/pip3/uv: the local test run fetched the pinned wheels (regex/jinja2/markupsafe/pyyaml/tqdm/
+  psutil) straight from PyPI's JSON API and unzipped them to a PYTHONPATH dir. The mcp module chain is stdlib-only,
+  but the full-stack test constructs `Service`, whose `__init__` imports `strata_tokenizer` → `regex` — so the CI test
+  step installs the checkout's pinned `terminal/requirements.txt` (what the image installs) beside pytest.
+- The Dockerfile's `patch` has NO `--forward` on purpose: an already-applied patch fails the build (rejected hunks),
+  which is exactly the double-apply/drift guard. Verified live.
+- The clone's tree must stay PRISTINE for the image build (the Dockerfile applies the patch); the CI test step uses a
+  SEPARATE `cp -a` copy patched with `git apply`. Two consumers, no double-apply.
 
 - The hub already survives later crashes: `routes()` keeps `stopped` servers' tools and `call()` restarts lazily. The
   ONLY hole is `failed` at startup — don't touch the working lazy path.
