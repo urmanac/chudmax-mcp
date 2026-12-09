@@ -4,6 +4,55 @@ All notable changes to `urmanac/chudmax-mcp` are documented in this file.
 See [docs/RELEASING.md](docs/RELEASING.md) for the release, prerelease-to-Latest
 promotion, and minor-release blog policy.
 
+## [Unreleased]
+
+### Added
+- **GitOps bootstrap root (`k8s/clusters/chudmax/`):** this repo is now also Headframe's
+  deployment repo (the cluster moves onto the root through the cutover runbook). A Flux
+  Operator `0.64.1` HelmRelease (installed once by Helm, then managed by Flux from its
+  own `OCIRepository`), a `FluxInstance` (Flux `2.10.1`, all seven
+  controllers including source-watcher with its SPIFFE workload-API patch), and one
+  HelmRelease per component that adopts the hand-installed releases in place with no
+  version change. Layered `crds → infrastructure → configs → apps`, with `prune: false`
+  during adoption and a permanent prune-disabled annotation on stateful and foundational
+  objects. The directory's README is the cutover runbook.
+- **Renovate (`renovate.json`):** the `flux` manager over `k8s/clusters` and
+  `k8s/monitoring/controllers`, a regex manager for the FluxInstance's Flux version, and
+  `flux` and `spire` update groups, and the `github-actions` manager for the SHA pins in
+  `clusters-validate`. Dependabot has no Flux support, so it cannot bump a chart
+  referenced from a Flux `OCIRepository` or `HelmRepository`. The config is validated in
+  CI; Renovate itself is not yet turned on for this repository.
+- **`k8s/monitoring/configs/servicemonitor-flux-operator.yaml`:** scrapes the Flux
+  Operator, in place of the chart's own ServiceMonitor, which fails to install on a
+  cluster without the Prometheus Operator CRDs.
+- **`clusters-validate` workflow:** kustomize and Flux builds of every layer, the
+  FluxInstance built against the Flux Operator's own manifests, schema validation, the
+  adoption contract, substitution and hygiene checks.
+
+### Fixed
+- **Correction to v0.2.0:** the hermes-agent `0.1.0` chart's PVC does **not** carry
+  `helm.sh/resource-policy: keep`, as the v0.2.0 entry below claimed. The cluster now adds
+  it through a HelmRelease post-render patch; hermes-agent chart `0.2.0` ships it.
+- **Hermes install seeds the real context window (`k8s/placement/phase-16/`):**
+  `model.context_length` comes from `ENGINE_CONTEXT` or the engine's `/health`
+  `max_context`, instead of a fixed `65536`.
+- **phase-16 `verify.sh` MCP proof:** it now requires the `origin revision: <ref>@sha1:<40 hex>`
+  line that only `mcp__chudmax_tickets__repo_facts` returns. The old check grepped for the
+  tool name, which Hermes echoes from the prompt, so it always passed.
+
+### Added
+- `k8s/clusters/chudmax/apps/hermes/README.md`: Hermes operating notes and an
+  "Upgrading to Hermes v1.0.0" runbook (backup, the one-way migration, rollback by restore).
+- phase-16 README: restart Hermes after rotating the tickets token; `config.yaml` is
+  `0640` after the image's boot hook runs.
+
+### Changed
+- The README describes chudmax-mcp as the deployment repo and lists the CI workflows as
+  they are.
+- `rehearsal-sync` skips changes under `k8s/clusters/**`.
+- The image-update pull request body diffs the whole `k8s/image-automation/values/`
+  directory instead of a single file.
+
 ## [v0.2.0] - 2026-12-02
 
 ### Added

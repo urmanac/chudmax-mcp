@@ -1,0 +1,11 @@
+# Layer 4 (Flux Kustomization `apps`): the chudmax releases. Each subdirectory
+# holds one release's source and HelmRelease; repo-sync/ applies the
+# maintained k8s/repo-sync manifests by path. No generators and no patches here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - chudmax-engine
+  - chudmax-mcp
+  - chudmax-web
+  - hermes
+  - repo-sync

@@ -1,0 +1,30 @@
+# The repo-sync objects (k8s/repo-sync), applied by path: the maintained
+# manifests there are the single source; do not move or rename them without
+# updating this file.
+#
+# The namespace transformer is unsetOnly: objects without a namespace land in
+# chudmax-releases, and artifact-ingress.yaml keeps the flux-system namespace
+# it pins (a NetworkPolicy only selects pods in its own namespace).
+#
+# alerts.yaml is left out: its Provider Secret does not exist on this cluster,
+# so the layer's health check would never pass.
+#
+# HOLD: gitrepository.yaml (GitRepository chudmax-source) is not applied from
+# here yet. The live object fetches over SSH, while the manifest publishes the
+# HTTPS form; adopting it needs a spec.url patch with the SSH form, and that
+# URL is waiting on a human decision about publishing it. Until then the live
+# GitRepository stays as it is, unmanaged by this layer.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../repo-sync/artifactgenerator.yaml
+  - ../../../../repo-sync/receiver.yaml
+  - ../../../../repo-sync/artifact-ingress.yaml # pinned to flux-system; unsetOnly keeps it there
+transformers:
+  - |-
+    apiVersion: builtin
+    kind: NamespaceTransformer
+    metadata:
+      name: chudmax-releases
+      namespace: chudmax-releases
+    unsetOnly: true

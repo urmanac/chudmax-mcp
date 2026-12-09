@@ -1,0 +1,53 @@
+# SPIRE server, agent and CSI driver, adopted from the existing `helm install`
+# release (releaseName, targetNamespace and storageNamespace equal live).
+# Values are exactly the live install's: trust domain chudmax.scratch, the CSI
+# driver on, the OIDC provider off, and the chart's default ClusterSPIFFEID off
+# (the two identities this cluster mints are in infrastructure/configs). The
+# chart creates spire-system itself, so there is no Namespace object here.
+#
+# Adoption is a Helm upgrade, so the chart's pre-upgrade and post-upgrade hook
+# Jobs run for the first time on this cluster: they set the controller
+# manager's validating webhook failurePolicy to Ignore and back to Fail.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: spire
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: infrastructure
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  interval: 1h
+  releaseName: spire
+  targetNamespace: spire-system
+  storageNamespace: spire-system
+  chart:
+    spec:
+      chart: spire
+      version: "0.30.3"
+      sourceRef:
+        kind: HelmRepository
+        name: spiffe
+        namespace: flux-system
+  values:
+    global:
+      spire:
+        namespaces:
+          create: true
+        trustDomain: chudmax.scratch
+    spiffe-csi-driver:
+      enabled: true
+    spiffe-oidc-discovery-provider:
+      enabled: false
+    spire-agent:
+      sds:
+        enabled: true
+    spire-server:
+      controllerManager:
+        enabled: true
+        identities:
+          clusterSPIFFEIDs:
+            default:
+              enabled: false

@@ -1,0 +1,10 @@
+# Layer 2 (infrastructure): SPIRE, Traefik, Flagger and its loadtester.
+# No `namespace:`; every object pins its own.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - spire.yaml
+  - traefik.yaml
+  - ocirepositories.yaml
+  - flagger.yaml
+  - loadtester.yaml

@@ -54,3 +54,32 @@ repositories: `urmanac/chudmax-mcp`, `urmanac/chudmax-engine`,
   (receipts, live-fire bug stories, artifact digests), and **Chudmax himself**
   reads that brief via the read-only `chudmax-tickets` MCP door (`read_doc`)
   and writes the release blog post in his own voice.
+
+## 5. The Deployment Side (`k8s/clusters/chudmax/`)
+
+`urmanac/chudmax-mcp` is also the deployment repo for Headframe's own cluster.
+Its bootstrap root, [`k8s/clusters/chudmax/`](../k8s/clusters/chudmax/README.md),
+follows different rules from the charts and images above:
+
+- **It is not released.** There is no tag, version or GitHub Release for the
+  cluster tree. After the cutover (the runbook in that directory), a merge to
+  `main` that touches it is the deploy: the Flux Operator's `FluxInstance` syncs
+  `main` and applies it. Until then the cluster does not read it.
+- **Chart and image tags are the release artifacts.** The cluster consumes the
+  published, signed OCI charts and images by tag, exactly like any other user.
+- **Upgrades arrive as pull requests** (the target; see the two caveats):
+  - the Flux Operator chart, the Flux version (`FluxInstance`
+    `spec.distribution.version`) and third-party charts arrive as **Renovate**
+    pull requests (the operator and Flux grouped together, the SPIRE charts
+    grouped together); `clusters-validate` checks each one before merge.
+    Caveat: `renovate.json` is in place but Renovate is not yet turned on for
+    this repository, so until it is, these bumps are made by hand;
+  - our own images (`ghcr.io/urmanac/chudmax/*`) arrive as **image-automation
+    review pull requests** from `review/image-updates`, opened by
+    `image-update-pr`. Caveat: no HelmRelease reads the image-automation values
+    yet (wiring them in is a follow-up pull request), so until then merging one
+    of these pull requests deploys nothing, and Renovate is configured to leave
+    these images alone.
+- **Promotion to `Latest` follows the cluster.** A fresh release stays a
+  GitHub prerelease until the cluster runs that version (and, for the web
+  image, a Flagger canary has promoted it); only then promote it as in §3.

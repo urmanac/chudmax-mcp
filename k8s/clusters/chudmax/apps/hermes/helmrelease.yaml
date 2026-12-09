@@ -1,0 +1,98 @@
+# Hermes Agent, managed by helm-controller: release `hermes` in
+# chudmax-releases (the release name and storage namespace it already has, so
+# helm-controller upgrades it in place).
+#
+# Never pruned: the release owns Hermes' data volume (PVC `hermes`), and an
+# uninstall must never be the way a Git change lands.
+#
+# No credential in this manifest. Every secret is a reference:
+#   hermes-api-key          the API server's bearer key
+#   chudmax-mcp-auth        the ticket server's bearer token
+#   hermes-telegram         the Telegram channel, created by hand on the box:
+#     TELEGRAM_BOT_TOKEN      required for Telegram; without it the adapter stays off
+#     TELEGRAM_ALLOWED_USERS  optional; the human's numeric user id. Missing or
+#                             empty = Hermes refuses every Telegram user.
+#     TELEGRAM_HOME_CHANNEL   optional; where Hermes delivers scheduled messages
+#                             (a DM's chat id is the user's id).
+# The allowed-user ids are personal, not secret, and kept out of this public
+# repo for that reason. Env read from a Secret is fixed at pod start: after
+# changing hermes-telegram, restart the pod.
+#
+# Not yet declarative: the engine's /v1 is bearer-gated, and the key Hermes
+# sends (model.api_key) is still the leaf the phase-16 install seeded into
+# config.yaml on the PVC. The managed overlay below pins its sibling keys and
+# leaves that one alone, so it keeps working, but Git plus the Secrets above
+# cannot rebuild a working Hermes on a fresh PVC: re-seed the key by hand, or
+# a later change adds `api_key: ${ENGINE_API_KEY}` here with an extraEnv
+# secretKeyRef to an engine-key Secret (that env change restarts the pod).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hermes
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  interval: 1h
+  releaseName: hermes
+  chartRef:
+    kind: OCIRepository
+    name: hermes-agent
+    namespace: flux-system
+  # Chart 0.1.0's PVC has no resource-policy: keep. Until chart 0.2.0 (which ships it)
+  # runs here, this post-render patch puts it on the PVC so that no uninstall path
+  # (rename, re-target, `flux delete hr`, install remediation) deletes Hermes' data.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: PersistentVolumeClaim
+              name: hermes
+            patch: |
+              - op: add
+                path: /metadata/annotations
+                value:
+                  helm.sh/resource-policy: keep
+  values:
+    fullnameOverride: hermes
+    image:
+      repository: ghcr.io/urmanac/nousresearch/hermes-agent
+      tag: v0.23.5  # held for the cutover; see README.md "Upgrading to Hermes v1.0.0"
+    apiServer:
+      existingSecret: hermes-api-key
+    extraEnv:
+      - name: CHUDMAX_TICKETS_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: chudmax-mcp-auth
+            key: token
+      - name: TELEGRAM_BOT_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: hermes-telegram
+            key: TELEGRAM_BOT_TOKEN
+            optional: true
+      - name: TELEGRAM_ALLOWED_USERS
+        valueFrom:
+          secretKeyRef:
+            name: hermes-telegram
+            key: TELEGRAM_ALLOWED_USERS
+            optional: true
+      - name: TELEGRAM_HOME_CHANNEL
+        valueFrom:
+          secretKeyRef:
+            name: hermes-telegram
+            key: TELEGRAM_HOME_CHANNEL
+            optional: true
+    # Declarative Hermes config (hermes-agent chart >= 0.2.0: the managed scope at
+    # /etc/hermes-managed). Inert under chart 0.1.0, which ignores it.
+    # Our private cluster's choice; the public chart default is {}.
+    config:
+      model:
+        provider: custom
+        default: qwen4-35b-a3b-compact
+        base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
+        context_length: 262144

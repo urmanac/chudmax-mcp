@@ -1,0 +1,957 @@
+# k8s/clusters/chudmax — the GitOps bootstrap root
+
+This directory is the bootstrap root of Headframe's own cluster, `chudmax`. The Flux
+Operator's `FluxInstance` syncs `https://github.com/urmanac/chudmax-mcp`, branch `main`,
+path `k8s/clusters/chudmax`.
+
+**Status: target state, not live yet.** The cluster still runs `flux install` plus
+hand-applied objects; nothing reads this tree until step 3b of the
+[cutover runbook](#cutover-runbook). After the cutover, a merge to `main` that touches
+this tree is a deploy. The pull request that records a completed cutover changes this
+paragraph.
+
+## The pattern
+
+Four moving parts, all in `flux-system/` and the repository root:
+
+1. **Install the operator once with Helm**, then let Flux adopt it. A `HelmRelease` with
+   the same release name and namespace upgrades the existing release in place. The chart
+   comes from an `OCIRepository` that selects the Helm chart layer, which is what lets
+   Renovate read it as a Helm chart:
+
+   ```yaml
+   apiVersion: source.toolkit.fluxcd.io/v1
+   kind: OCIRepository
+   metadata: {name: flux-operator, namespace: flux-system}
+   spec:
+     url: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator
+     ref: {tag: "0.64.1"}
+     layerSelector:
+       mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+       operation: copy
+   ---
+   apiVersion: helm.toolkit.fluxcd.io/v2
+   kind: HelmRelease
+   metadata: {name: flux-operator, namespace: flux-system}
+   spec:
+     releaseName: flux-operator
+     serviceAccountName: flux-operator
+     chartRef: {kind: OCIRepository, name: flux-operator}
+   ```
+
+2. **A `FluxInstance` pinned exactly, syncing the directory that holds it.** The operator
+   renders the controllers and a root `Kustomization` for `sync.path`; that path contains
+   the `FluxInstance` and the operator `HelmRelease` themselves, so Flux manages Flux:
+
+   ```yaml
+   apiVersion: fluxcd.controlplane.io/v1
+   kind: FluxInstance
+   metadata: {name: flux, namespace: flux-system}
+   spec:
+     distribution:
+       # renovate: datasource=github-releases depName=fluxcd/flux2
+       version: "2.10.1"
+       registry: ghcr.io/fluxcd
+     sync:
+       kind: GitRepository
+       url: https://github.com/urmanac/chudmax-mcp
+       ref: refs/heads/main
+       path: k8s/clusters/chudmax
+   ```
+
+3. **Renovate** (`/renovate.json`): the `flux` manager bumps every `OCIRepository` tag and
+   HelmRepository chart version; a regex manager bumps the `# renovate:` line above
+   `distribution.version`; the operator chart and Flux are grouped into one pull request.
+
+4. **CI as the version-skew guard** (`.github/workflows/clusters-validate.yml`): it
+   builds the `FluxInstance` with `flux-operator build instance` against the manifests
+   that the pinned operator release ships, so a Flux version the operator cannot install
+   fails before merge, then builds every layer and validates the result.
+
+Copying the pattern to a fresh cluster: `helm install` the operator with the same values
+as the `HelmRelease`, then `kubectl apply` the `FluxInstance`. Two things in this tree are
+specific to this cluster and depend on later layers:
+
+- The `FluxInstance` `spec.kustomize` patch mounts the SPIRE CSI driver (`csi.spiffe.io`)
+  into source-watcher. That driver comes from the `spire` release in `infra-controllers`,
+  which this same `FluxInstance` syncs. On a cluster without SPIRE, source-watcher stays in
+  `ContainerCreating` and the `FluxInstance` stays not-Ready (`Reconciliation in
+  progress`) until `infra-controllers` has installed spire; the sync objects are applied
+  meanwhile. Either accept that, or apply the `FluxInstance` without the patch first and
+  add it once SPIRE is healthy. Seen on a kind cluster: without the patch the
+  `FluxInstance` was Ready in seconds; with it and no SPIRE it timed out.
+- The operator chart's own ServiceMonitor (`serviceMonitor.create`) stays off. Its
+  template does not check that the Prometheus Operator API exists, so the install fails on
+  a cluster without those CRDs, and this root applies before `monitoring-controllers`.
+  The operator is scraped by `k8s/monitoring/configs/servicemonitor-flux-operator.yaml`,
+  which `monitoring-configs` applies after the CRDs exist.
+
+What it holds:
+
+- the Flux Operator itself (an `OCIRepository` plus a `HelmRelease`, so the operator
+  upgrades through a reviewed pull request like any other chart);
+- the `FluxInstance` that installs the seven Flux controllers and creates the sync;
+- one `HelmRelease` per component, adopting the releases that were installed by hand;
+- the hand-applied objects (Gateway, routes, NetworkPolicies, SPIFFE IDs, the Canary),
+  now in Git.
+
+The adoption changes no running version. Every image and chart version on the cluster
+after the cutover equals the version before it.
+
+## The tree
+
+```
+k8s/clusters/chudmax/
+├── README.md                     # this file: the layout and the cutover runbook
+├── kustomization.yaml            # resources: flux-system, crds.yaml, infrastructure.yaml, apps.yaml
+├── flux-system/
+│   ├── kustomization.yaml
+│   ├── flux-operator.yaml        # OCIRepository + HelmRelease flux-system/flux-operator (chart 0.64.1)
+│   └── flux-instance.yaml        # FluxInstance flux-system/flux (Flux 2.10.1)
+├── crds.yaml                     # Flux Kustomization crds
+├── infrastructure.yaml           # Flux Kustomizations infra-controllers, monitoring-controllers,
+│                                 #   infra-configs, monitoring-configs
+├── apps.yaml                     # Flux Kustomizations apps, apps-canary
+├── crds/
+│   ├── kustomization.yaml
+│   ├── namespaces.yaml           # Namespace chudmax-releases
+│   ├── helmrepository-spiffe.yaml    # HelmRepository flux-system/spiffe
+│   └── spire-crds.yaml           # HelmRelease flux-system/spire-crds
+├── infrastructure/
+│   ├── controllers/
+│   │   ├── kustomization.yaml
+│   │   ├── spire.yaml            # HelmRelease flux-system/spire
+│   │   ├── traefik.yaml          # OCIRepository + HelmRelease flux-system/traefik
+│   │   ├── ocirepositories.yaml  # OCIRepositories flagger, loadtester
+│   │   ├── flagger.yaml          # HelmRelease flux-system/flagger
+│   │   └── loadtester.yaml       # HelmRelease flux-system/loadtester
+│   └── configs/
+│       ├── kustomization.yaml
+│       ├── spire-ids.yaml        # ClusterSPIFFEIDs flux-source-watcher, chudmax-fetcher
+│       ├── gateway.yaml          # Gateway flux-system/chudmax-gateway
+│       ├── networkpolicy-traefik-ingress.yaml
+│       ├── httproute-chudmax-tickets.yaml
+│       ├── httproute-flux-webhook-receiver.yaml   # path from ${WEBHOOK_PATH}
+│       └── image-automation/
+│           └── kustomization.yaml    # applies k8s/image-automation/*.yaml by path
+├── apps/
+│   ├── kustomization.yaml
+│   ├── chudmax-engine/           # OCIRepository + HelmRelease chudmax-releases/chudmax-engine
+│   ├── chudmax-mcp/              # OCIRepository + HelmRelease chudmax-releases/chudmax-mcp
+│   ├── chudmax-web/              # OCIRepository + HelmRelease chudmax-releases/chudmax-web
+│   ├── hermes/                   # OCIRepository hermes-agent + HelmRelease chudmax-releases/hermes
+│   └── repo-sync/
+│       └── kustomization.yaml    # applies k8s/repo-sync/ files by path (see "What this tree does not manage")
+└── apps-canary/
+    ├── kustomization.yaml
+    ├── canary-chudmax-web.yaml   # Canary chudmax-releases/chudmax-web
+    └── networkpolicy-chudmax-web-canary-ingress.yaml
+```
+
+Every directory under `crds/`, `infrastructure/`, `apps/` and `apps-canary/` builds with
+`kustomize build --load-restrictor LoadRestrictionsNone <dir>`; the `clusters-validate`
+workflow runs that and the Flux builds on every pull request that touches this tree.
+
+## Layers
+
+The operator creates the root Flux Kustomization `flux-system/flux-system`, which applies
+this directory. That applies `flux-system/` (the operator and the FluxInstance) and seven
+layer Kustomizations, all in `flux-system`:
+
+| Kustomization | Path | dependsOn |
+|---|---|---|
+| `crds` | `./k8s/clusters/chudmax/crds` | — |
+| `infra-controllers` | `./k8s/clusters/chudmax/infrastructure/controllers` | `crds` |
+| `monitoring-controllers` | `./k8s/monitoring/controllers` | `crds` |
+| `infra-configs` | `./k8s/clusters/chudmax/infrastructure/configs` | `infra-controllers` |
+| `monitoring-configs` | `./k8s/monitoring/configs` | `monitoring-controllers`, `infra-controllers` |
+| `apps` | `./k8s/clusters/chudmax/apps` | `infra-configs` |
+| `apps-canary` | `./k8s/clusters/chudmax/apps-canary` | `apps`, `monitoring-configs` |
+
+```
+flux-system (root) ──► crds ──┬─► infra-controllers ──────► infra-configs ──► apps ──┐
+                              └─► monitoring-controllers ─► monitoring-configs ──────┴─► apps-canary
+                                                (monitoring-configs also waits for infra-controllers)
+```
+
+Every layer has `wait: true`: a layer is Ready only when every object it applied is
+healthy, and its dependants wait for that. A failed kube-prometheus-stack upgrade stalls
+only `monitoring-configs` and `apps-canary`; app delivery and image updates keep flowing.
+
+Only `infra-configs` has a `postBuild` (`substituteFrom` Secret `chudmax-cluster-vars`, for
+`${WEBHOOK_PATH}`). `monitoring-configs` must **never** get one: its Grafana dashboards
+contain `${DS_PROMETHEUS}`, and substitution would empty it. The `apps` and
+`apps-canary` layers have none either, so envsubst never touches Hermes values or the
+Canary's webhook shell.
+
+## Prune policy
+
+During adoption every layer has `prune: false`. Removing a file from a layer in Git leaves
+the object on the cluster.
+
+The root Kustomization `flux-system/flux-system` is different: the operator generates it
+from `spec.sync` with `prune: true`. Everything the root applies today (the
+`FluxInstance`, the flux-operator `OCIRepository` and `HelmRelease`, and the seven layer
+Kustomizations) carries the prune-disabled annotation, so removing any of them from Git
+orphans it. **Anything added at the root level later** (under `flux-system/` or in this
+directory's `kustomization.yaml`) must carry `kustomize.toolkit.fluxcd.io/prune: disabled`
+or live inside a layer; otherwise removing it from Git deletes it from the cluster.
+
+These objects carry `kustomize.toolkit.fluxcd.io/prune: disabled` permanently, so garbage
+collection can never delete them, even after pruning is switched on:
+
+- the FluxInstance `flux`, and the flux-operator OCIRepository and HelmRelease;
+- the Namespaces `chudmax-releases` and `monitoring`;
+- all seven layer Kustomizations (removing a layer from Git orphans it instead of
+  collecting its inventory);
+- the HelmReleases `spire-crds`, `spire`, `traefik`, `kube-prometheus-stack`, `flagger` and
+  `hermes`;
+- the Canary `chudmax-web`.
+
+After the soak a separate, reviewed pull request may switch `prune: true` on
+`infra-controllers`, `monitoring-controllers`, `infra-configs`, `monitoring-configs`,
+`apps` and `apps-canary` (`crds` stays `false`). **If** that pull request merges, deleting
+an unprotected object from Git deletes it from the cluster: the chudmax-engine,
+chudmax-mcp, chudmax-web and loadtester HelmReleases (an uninstall) and their
+OCIRepositories, routes, NetworkPolicies, ClusterSPIFFEIDs, monitors, the image-automation
+objects and the repo-sync objects. Protected objects and the layer Kustomizations are only
+ever orphaned. Before that pull request, read `flux get kustomizations -A` and each
+layer's inventory (`kubectl -n flux-system get kustomization <name> -o
+jsonpath='{.status.inventory.entries[*].id}'`) to confirm nothing unexpected would be
+collected.
+
+## Secrets (created out of band, never in Git)
+
+No Secret manifest lives under `k8s/clusters/`; the `clusters-validate` workflow fails if
+one appears. Names and keys only:
+
+Already on the cluster, referenced by name:
+
+| Namespace / Secret | Keys | Used by |
+|---|---|---|
+| `chudmax-releases/chudmax-mcp-auth` | `token` | chudmax-mcp server bearer auth |
+| `chudmax-releases/chudmax-repo-auth` | `identity`, `identity.pub`, `known_hosts` | GitRepository `chudmax-source` |
+| `chudmax-releases/webhook-token` | `token` | Receiver `chudmax-repo` |
+| `chudmax-releases/chudmax-web-mcp-values` | `values.yaml` | HelmRelease `chudmax-web` `valuesFrom` |
+| `chudmax-releases/hermes-api-key` | `API_SERVER_KEY` | Hermes |
+| `chudmax-releases/hermes-telegram` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS`, `TELEGRAM_HOME_CHANNEL` | Hermes |
+| `flux-system/chudmax-mcp-push-auth` | `identity`, `identity.pub`, `known_hosts` | GitRepository `chudmax-mcp-push` (image automation) |
+| `monitoring/chudmax-engine-metrics-auth` | `token` | ServiceMonitor `chudmax-engine` |
+
+New, created by the human running the cutover (step 0a):
+
+| Namespace / Secret | Keys | Used by |
+|---|---|---|
+| `chudmax-releases/chudmax-engine-values` | `values.yaml` (shape: `endpoint:` / `  host: <engine address>`) | HelmRelease `chudmax-engine` `valuesFrom` (not optional: a missing Secret fails the release and changes nothing) |
+| `chudmax-releases/chudmax-mcp-values` | `values.yaml` (shape: `networkPolicy:` / `  egress:` / `    apiServer:` / `      cidrs: [<service CIDR>]`) | HelmRelease `chudmax-mcp` `valuesFrom` (not optional, same reason) |
+| `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (the Receiver's `status.webhookPath`) | Kustomization `infra-configs` `postBuild.substituteFrom` (not optional) |
+
+The engine address, the cluster's service CIDR and the webhook path stay out of Git.
+
+## How upgrades arrive
+
+- **Flux Operator, Flux, and third-party charts: Renovate pull requests.** Renovate's
+  `flux` manager reads the `OCIRepository` `ref.tag` values (flux-operator, chudmax-engine,
+  chudmax-mcp, chudmax-web, hermes-agent, traefik, flagger, loadtester), the
+  HelmRepository-sourced HelmReleases (`spire-crds`, `spire`, grouped as `spire`) and image
+  tags in HelmRelease values. A regex manager reads the `# renovate:` comment above
+  `spec.distribution.version` in `flux-instance.yaml`. The operator chart and the Flux
+  version are grouped as `flux`, so they move in one pull request; `clusters-validate`
+  builds the FluxInstance against the manifests that operator version ships, and fails if
+  it does not ship that Flux version. kube-prometheus-stack (`semver: 69.x` in
+  `k8s/monitoring/controllers`) is a range, so Renovate leaves it alone.
+- **Our own images: Flux image automation.** `ImageUpdateAutomation chudmax-image-updates`
+  writes `k8s/image-automation/values/` and pushes `review/image-updates`; the
+  `image-update-pr` workflow opens the review pull request. At cutover no release reads
+  those values yet; wiring them into the chudmax-mcp and chudmax-web HelmReleases is a
+  follow-up pull request. Renovate is configured to ignore `ghcr.io/urmanac/chudmax/*`.
+- **GitHub Actions pins** in `clusters-validate.yml` (full commit SHAs with a `# vX`
+  comment): Renovate's `github-actions` manager, limited by a package rule to that one
+  workflow. The tool versions in its `env:` block (kustomize, kubeconform, renovate) carry
+  sha256 sums next to them and are bumped by hand.
+- **Merging is the deploy.** Nothing changes the cluster until a human merges to `main`.
+
+### Renovate is configured, not yet running
+
+`renovate.json` is in place and CI validates it as repository config, but no Renovate
+instance runs on `urmanac/chudmax-mcp` yet: there are no Renovate branches or pull
+requests. Turning it on is a human step, one of:
+
+- install the Mend Renovate GitHub App for this repository (it reads `renovate.json`
+  as is), or
+- add a self-hosted Renovate workflow with a pinned Renovate version and a token scoped
+  to this repository.
+
+Until one of those runs, upgrades are by hand and "a Renovate pull request" above is the
+target. What Renovate will see is checked locally with an extract-only dry run (no
+lookups, no token, nothing pushed), run on a copy of the tree outside Git so that
+uncommitted files count:
+
+```sh
+docker run --rm -v "$PWD:/usr/src/app" -w /usr/src/app -e LOG_LEVEL=debug \
+  renovate/renovate:45.22.0 renovate --platform=local --dry-run=extract
+```
+
+The extract for this tree finds, with the `flux` manager: the `OCIRepository` tags of
+flux-operator `0.64.1`, chudmax-engine `0.1.0`, chudmax-mcp `0.2.0`, chudmax-web
+`0.1.0`, hermes-agent `0.1.0`, traefik `43.0.0`, flagger `1.45.0` and loadtester
+`0.39.0`; the HelmRepository charts spire `0.30.3` and spire-crds `0.6.1`; and the image
+tags in HelmRelease values (hermes-agent `v0.23.5`, traefik `3.8.0`, flagger `1.45.0`,
+loadtester `0.39.0`, chudmax web `0.1.0`, the last one disabled by a package rule). With
+the regex manager: `fluxcd/flux2` `2.10.1` in `flux-instance.yaml`. kube-prometheus-stack
+is skipped as an unversioned reference (its `OCIRepository` uses `semver: "69.x"`). Lookups
+(which versions exist) need a GitHub token and have not been run locally; the first real
+run is the proof.
+
+### Why Renovate, not Dependabot
+
+Dependabot has no Flux support. Its `helm` ecosystem reads only `Chart.yaml`
+dependencies, so it cannot see a chart referenced by a Flux `OCIRepository` or
+`HelmRepository`, or a `FluxInstance` version (the feature request is
+dependabot-core#12482, open). Renovate's `flux` manager treats an `OCIRepository` that
+selects the Helm chart layer (`layerSelector.mediaType:
+application/vnd.cncf.helm.chart.content.v1.tar+gzip`) as a Helm chart dependency, which is
+exactly how the Flux Operator chart is referenced here.
+
+### The exact-pin trade-off
+
+The Flux Operator docs favour ranges evaluated in the cluster (`version: "2.x"` on the
+FluxInstance, `semver` on the operator's OCIRepository): patch and CVE releases roll out
+without a commit. This tree pins exact versions instead (`2.10.1`, chart `0.64.1`):
+
+- Git says exactly what runs; every upgrade is a reviewable diff and a revertable commit,
+  and CI checks it before merge.
+- The cost is one pull request per release, and patch fixes wait for a human merge.
+- Renovate cannot bump a range reliably, so pinning is also what makes the PR flow work.
+
+## Known limitation: removals after adoption
+
+The adopted releases were installed by the Helm CLI with server-side apply, so the field
+manager `helm` (operation `Apply`) owns every field it applied. helm-controller applies as
+`helm-controller` and forces conflicts: it takes over any field whose value it changes,
+but it does not take `helm`'s ownership away from fields it merely leaves out. So after
+adoption, **removing** something from Git (a value, an env entry, a label, an annotation,
+a volume), or a newer chart dropping it, does not remove it from the cluster while `helm`
+still owns it. Changing a value works; deleting one may not.
+
+The live cluster already shows this on `deploy/hermes` and `pvc/hermes` (both `helm` and
+`helm-controller` own fields). The releases adopted at cutover (`chudmax-engine`,
+`chudmax-mcp`, `traefik`, `spire-crds`, `spire`, `flux-operator`) will end up the same way.
+
+Until this is fixed:
+
+- Treat any removal-type change to an adopted release as unverified: after it applies,
+  check the live object (`kubectl get ... -o yaml`) and do not assume Git describes it.
+- The fix is a separate, reviewed change, one of: (a) a `FluxInstance` patch that adds
+  `--override-manager=helm` to helm-controller together with `driftDetection.mode:
+  enabled` on the adopted HelmReleases, so drift correction takes sole ownership (check
+  first that it does not fight Flagger on `chudmax-web`); or (b) a one-time runbook step
+  that removes the `helm` entries from `metadata.managedFields` on the adopted objects.
+
+## What this tree does not manage
+
+- **k3s add-ons**, including the `kube-system/gateway-api-crd` HelmChart (the Gateway API
+  CRDs), which k3s's own Helm controller owns.
+- **Secrets** (see above).
+- **PVC data**: the Hermes volume `hermes` survives uninstalls (`helm.sh/resource-policy:
+  keep`) but is not backed up by anything here.
+- The old hand-made GitRepository `flux-system/chudmax-mcp`. It stays untouched through the
+  cutover and is deleted by hand after the soak.
+- For now, the GitRepository `chudmax-releases/chudmax-source`. `apps/repo-sync/` applies
+  the ArtifactGenerator, the Receiver and the artifact NetworkPolicy from `k8s/repo-sync/`,
+  but holds back `gitrepository.yaml` (the reason is in that kustomization's header); the
+  live GitRepository keeps running as it is. `alerts.yaml` is excluded too: its Provider
+  Secret does not exist on this cluster.
+
+## Copies and historical kits
+
+The placement kits under `k8s/placement/phase-*` are historical runbooks: they record how
+each piece first went live, and `placement-validate` checks them as they are. The cluster
+does **not** read them. Where this tree needs the same object (the phase-13 Gateway and
+NetworkPolicy, the phase-15b Flagger, loadtester, chudmax-web and Canary manifests) it
+holds its **own copy**, with a header naming the kit it came from. Change the copy here;
+leave the kit alone.
+
+By-path reuse is kept only for directories that are maintained product surfaces:
+`k8s/monitoring/controllers` and `k8s/monitoring/configs` (as Kustomization paths), and
+the files in `k8s/repo-sync/` and `k8s/image-automation/` (as kustomize file references).
+Moving or renaming one of those files breaks this tree, and CI fails on it.
+
+**`k8s/monitoring/kustomization-flux.yaml` must never be applied on this cluster.** It is
+the standalone example for other clusters; it defines Kustomizations with the same names
+(`monitoring-controllers`, `monitoring-configs`) against a different source, and the two
+would fight.
+
+---
+
+# Cutover runbook
+
+For the human running the migration from `flux install` plus hand-applied objects to this
+root. Every command is read-only (`get`, `describe`, `logs`, `diff`, `trace`, `flux get`,
+`flux export`) unless it is marked **changes the cluster**. Behaviour that has not been
+rehearsed is described as *expected*.
+
+## Before you start
+
+- The pull request that adds this tree has merged to `main`. Nothing on the cluster reads
+  `k8s/clusters/chudmax` until step 3b turns on the sync, so the merge alone changes
+  nothing.
+- A workstation with the cluster's kubeconfig and: `kubectl`, `flux` 2.10.x,
+  `flux-operator` CLI, **`helm` v4** (the live releases were installed by Helm 4 with
+  server-side apply, and helm-controller adopts them the same way), `yq` v4, `jq`.
+- A checkout of `urmanac/chudmax-mcp` at the merged `main`; run commands from its root.
+- Snapshots go to `~/chudmax-cutover/`, outside every checkout, so nothing from the
+  cluster is ever committed by accident.
+
+## Step 0. Snapshot (read-only)
+
+```sh
+mkdir -p ~/chudmax-cutover && cd ~/chudmax-cutover
+flux export source all -A > before-sources.yaml
+flux export hr -A > before-hr.yaml
+kubectl -n flux-system get deploy -o yaml > before-flux-deploys.yaml
+kubectl get secret -A -l owner=helm \
+  -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STATUS:.metadata.labels.status \
+  > before-releases.txt
+kubectl get deploy -A -o json --show-managed-fields > before-deploys-managed.json
+kubectl -n chudmax-releases get canary chudmax-web -o yaml > before-canary.yaml
+kubectl get validatingwebhookconfiguration -o yaml > before-webhooks.yaml
+kubectl get pods -A -o wide > before-pods.txt
+cd -
+```
+
+Check: every file exists and is non-empty (`wc -l ~/chudmax-cutover/*`). Nothing on the
+cluster changed.
+
+## Step 0a. Create the three new Secrets (changes the cluster)
+
+Write the engine values to a file outside the checkout, with the real address:
+
+```sh
+cat > ~/chudmax-cutover/engine-values.yaml <<'EOF'
+endpoint:
+  host: <engine address>
+EOF
+```
+
+Take the chudmax-mcp network values from the live release, so nothing is retyped
+(read-only; the file stays outside the checkout):
+
+```sh
+helm get values chudmax-mcp -n chudmax-releases -o yaml \
+  | yq '{"networkPolicy": {"egress": {"apiServer": {"cidrs": .networkPolicy.egress.apiServer.cidrs}}}}' \
+  > ~/chudmax-cutover/mcp-values.yaml
+yq '.networkPolicy.egress.apiServer.cidrs | length' ~/chudmax-cutover/mcp-values.yaml   # 1, not 0
+```
+
+Then (**changes the cluster**):
+
+```sh
+kubectl -n chudmax-releases create secret generic chudmax-engine-values \
+  --from-file=values.yaml=$HOME/chudmax-cutover/engine-values.yaml
+kubectl -n chudmax-releases create secret generic chudmax-mcp-values \
+  --from-file=values.yaml=$HOME/chudmax-cutover/mcp-values.yaml
+kubectl -n flux-system create secret generic chudmax-cluster-vars \
+  --from-literal=WEBHOOK_PATH="$(kubectl -n chudmax-releases get receiver chudmax-repo -o jsonpath='{.status.webhookPath}')"
+```
+
+Check keys only, never values:
+
+```sh
+kubectl -n chudmax-releases get secret chudmax-engine-values -o json | jq '.data | keys'   # ["values.yaml"]
+kubectl -n chudmax-releases get secret chudmax-mcp-values -o json | jq '.data | keys'      # ["values.yaml"]
+kubectl -n flux-system get secret chudmax-cluster-vars -o json | jq '.data | keys'         # ["WEBHOOK_PATH"]
+```
+
+Then check the values against what runs, comparing without printing either side. The
+engine host is typed by hand and nothing else checks it before helm-controller upgrades
+the release; a typo would rewrite the EndpointSlice and cut Hermes and the web off from
+the engine:
+
+```sh
+[ "$(kubectl -n chudmax-releases get secret chudmax-engine-values -o jsonpath='{.data.values\.yaml}' | base64 -d | yq .endpoint.host)" = \
+  "$(kubectl -n chudmax-releases get endpointslice chudmax-engine-chudmax-engine-endpoints -o jsonpath='{.endpoints[0].addresses[0]}')" ] \
+  && echo match || echo MISMATCH
+[ "$(kubectl -n chudmax-releases get secret chudmax-mcp-values -o jsonpath='{.data.values\.yaml}' | base64 -d | yq -o=json -I=0 .networkPolicy.egress.apiServer.cidrs)" = \
+  "$(helm get values chudmax-mcp -n chudmax-releases -o json | jq -c .networkPolicy.egress.apiServer.cidrs)" ] \
+  && echo match || echo MISMATCH
+```
+
+**Stop** on `MISMATCH`: delete and recreate the Secret, then check again.
+
+Rollback: delete the three Secrets (**changes the cluster**). Nothing reads them yet.
+
+## Step 0b. Remove the demo drift from `deploy/chudmax-web` (changes the cluster; one canary run)
+
+The phase-15b rollback demo left hand edits on `deploy/chudmax-web`: an env var set by
+`kubectl set env` and an args / volume / mount patch that points the server at the
+ConfigMap `chudmax-web-mcp-config-broken`. Server-side apply does not remove fields owned
+by another manager, so this drift would survive the adoption and the first real web
+upgrade would canary a template that still mounts the broken config. Remove it first, with
+one deliberate canary run.
+
+1. Read the current state (read-only):
+
+   ```sh
+   kubectl -n chudmax-releases get deploy chudmax-web -o json --show-managed-fields \
+     | jq -r '.metadata.managedFields[].manager'            # expect kubectl-set, kubectl-patch among them
+   kubectl -n chudmax-releases get deploy chudmax-web -o json \
+     | jq '.spec.template.spec | {env: [.containers[0].env[]?.name],
+           volumes: [.volumes[]?.name], mounts: [.containers[0].volumeMounts[]?.name],
+           args: .containers[0].args}'
+   kubectl -n chudmax-releases get deploy chudmax-web-primary -o json \
+     | jq '.spec.template.spec.containers[0].args'          # the known-good chart args
+   ```
+
+   Note the index of `CHUDMAX_ROLLOUT` in `env` (`E`), of the volume `mcp-config-broken`
+   in `volumes` (`V`) and of its entry in `volumeMounts` (`M`).
+
+2. In **one** JSON patch, remove the env var, the volume and the mount, and replace the
+   args with the primary's (**changes the cluster**). One call is one template change, so
+   Flagger runs one canary against the final template, not one per edit. The `test`
+   operations make the patch fail as a whole, changing nothing, if an index is wrong:
+
+   ```sh
+   ARGS=$(kubectl -n chudmax-releases get deploy chudmax-web-primary -o json | jq -c '.spec.template.spec.containers[0].args')
+   kubectl -n chudmax-releases patch deploy chudmax-web --type=json -p "[
+     {\"op\":\"test\",\"path\":\"/spec/template/spec/containers/0/env/E/name\",\"value\":\"CHUDMAX_ROLLOUT\"},
+     {\"op\":\"test\",\"path\":\"/spec/template/spec/volumes/V/name\",\"value\":\"mcp-config-broken\"},
+     {\"op\":\"test\",\"path\":\"/spec/template/spec/containers/0/volumeMounts/M/name\",\"value\":\"mcp-config-broken\"},
+     {\"op\":\"remove\",\"path\":\"/spec/template/spec/containers/0/env/E\"},
+     {\"op\":\"remove\",\"path\":\"/spec/template/spec/volumes/V\"},
+     {\"op\":\"remove\",\"path\":\"/spec/template/spec/containers/0/volumeMounts/M\"},
+     {\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/args\",\"value\":$ARGS}
+   ]"
+   ```
+
+3. Flagger sees a template change and runs one canary. Watch it (read-only):
+
+   ```sh
+   kubectl -n chudmax-releases get canary chudmax-web -w
+   ```
+
+   It must reach `Succeeded`. If it ends `Failed`, **stop**: Flagger keeps serving the
+   primary, which has the good config, and the cutover waits until the web release is
+   healthy.
+
+4. Check the content (read-only). Field managers are not the check: this patch is itself
+   a `kubectl patch`, so `kubectl-patch` stays the owner of `args` until helm-controller
+   force-applies them after adoption.
+
+   ```sh
+   [ "$(kubectl -n chudmax-releases get deploy chudmax-web -o json | jq -c '.spec.template.spec.containers[0].args')" = \
+     "$(kubectl -n chudmax-releases get deploy chudmax-web-primary -o json | jq -c '.spec.template.spec.containers[0].args')" ] \
+     && echo args-match
+   kubectl -n chudmax-releases get deploy chudmax-web chudmax-web-primary -o json \
+     | jq '[.items[].spec.template.spec | (.volumes[]?.name, .containers[0].volumeMounts[]?.name,
+            .containers[0].env[]?.name)] | map(select(. == "mcp-config-broken" or . == "CHUDMAX_ROLLOUT")) | length'   # 0
+   kubectl get deploy -A -o json | grep -c mcp-config-broken   # 0
+   ```
+
+   `CHUDMAX_ROLLOUT` was also on `chudmax-web-primary`; promoting the cleaned template
+   removes it there.
+
+5. Re-take the two snapshots that this step changed:
+
+   ```sh
+   kubectl -n chudmax-releases get canary chudmax-web -o yaml > ~/chudmax-cutover/before-canary.yaml
+   kubectl get deploy -A -o json --show-managed-fields > ~/chudmax-cutover/before-deploys-managed.json
+   ```
+
+6. Record the outcome (cleaned, canary `Succeeded`, timestamp) in your cutover notes.
+
+Leave the ConfigMap `chudmax-web-mcp-config-broken` in place for now; it is deleted by hand
+after the soak, once nothing references it.
+
+## Step 1. Preflight diffs (read-only)
+
+`kubectl diff --server-side` and `flux diff` are dry runs: they ask the API server what
+would change and change nothing.
+
+1. The controllers, as the operator would apply them. `flux-operator` is the field manager
+   the operator uses; the distribution artifact is the manifest set of operator 0.64.1:
+
+   ```sh
+   flux-operator build instance -f k8s/clusters/chudmax/flux-system/flux-instance.yaml \
+     --distribution-artifact oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.64.1 \
+     | kubectl diff --server-side --field-manager=flux-operator -f -
+   ```
+
+   Expected: label and annotation additions, the `--events-addr` argument in its
+   operator form (same address), the NetworkPolicies unchanged, the source-watcher SPIFFE
+   env, volume, mount and argument present on both sides, and the new `flux-system`
+   GitRepository and Kustomization. This is approximate: the operator also takes over
+   fields owned by other managers, which `kubectl diff` does not simulate.
+
+2. Each layer against the live objects:
+
+   ```sh
+   C=k8s/clusters/chudmax
+   flux diff kustomization crds                   --path ./$C/crds                         --kustomization-file $C/crds.yaml --ignore-not-found
+   flux diff kustomization infra-controllers      --path ./$C/infrastructure/controllers   --kustomization-file $C/infrastructure.yaml --ignore-not-found
+   flux diff kustomization monitoring-controllers --path ./k8s/monitoring/controllers      --kustomization-file $C/infrastructure.yaml --ignore-not-found
+   flux diff kustomization infra-configs          --path ./$C/infrastructure/configs       --kustomization-file $C/infrastructure.yaml --ignore-not-found
+   flux diff kustomization monitoring-configs     --path ./k8s/monitoring/configs          --kustomization-file $C/infrastructure.yaml --ignore-not-found
+   flux diff kustomization apps                   --path ./$C/apps                         --kustomization-file $C/apps.yaml --ignore-not-found
+   flux diff kustomization apps-canary            --path ./$C/apps-canary                  --kustomization-file $C/apps.yaml --ignore-not-found
+   ```
+
+   `--ignore-not-found` is needed because the layer Kustomizations do not exist on the
+   cluster yet. `infra-configs` reads `${WEBHOOK_PATH}` from the Secret created in step 0a.
+
+   Expected: Flux ownership labels; the prune-disabled annotations; the hermes HelmRelease
+   gains `values.config` and `postRenderers`; new objects (HelmReleases `chudmax-engine`,
+   `chudmax-mcp`, `traefik`, `spire-crds`, `spire`; OCIRepositories `chudmax-engine`,
+   `chudmax-mcp`, `traefik`; HelmRepository `spiffe`). The HelmRelease specs of
+   `chudmax-web`, `flagger`, `loadtester` and `kube-prometheus-stack` are unchanged.
+
+   **Stop** if any diff shows a changed spec on a Gateway, HTTPRoute, NetworkPolicy,
+   ClusterSPIFFEID, Canary or MetricTemplate, or on the chudmax-mcp or chudmax-web
+   release values.
+
+   `flux diff` compares the HelmRelease objects, not what they render. For a release that
+   has no HelmRelease yet it only says "created", so it cannot see a change to the
+   workload. Item 3 covers that.
+
+3. What each adopted plain-Helm release would render, against the live objects.
+   helm-controller adopts a release with no Flux history by running an upgrade, so
+   whatever these values render goes live at once. Render each chart at the pinned
+   version with the values from Git (plus the values Secret where there is one) and diff
+   it server-side as helm-controller would apply it. The rendered files and diffs stay in
+   `~/chudmax-cutover/` and may contain the engine address; do not paste them anywhere.
+
+   ```sh
+   C=k8s/clusters/chudmax; out=~/chudmax-cutover
+   # release namespace chart version HelmRelease-file values-Secret ("-" for none)
+   while read -r rel ns chart ver hr vsec; do
+     yq 'select(.kind == "HelmRelease") | .spec.values // {}' "$hr" > "$out/$rel-git-values.yaml"
+     set -- -f "$out/$rel-git-values.yaml"
+     if [ "$vsec" != - ]; then
+       kubectl -n "$ns" get secret "$vsec" -o jsonpath='{.data.values\.yaml}' | base64 -d > "$out/$rel-secret-values.yaml"
+       set -- -f "$out/$rel-secret-values.yaml" "$@"     # valuesFrom first, inline values win
+     fi
+     case "$chart" in
+       oci://*) helm template "$rel" "$chart" --version "$ver" -n "$ns" --dry-run=server "$@" > "$out/$rel-rendered.yaml" ;;
+       *)       helm template "$rel" "$chart" --repo https://spiffe.github.io/helm-charts-hardened/ --version "$ver" -n "$ns" --dry-run=server "$@" > "$out/$rel-rendered.yaml" ;;
+     esac
+     kubectl diff --server-side --force-conflicts --field-manager=helm-controller -f "$out/$rel-rendered.yaml" > "$out/$rel-rendered.diff"
+     echo "$rel: exit $? ($(wc -l < "$out/$rel-rendered.diff") diff lines)"
+   done <<EOF
+   chudmax-engine chudmax-releases oci://ghcr.io/urmanac/chudmax-engine 0.1.0 $C/apps/chudmax-engine/helmrelease.yaml chudmax-engine-values
+   chudmax-mcp    chudmax-releases oci://ghcr.io/urmanac/chudmax-mcp    0.2.0 $C/apps/chudmax-mcp/helmrelease.yaml    chudmax-mcp-values
+   traefik        flux-system      oci://ghcr.io/urmanac/charts/traefik 43.0.0 $C/infrastructure/controllers/traefik.yaml -
+   spire-crds     spire-crds       spire-crds                           0.6.1 $C/crds/spire-crds.yaml                 -
+   spire          spire-system     spire                                0.30.3 $C/infrastructure/controllers/spire.yaml -
+   EOF
+   ```
+
+   `kubectl diff` exits 0 for no difference and 1 for a difference. Read every non-empty
+   `*-rendered.diff`. Expected: Helm's own labels and annotations, and the `helm.sh/chart`
+   label where the chart digest differs. `--dry-run=server` lets the charts' `lookup`
+   calls read the cluster (the chudmax-mcp NetworkPolicy adds the API server's endpoint
+   IPs that way; without it they show as removed). This is still approximate (chart hooks
+   are not part of the diff), so investigate before dismissing anything else. **Stop** on any change
+   to a pod template (image, args, env, volumes) or to an EndpointSlice address, Service,
+   NetworkPolicy or CRD schema.
+
+## Step 2. Install the Flux Operator once with Helm (changes the cluster)
+
+Extract the values from the HelmRelease so the install and the later adoption agree, then
+install (**changes the cluster**):
+
+```sh
+yq 'select(.kind == "HelmRelease") | .spec.values' \
+  k8s/clusters/chudmax/flux-system/flux-operator.yaml > ~/chudmax-cutover/flux-operator-values.yaml
+helm install flux-operator oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator \
+  --version 0.64.1 --namespace flux-system -f ~/chudmax-cutover/flux-operator-values.yaml
+```
+
+Check (read-only):
+
+```sh
+kubectl -n flux-system rollout status deploy/flux-operator
+kubectl get crd fluxinstances.fluxcd.controlplane.io
+kubectl -n flux-system get pods      # Flux controller pod ages unchanged
+```
+
+Why Helm and not the running helm-controller: the HelmRelease in `flux-operator.yaml` sets
+`serviceAccountName: flux-operator`, so helm-controller impersonates that ServiceAccount.
+It does not exist until the chart is installed, so helm-controller cannot do the first
+install. Helm installs it once; in step 4 helm-controller adopts the release by upgrade,
+the same way it adopts the other hand-installed releases.
+
+Rollback (**changes the cluster**): `helm uninstall flux-operator -n flux-system`. The
+operator CRDs stay (`helm.sh/resource-policy: keep`); Flux is untouched.
+
+## Step 3a. Hand the controllers to the operator, without sync (changes the cluster)
+
+Apply the FluxInstance without `spec.sync` first, so the controller takeover can be checked
+before anything starts reconciling this tree (**changes the cluster**):
+
+```sh
+yq 'del(.spec.sync)' k8s/clusters/chudmax/flux-system/flux-instance.yaml | kubectl apply -f -
+kubectl -n flux-system wait fluxinstance/flux --for=condition=Ready --timeout=10m
+```
+
+Check (read-only):
+
+```sh
+# all seven Deployments rolled once and are Ready; images unchanged from before-flux-deploys.yaml
+kubectl -n flux-system get deploy \
+  -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.template.spec.containers[0].image}{"\n"}{end}'
+kubectl -n flux-system get pods
+# source-watcher kept its SPIFFE wiring
+kubectl -n flux-system get deploy source-watcher -o json | jq '.spec.template.spec |
+  {env: [.containers[0].env[] | select(.name == "SPIFFE_ENDPOINT_SOCKET")],
+   volumes: [.volumes[] | select(.csi.driver == "csi.spiffe.io") | .name],
+   mounts: [.containers[0].volumeMounts[] | select(.name == "spiffe-workload-api")],
+   args: [.containers[0].args[] | select(startswith("--authorized-artifact-client-spiffe-id="))]}'
+# the fetcher re-synced over TLS after the source-watcher restart
+kubectl -n chudmax-releases logs deploy/chudmax-mcp-chudmax-mcp -c fetcher --since=15m
+# no sync objects yet; the old GitRepository and the hand-applied objects are untouched
+kubectl -n flux-system get gitrepositories,kustomizations
+kubectl -n flux-system get deploy source-controller \
+  -o jsonpath='{.metadata.labels.app\.kubernetes\.io/managed-by}'   # flux-operator
+```
+
+Expected: the seven controllers roll once (the operator adds its labels and renders
+`--events-addr` in its own form); the fetcher logs retries during the source-watcher
+restart, then a successful sync. Only `chudmax-mcp` and `chudmax-mcp-push` GitRepositories
+exist and there are no Kustomizations.
+
+Rollback: see [Back to `flux install`](#back-to-flux-install-last-resort). Nothing else
+depends on the operator yet.
+
+## Step 3b. Turn on the sync (changes the cluster)
+
+```sh
+kubectl apply -f k8s/clusters/chudmax/flux-system/flux-instance.yaml
+```
+
+This adds `spec.sync`. `sync.name` defaults to `flux-system` and is immutable from here.
+
+Check (read-only):
+
+```sh
+flux get sources git -n flux-system      # flux-system Ready, revision = main's HEAD
+flux get kustomizations -n flux-system   # flux-system reconciling path k8s/clusters/chudmax
+```
+
+From now on the root Kustomization applies `flux-system/` too, so the FluxInstance and the
+flux-operator HelmRelease are reconciled from Git.
+
+## Step 4. Watch the layers come up (read-only)
+
+```sh
+flux get kustomizations -A --watch
+```
+
+Wait until `crds`, then `infra-controllers` and `monitoring-controllers`, then
+`infra-configs` and `monitoring-configs`, then `apps`, then `apps-canary` are Ready.
+Useful throughout:
+
+```sh
+flux get hr -A
+kubectl get secret -A -l owner=helm \
+  -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STATUS:.metadata.labels.status
+```
+
+Each adopted plain-Helm release gains one revision (a Helm upgrade with an unchanged
+manifest). Check after each layer:
+
+**root (`flux-system`)**: the root Kustomization applies `flux-system/`, so the operator's
+own HelmRelease is adopted here, not in a layer.
+- Release `flux-operator` `v2`, HelmRelease `flux-system/flux-operator` Ready.
+- The flux-operator pod restarted **once** (expected: the chart's `helm.sh/chart` pod label
+  gains a chart digest suffix under helm-controller):
+  `kubectl -n flux-system get pods -l app.kubernetes.io/name=flux-operator`.
+
+**crds**
+- HelmRelease `flux-system/spire-crds` Ready; release `spire-crds` at `v2` in namespace
+  `spire-crds`; `kubectl get crd | grep spire.spiffe.io` unchanged.
+
+**infra-controllers**
+- Releases: `traefik` `v5`, `spire` `v2`; `flagger` and `loadtester` revisions unchanged
+  (`v1`).
+- SPIRE's upgrade hooks ran for the first time on this cluster. The `pre-upgrade` and
+  `post-upgrade` hook Jobs (`spire-server-pre-upgrade`, `spire-server-post-upgrade`)
+  completed: `kubectl get jobs -A | grep spire-server-` shows them `Complete`, or they are
+  gone because the chart's hook-delete policy removed them after success; either way
+  release `spire` `v2` is `deployed`. Then:
+
+  ```sh
+  kubectl get validatingwebhookconfiguration spire-system-spire-controller-manager-webhook \
+    -o jsonpath='{.webhooks[*].failurePolicy}'
+  ```
+
+  must print `Fail`. If it prints `Ignore`, [freeze](#freeze), then restore `Fail` by hand
+  (**changes the cluster**) and find out why the `post-upgrade` Job failed.
+- Traefik pod not restarted (`kubectl -n flux-system get pods -l app.kubernetes.io/name=traefik`).
+  If it was, note the brief ingress blip.
+
+**infra-configs**
+- Gateway `chudmax-gateway` and both HTTPRoutes Accepted:
+  `kubectl -n flux-system get gateway chudmax-gateway`,
+  `kubectl get httproute -A`.
+- The webhook route path equals the Receiver's path (compare without printing either):
+
+  ```sh
+  [ "$(kubectl -n flux-system get httproute flux-webhook-receiver -o jsonpath='{.spec.rules[0].matches[0].path.value}')" = \
+    "$(kubectl -n chudmax-releases get receiver chudmax-repo -o jsonpath='{.status.webhookPath}')" ] && echo match
+  ```
+- `ImageUpdateAutomation chudmax-image-updates` Ready, its last push commit unchanged:
+  `flux get images update -n flux-system`.
+
+**monitoring-controllers / monitoring-configs**
+- `kube-prometheus-stack` revision unchanged (`v3`); node-exporter still off
+  (`kubectl -n monitoring get ds` shows no node-exporter); the engine scrape target is up
+  in Prometheus.
+
+**apps**
+- `chudmax-engine` `v2`, and its EndpointSlice still points at the engine (the same
+  compare as step 0a, without printing either side):
+
+  ```sh
+  [ "$(kubectl -n chudmax-releases get secret chudmax-engine-values -o jsonpath='{.data.values\.yaml}' | base64 -d | yq .endpoint.host)" = \
+    "$(kubectl -n chudmax-releases get endpointslice chudmax-engine-chudmax-engine-endpoints -o jsonpath='{.endpoints[0].addresses[0]}')" ] \
+    && echo match || echo MISMATCH
+  ```
+- `chudmax-mcp` `v5`, and **tickets-mcp is still `0.1.1`** (no version change):
+
+  ```sh
+  kubectl -n chudmax-releases get deploy chudmax-mcp-chudmax-mcp \
+    -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{"\t"}{.image}{"\n"}{end}'
+  ```
+- `chudmax-web`: no new revision expected and no canary triggered. A `+1` revision with an
+  unchanged pod template is **not** a stop condition.
+- `hermes`: one new revision; the pod is **not** restarted (chart 0.1.0 does not read
+  `config`); the PVC carries the keep policy:
+
+  ```sh
+  kubectl -n chudmax-releases get pvc hermes -o jsonpath='{.metadata.annotations.helm\.sh/resource-policy}'   # keep
+  ```
+
+**apps-canary**
+- The Canary's status equals the snapshot from step 0b (`Succeeded`):
+  `kubectl -n chudmax-releases get canary chudmax-web`, compared with
+  `~/chudmax-cutover/before-canary.yaml`. Flagger's status may not count as "Ready" for
+  `wait`, so check the phase directly; `apps-canary` has no dependants.
+
+**End to end**
+- `http://chudmax/mcp` answers (a 401 without the token is correct).
+- The web route on `web.chudmax` answers.
+- A Telegram message to Hermes gets a reply.
+- A push to the data repository triggers the Receiver (`flux get sources git -n chudmax-releases`
+  shows the new revision within seconds).
+
+## Step 5. Soak
+
+Seven days. Daily (read-only):
+
+```sh
+flux get all -A --status-selector ready=false
+```
+
+The soak ends after seven clean days, with at least one image-automation review pull
+request and one Renovate pull request merged and applied. Then, as separate pull requests:
+the follow-up that wires the image-automation values into the releases, then the prune
+pull request (see [Prune policy](#prune-policy)). After the soak, by hand
+(**changes the cluster**): delete the GitRepository `flux-system/chudmax-mcp`; delete the
+ConfigMap `chudmax-releases/chudmax-web-mcp-config-broken` only once
+`kubectl get deploy -A -o json | grep -c mcp-config-broken` prints `0`; optionally delete the
+stale Traefik `v2` release Secret.
+
+---
+
+# Operating the root
+
+## Freeze
+
+Use any time after step 3b to stop all reconciliation. **Order matters.** The operator
+re-applies the root Kustomization on every reconcile and takes field ownership from the
+`flux` manager, so a bare `flux suspend` on the root is expected to be undone within about
+an hour. Disable the operator first.
+
+1. Stop the operator reconciling the FluxInstance (**changes the cluster**):
+
+   ```sh
+   kubectl -n flux-system annotate fluxinstance flux fluxcd.controlplane.io/reconcile=disabled --overwrite
+   ```
+
+2. Suspend the root, then every Kustomization (**changes the cluster**):
+
+   ```sh
+   flux suspend kustomization flux-system -n flux-system
+   flux suspend kustomization --all -n flux-system
+   ```
+
+3. Verify both held (read-only):
+
+   ```sh
+   kubectl -n flux-system get fluxinstance flux -o jsonpath='{.metadata.annotations.fluxcd\.controlplane\.io/reconcile}'   # disabled
+   flux get kustomizations -n flux-system      # every row SUSPENDED True
+   ```
+
+   If the root reconciled between 1 and 2, it may have removed the annotation (the
+   annotation is not in Git); repeat 1 and verify again.
+
+**Unfreeze** in reverse (**changes the cluster**): resume the layers, then the root, then
+re-enable the operator.
+
+```sh
+for k in crds infra-controllers monitoring-controllers infra-configs monitoring-configs apps apps-canary; do
+  flux resume kustomization "$k" -n flux-system
+done
+flux resume kustomization flux-system -n flux-system
+kubectl -n flux-system annotate fluxinstance flux fluxcd.controlplane.io/reconcile-
+```
+
+While every layer has `prune: false`, reverting the merge commit on `main` deletes nothing
+on the cluster.
+
+## One bad HelmRelease
+
+1. Suspend it (**changes the cluster**): `flux suspend hr <name> -n <namespace>`.
+2. If the running release is broken, roll it back from the workstation while it is
+   suspended (**changes the cluster**): find the previous revision in
+   `kubectl get secret -n <storage namespace> -l owner=helm,name=<release>`, then
+   `helm rollback <release> <revision> -n <storage namespace>`. The adopted plain-Helm
+   releases keep their pre-adoption revisions in history.
+3. Fix forward in Git (revert or correct the change), merge, and only then resume
+   (**changes the cluster**): `flux resume hr <name> -n <namespace>`. Resuming before Git
+   is fixed would upgrade the release back to the bad spec.
+
+Storage namespaces: `flux-system` for flux-operator, traefik, flagger and loadtester;
+`spire-crds` for spire-crds; `spire-system` for spire; `monitoring` for
+kube-prometheus-stack; `chudmax-releases` for chudmax-engine, chudmax-mcp, chudmax-web
+and hermes.
+
+## Back to `flux install` (last resort)
+
+Rehearse this on a kind cluster before relying on it.
+
+**Never `kubectl delete fluxinstance flux` while reconcile is enabled**: deleting an
+enabled FluxInstance uninstalls the Flux controllers.
+
+1. [Freeze](#freeze), and confirm the annotation holds.
+2. Confirm the operator logs no reconcile of `flux` after the annotation (read-only):
+   `kubectl -n flux-system logs deploy/flux-operator --since=10m | grep -i fluxinstance`.
+3. Suspend the operator's own HelmRelease so helm-controller does not reinstall it
+   (**changes the cluster**): `flux suspend hr flux-operator -n flux-system`.
+4. Follow the operator's documented uninstall-but-keep-Flux procedure
+   (**changes the cluster**): with the annotation in place, delete the FluxInstance
+   (`kubectl -n flux-system delete fluxinstance flux`), which is expected to leave the
+   controllers running; then `helm uninstall flux-operator -n flux-system`.
+5. Re-take the controllers with the Flux CLI (**changes the cluster**):
+
+   ```sh
+   flux install --version=v2.10.1 \
+     --components-extra=source-watcher,image-reflector-controller,image-automation-controller
+   ```
+
+   then re-apply the source-watcher SPIFFE wiring by hand (the env var, the CSI volume and
+   mount, and the `--authorized-artifact-client-spiffe-id` argument, as in the
+   `spec.kustomize.patches` of `flux-system/flux-instance.yaml`).
+6. The Kustomizations and the flux-operator HelmRelease stay suspended and every workload
+   keeps running. What to do with them next (resume under a new source, or remove the CRs)
+   is a separate, deliberate decision; do not delete anything in a hurry.

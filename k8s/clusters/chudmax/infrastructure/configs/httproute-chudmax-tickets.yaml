@@ -1,0 +1,23 @@
+# The tickets MCP route: Host `chudmax`, PathPrefix /mcp, to the chudmax-mcp
+# Service on :8080. The hostname gate keeps raw-IP and unknown-Host requests
+# away from the server; the server still requires its bearer token.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: chudmax-tickets
+  namespace: chudmax-releases
+spec:
+  parentRefs:
+    - name: chudmax-gateway
+      namespace: flux-system
+      sectionName: web
+  hostnames:
+    - chudmax
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /mcp
+      backendRefs:
+        - name: chudmax-mcp-chudmax-mcp
+          port: 8080

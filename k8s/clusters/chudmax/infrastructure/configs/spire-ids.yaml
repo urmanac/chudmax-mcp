@@ -1,0 +1,32 @@
+# The two SPIFFE identities this cluster mints (the spire chart's default
+# ClusterSPIFFEID is off): source-watcher in flux-system, and every pod in
+# chudmax-releases that carries `spiffe.io/identity: "true"` (the chudmax-mcp
+# chart adds that label only when fetcher.tls.enabled). The className matches
+# the spire release's server class.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: flux-source-watcher
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://chudmax.scratch/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels:
+      app: source-watcher
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: flux-system
+---
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: chudmax-fetcher
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://chudmax.scratch/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels:
+      spiffe.io/identity: "true"
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: chudmax-releases

@@ -1,0 +1,26 @@
+# Layer 1: CRDs and the objects everything else stands on (the release
+# namespace, the SPIFFE chart repository, the spire-crds release).
+#
+# Every layer Kustomization carries prune disabled on itself, so removing a
+# layer from Git orphans it instead of garbage-collecting its inventory, and
+# starts with `prune: false`. Turning prune on is a separate, reviewed change.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: crds
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: crds
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  interval: 1h
+  retryInterval: 2m
+  timeout: 5m
+  prune: false
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./k8s/clusters/chudmax/crds

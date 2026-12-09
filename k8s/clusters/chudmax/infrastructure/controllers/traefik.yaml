@@ -1,0 +1,84 @@
+# Traefik, the Gateway API controller, adopted from the existing `helm install`
+# release (releaseName, targetNamespace and storageNamespace equal live). The
+# chart and image come from the urmanac mirror. Values are exactly the live
+# install's: hostNetwork on :80/:443, the dashboard port bound to loopback,
+# Prometheus metrics with router and service labels, and the chart's own
+# Gateway off (the cluster's Gateway is in infrastructure/configs).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: traefik
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: infrastructure
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/charts/traefik
+  ref:
+    tag: "43.0.0"
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: traefik
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: infrastructure
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  interval: 1h
+  releaseName: traefik
+  targetNamespace: flux-system
+  storageNamespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: traefik
+  values:
+    deployment:
+      dnsPolicy: ClusterFirstWithHostNet
+      podAnnotations:
+        prometheus.io/path: /metrics
+        prometheus.io/port: "9100"
+        prometheus.io/scrape: "true"
+    gateway:
+      enabled: false
+    hostNetwork: true
+    image:
+      registry: ghcr.io
+      repository: urmanac/library/traefik
+      tag: "3.8.0"
+    metrics:
+      prometheus:
+        addRoutersLabels: true
+        addServicesLabels: true
+    podSecurityContext:
+      runAsNonRoot: false
+      runAsUser: 0
+    ports:
+      traefik:
+        hostIP: 127.0.0.1
+        port: 9000
+      web:
+        port: 80
+      websecure:
+        port: 443
+    providers:
+      kubernetesGateway:
+        enabled: true
+    securityContext:
+      capabilities:
+        add:
+          - NET_BIND_SERVICE
+        drop:
+          - ALL
+    service:
+      spec:
+        type: ClusterIP
+    updateStrategy:
+      type: Recreate

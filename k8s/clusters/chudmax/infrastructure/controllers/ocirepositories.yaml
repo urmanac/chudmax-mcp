@@ -1,0 +1,35 @@
+# The flagger and loadtester chart sources (mirrored, exact versions).
+# Deployed copy of `k8s/placement/phase-15b/ocirepositories.yaml`; the kit there is the historical runbook and is not read by the cluster.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: flagger
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/charts/flagger
+  ref:
+    tag: "1.45.0"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: loadtester
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/charts/loadtester
+  ref:
+    tag: "0.39.0"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy

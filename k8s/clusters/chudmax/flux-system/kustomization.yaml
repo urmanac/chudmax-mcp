@@ -1,0 +1,8 @@
+# Flux managing Flux: the Flux Operator (as a HelmRelease, so its chart version
+# is a one-line bump) and the FluxInstance that renders the controllers and the
+# sync back to this directory's parent.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - flux-operator.yaml
+  - flux-instance.yaml

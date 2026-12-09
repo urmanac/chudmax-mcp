@@ -1,0 +1,51 @@
+# Layers 4 and 5: the chudmax releases, then the canary. apps waits only for
+# infra-configs, so a stuck monitoring upgrade does not hold back app delivery
+# or image-automation bumps. apps-canary also waits for monitoring-configs,
+# because the Canary's analysis reads the MetricTemplates. Neither layer has a
+# postBuild, so envsubst never touches Helm values or the Canary's webhooks.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  dependsOn:
+    - name: infra-configs
+  interval: 10m
+  retryInterval: 2m
+  timeout: 15m
+  prune: false
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./k8s/clusters/chudmax/apps
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps-canary
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  dependsOn:
+    - name: apps
+    - name: monitoring-configs
+  interval: 10m
+  retryInterval: 2m
+  timeout: 5m
+  prune: false
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./k8s/clusters/chudmax/apps-canary

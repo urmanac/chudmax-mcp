@@ -1,0 +1,23 @@
+# The Flux webhook route: an exact match on the Receiver's path, to the
+# webhook-receiver Service (notification-controller :9292). The path is not in
+# Git: the infra-configs Kustomization substitutes it from Secret
+# flux-system/chudmax-cluster-vars, key WEBHOOK_PATH, which must equal the
+# Receiver's status.webhookPath.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: flux-webhook-receiver
+  namespace: flux-system
+spec:
+  parentRefs:
+    - name: chudmax-gateway
+      namespace: flux-system
+      sectionName: web
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: "${WEBHOOK_PATH}"
+      backendRefs:
+        - name: webhook-receiver
+          port: 80

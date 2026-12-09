@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The phase-16 install runbook (T-0037): Hermes Agent beside chudmax — release
+# The phase-16 install runbook: Hermes Agent beside chudmax — release
 # `hermes` in chudmax-releases, HERMES_HOME persistent on the k3s default
 # StorageClass (local-path), the API server (:8642) cluster-internal behind a
 # bearer Secret, the provider pointed at the LIVE engine Service, and the
@@ -28,8 +28,12 @@
 #      <STRATA_API_KEY>` (api_key=true). /health is unauthenticated;
 #      /v1/models REQUIRES the bearer and advertises the id
 #      `inkling-2-mini-sq-10` (lowercase, NO `.strata` suffix — that suffix
-#      is the Prometheus-side job shape only). The live preset runs 81920
-#      context, so the 65536 floor fits comfortably.
+#      is the Prometheus-side job shape only). /health reports the engine's
+#      max_context; the seed writes it as model.context_length (step 5b)
+#      unless ENGINE_CONTEXT overrides it. Earlier versions of this kit seeded
+#      a fixed 65536 (ollama_num_ctx + auxiliary.compression.context_length),
+#      which capped Hermes below the engine's real window; the seed now
+#      removes those two keys if it finds them.
 #   4. THE MCP: Service chudmax-mcp-chudmax-mcp:8080/mcp — bearer token from
 #      Secret chudmax-mcp-auth (key `token`). The pod reads the token via the
 #      CHUDMAX_TICKETS_TOKEN env (extraEnv valueFrom → that Secret) and
@@ -78,6 +82,7 @@ SOURCE_NS="${SOURCE_NS:-chudmax-releases}"
 ENGINE_SERVICE="${ENGINE_SERVICE:-chudmax-engine-chudmax-engine}"
 ENGINE_PORT="${ENGINE_PORT:-8080}"
 ENGINE_MODEL="${ENGINE_MODEL:-inkling-2-mini-sq-10}"   # the /v1/models id (`.strata` is the Prometheus-side suffix only)
+ENGINE_CONTEXT="${ENGINE_CONTEXT:-}"   # model.context_length in tokens; empty = the engine's /health max_context
 MCP_SERVICE_NAME="${MCP_SERVICE_NAME:-chudmax-mcp-chudmax-mcp}"
 MCP_PORT="${MCP_PORT:-8080}"
 MCP_AUTH_SECRET="${MCP_AUTH_SECRET:-chudmax-mcp-auth}"
@@ -220,6 +225,26 @@ until kubectl -n "$SOURCE_NS" exec "$POD" -- test -f /opt/data/config.yaml >/dev
 done
 log "stage2 seed landed (config.yaml exists)"
 
+# --- 5b. the context window: ENGINE_CONTEXT, else the engine's /health max_context
+#         (/health is unauthenticated; read from inside the pod, like /v1/models)
+health_out="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD" \
+  -- sh -c "curl -fsS ${ENGINE_URL}/health" 2>&1 || true)"
+health_ctx="$(printf '%s' "$health_out" | grep -oE '"max_context"[[:space:]]*:[[:space:]]*[0-9]+' \
+  | grep -oE '[0-9]+$' | head -n 1 || true)"
+if [ -n "$ENGINE_CONTEXT" ]; then
+  ctx_source="ENGINE_CONTEXT"
+else
+  ENGINE_CONTEXT="$health_ctx"
+  ctx_source="engine /health max_context"
+fi
+case "$ENGINE_CONTEXT" in
+  ''|*[!0-9]*) die "no context window: set ENGINE_CONTEXT=<tokens>, or let the engine's /health report max_context (it reported: ${health_ctx:-nothing})" 3 ;;
+esac
+if [ -n "$health_ctx" ] && [ "$ENGINE_CONTEXT" -gt "$health_ctx" ]; then
+  log "WARNING: ENGINE_CONTEXT=${ENGINE_CONTEXT} is larger than the engine's max_context=${health_ctx}"
+fi
+log "context window: ${ENGINE_CONTEXT} tokens (${ctx_source})"
+
 # --- 6. the seed: one stdin script (the key NEVER rides argv — the reviewer
 #        note: kubectl exec -i via stdin, umask 077 — no kubectl cp) ---------
 SEED_PY="$(cat <<PY
@@ -238,8 +263,13 @@ cfg["model"]["provider"] = "custom"
 cfg["model"]["default"] = "${ENGINE_MODEL}"
 cfg["model"]["base_url"] = "${ENGINE_URL}/v1"
 cfg["model"]["api_key"] = "${STRATA_API_KEY}"
-cfg["model"]["ollama_num_ctx"] = 65536
-cfg.setdefault("auxiliary", {}).setdefault("compression", {})["context_length"] = 65536
+cfg["model"]["context_length"] = ${ENGINE_CONTEXT}
+for k in ("ollama_num_ctx",):
+    if cfg["model"].pop(k, None) is not None:
+        print("removed stale model.%s" % k)
+comp = (cfg.get("auxiliary") or {}).get("compression") or {}
+if comp.pop("context_length", None) is not None:
+    print("removed stale auxiliary.compression.context_length")
 cfg.setdefault("mcp_servers", {})["chudmax-tickets"] = {
     "url": "${MCP_URL}",
     "headers": {"Authorization": "Bearer \${CHUDMAX_TICKETS_TOKEN}"},
@@ -265,7 +295,7 @@ for _ in 1 2 3; do
   sleep 5
 done
 [ -n "$seeded" ] || die "the config seed failed after retries (ruamel.yaml / the venv python missing in the pod?) — see the output above" 3
-log "seeded: model.default=${ENGINE_MODEL} @ ${ENGINE_URL}/v1, mcp_servers.chudmax-tickets=${MCP_URL} (token via \${CHUDMAX_TICKETS_TOKEN}), 65536 ctx floor, HERMES_HOME 0700 + config.yaml 0600 (s6-setuidgid hermes — hermes-owned, not root)"
+log "seeded: model.default=${ENGINE_MODEL} @ ${ENGINE_URL}/v1, mcp_servers.chudmax-tickets=${MCP_URL} (token via \${CHUDMAX_TICKETS_TOKEN}), model.context_length=${ENGINE_CONTEXT}, HERMES_HOME 0700 + config.yaml 0600 (s6-setuidgid hermes — hermes-owned, not root)"
 
 # --- 7. the model-id confirmation (the engine's bearer-gated /v1/models —
 #        through stdin, not argv) ---------------------------------------------
@@ -278,12 +308,6 @@ else
   printf '%s\n' "$models_out" | mask | tail -n 10
   die "ENGINE_MODEL does not match the engine's /v1/models — set ENGINE_MODEL=<a listed id> and re-run" 3
 fi
-
-# the engine /health receipt (unauthenticated): the context window receipt
-health_out="$(timeout 60 kubectl -n "$SOURCE_NS" exec "$POD" \
-  -- sh -c "curl -fsS ${ENGINE_URL}/health" 2>&1 || true)"
-health_ctx="$(printf '%s' "$health_out" | grep -oE '"max_context"[^,}]+' | head -n 1 || true)"
-log "engine /health: ${health_ctx:-<no max_context field — receipt only>}"
 
 # --- 8. the MCP registration gate (the pod's env carries the token) -----------
 mcp_list="$(timeout 90 kubectl -n "$SOURCE_NS" exec "$POD" -- hermes mcp list 2>&1 || true)"

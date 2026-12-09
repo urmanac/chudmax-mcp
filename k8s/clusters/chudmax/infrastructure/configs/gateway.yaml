@@ -1,0 +1,23 @@
+# The Gateway on Traefik's `web` listener (:80), admitting routes from flux-system and chudmax-releases.
+# Deployed copy of `k8s/placement/phase-13/gateway.yaml`; the kit there is the historical runbook and is not read by the cluster.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: chudmax-gateway
+  namespace: flux-system
+spec:
+  gatewayClassName: traefik
+  listeners:
+    - name: web
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - flux-system
+                  - chudmax-releases

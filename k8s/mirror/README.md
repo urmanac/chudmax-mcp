@@ -1,4 +1,4 @@
-# k8s/mirror — the flux mirror (T-0037 phase 10)
+# k8s/mirror — the flux mirror (phase 10)
 
 `flux-mirror.yaml` feeds the org's own GHCR with the third-party charts/images
 the ChudMax stack consumes, so clusters never reach upstream registries at
@@ -35,6 +35,19 @@ dependencies of any fleet install.
 
 Docker Hub (the `urmanac` personal account, registered and owned) is a later
 **secondary destination** — GHCR-only for now (milestone note, 2026-11-26).
+
+## Platform vs add-ons
+
+The platform comes straight from its vendors and is **not** mirrored: the Flux
+Operator chart (`oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator`) and
+image, the Flux controller images (`ghcr.io/fluxcd`), and the SPIRE charts
+(`https://spiffe.github.io/helm-charts-hardened/`). They are what a cluster needs
+before anything else can reconcile, and pulling them from the vendor keeps
+their provenance and upgrade path (Renovate pull requests in
+`k8s/clusters/chudmax/`) exactly upstream's. Add-ons that run on top of the
+platform (Traefik, Flagger, the loadtester, kube-prometheus-stack, the Hermes
+image) are mirrored as listed above. Mirroring the operator chart later would
+still work with Renovate: only the `OCIRepository` URL would change.
 
 ## The house artifacts (NOT mirrored — published by their own repos)
 
