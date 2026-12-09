@@ -11,10 +11,9 @@ to the live kube-prometheus-stack, expose the web through the EXISTING
 ONE live canary **promotion (Succeeded)** and ONE broken-upgrade **rollback
 (Failed)**. Spec: helix-specs `design/tasks/000951_chudmax-k8s-phase-15b/`.
 
-**LIVE-FIRE STATUS (2026-12-02): PENDING** — the coordinator runs the run order
-below on the k3s host from this branch, then pastes the SANITIZED output into
-`receipts.md`. The implementing agent deliberately stops before the final PR
-until those receipts return.
+**LIVE-FIRE STATUS (2026-12-02): PASSED — 100%.** Both legs receipted: the good
+upgrade promoted (`Succeeded`) and the broken upgrade rolled back (`Failed`) with
+the primary restored. See [`receipts.md`](receipts.md).
 
 ## The resolution of "pointing at the live Strata engine"
 
