@@ -395,12 +395,21 @@ rehearsed is described as *expected*.
 
 ## Before you start
 
-- The pull request that adds this tree has merged to `main`. Nothing on the cluster reads
-  `k8s/clusters/chudmax` until step 3b turns on the sync, so the merge alone changes
-  nothing.
-- A workstation with the cluster's kubeconfig and: `kubectl`, `flux` 2.10.x,
-  `flux-operator` CLI, **`helm` v4** (the live releases were installed by Helm 4 with
-  server-side apply, and helm-controller adopts them the same way), `yq` v4, `jq`.
+- The pull request that adds this tree has merged to `main`, and on this cluster the
+  cutover has already run (see the status above) — the steps below are the record of
+  that run, kept runnable for a fresh cluster of the same shape. Nothing on a fresh
+  cluster reads `k8s/clusters/chudmax` until step 3b turns on the sync, so the merge
+  alone changes nothing there.
+- A workstation with the cluster's kubeconfig and these CLIs (versions matter — the
+  live run's findings are folded into the steps below):
+  - `kubectl` matching the cluster's Kubernetes version;
+  - `flux` **v2.10.1**, the pinned distribution version: on this release `flux export`
+    has no `-A` flag and no `source all` group (step 0 works around both);
+  - `flux-operator` CLI **v0.64.1**, the pinned operator release, so
+    `flux-operator build instance` (step 1.1) renders exactly what runs;
+  - **`helm` v4** (the live releases were installed by Helm 4 with
+    server-side apply, and helm-controller adopts them the same way);
+  - `yq` **v4** (the v4 syntax; v3 differs) and `jq`.
 - A checkout of `urmanac/chudmax-mcp` at the merged `main`; run commands from its root.
 - Snapshots go to `~/chudmax-cutover/`, outside every checkout, so nothing from the
   cluster is ever committed by accident.
@@ -414,6 +423,9 @@ for ns in $(kubectl get ns -o jsonpath='{.items[*].metadata.name}'); do
   for k in git oci helm bucket chart; do flux export source $k --all -n $ns; done >> before-sources.yaml
   flux export helmrelease --all -n $ns >> before-hr.yaml
 done
+# the Receiver / ArtifactGenerator / image-automation CRs have no flux export form
+kubectl -n chudmax-releases get receiver,artifactgenerator -o yaml > before-receiver-generator.yaml
+kubectl -n flux-system get imagerepositories,imagepolicies,imageupdateautomations -o yaml > before-image-automation.yaml
 kubectl -n flux-system get deploy -o yaml > before-flux-deploys.yaml
 kubectl get secret -A -l owner=helm \
   -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,STATUS:.metadata.labels.status \
@@ -431,12 +443,17 @@ cluster changed.
 
 ## Step 0a. Create the three new Secrets (changes the cluster)
 
-Write the engine values to a file outside the checkout, with the real address:
+Write the engine values to a file outside the checkout, reading the address from the
+live EndpointSlice — never hand-typed (a typo here would rewrite the EndpointSlice at
+the adoption upgrade and cut Hermes and the web off from the engine; the variable is
+used, never printed):
 
 ```sh
-cat > ~/chudmax-cutover/engine-values.yaml <<'EOF'
+ENGINE_HOST=$(kubectl -n chudmax-releases get endpointslice chudmax-engine-chudmax-engine-endpoints \
+  -o jsonpath='{.endpoints[0].addresses[0]}')
+cat > ~/chudmax-cutover/engine-values.yaml <<EOF
 endpoint:
-  host: <engine address>
+  host: $ENGINE_HOST
 EOF
 ```
 
@@ -470,9 +487,9 @@ kubectl -n flux-system get secret chudmax-cluster-vars -o json | jq '.data | key
 ```
 
 Then check the values against what runs, comparing without printing either side. The
-engine host is typed by hand and nothing else checks it before helm-controller upgrades
-the release; a typo would rewrite the EndpointSlice and cut Hermes and the web off from
-the engine:
+engine host is read from the live EndpointSlice — one source of truth, nothing
+hand-typed — and the compare below still receipts it; step 4 repeats it after the
+adoption in case the address moved between step 0a and step 4:
 
 ```sh
 [ "$(kubectl -n chudmax-releases get secret chudmax-engine-values -o jsonpath='{.data.values\.yaml}' | base64 -d | yq .endpoint.host)" = \
@@ -512,6 +529,23 @@ one deliberate canary run.
    Note the index of `CHUDMAX_ROLLOUT` in `env` (`E`), of the volume `mcp-config-broken`
    in `volumes` (`V`) and of its entry in `volumeMounts` (`M`).
 
+   Also check the primary's MCP surface before spending the canary run (read-only): the
+   hub registers its servers asynchronously, and an `initialize` timeout at boot drops
+   an MCP server for the pod's whole life — the live cutover finding, tracked as #38,
+   which stalled this cluster's own pre-rollout smoke check once already:
+
+   ```sh
+   curl -fsS --max-time 5 http://chudmax-web-primary.chudmax-releases:8080/v1/mcp/tools \
+     | grep -c tickets__   # 7 — the seven tickets tools
+   ```
+
+   (Runs on the k3s host or in any pod with curl; ClusterIPs are reachable from the
+   node.) If the count is not `7`, restart `deploy/chudmax-web-primary`, wait for
+   Ready, and check again before continuing: the pre-rollout smoke compares the
+   primary and canary tool surfaces byte-for-byte
+   (`apps-canary/canary-chudmax-web.yaml`) and would fail on a pod that booted without
+   the tickets server.
+
 2. In **one** JSON patch, remove the env var, the volume and the mount, and replace the
    args with the primary's (**changes the cluster**). One call is one template change, so
    Flagger runs one canary against the final template, not one per edit. The `test`
@@ -535,6 +569,12 @@ one deliberate canary run.
    ```sh
    kubectl -n chudmax-releases get canary chudmax-web -w
    ```
+
+   Flagger refreshes `.status.phase` on its reconcile interval: right after the patch
+   the Canary can still display the previous run's `Failed` (the phase-15b demo) for up
+   to 1 minute before it flips to `Initializing`/`Progressing` — check the phase's
+   `lastTransitionTime` or wait for the phase to move before reading it as this run's
+   result.
 
    It must reach `Succeeded`. If it ends `Failed`, **stop**: Flagger keeps serving the
    primary, which has the good config, and the cutover waits until the web release is

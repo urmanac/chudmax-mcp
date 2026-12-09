@@ -8,8 +8,9 @@ automated tag → review commit → MR → release upgrade → (15b) Flagger can
 promotion. Multi-node Cozystack + MetalLB BGP stay explicitly deferred to
 phase 20+. Spec: helix-specs `design/tasks/000949_chudmax-k8s-phase-18/`.
 
-**LIVE-FIRE STATUS: PENDING** — the coordinator runs the kit on the k3s host
-and returns sanitized receipts (`receipts.md`); the PR opens only after.
+**LIVE-FIRE STATUS (2026-12-02): PASSED — 100%.** The kit ran live against
+`main@0f4d9a49` on the single-node k3s cluster; receipts:
+[`receipts.md`](receipts.md).
 
 ```
 tag push (ghcr.io/urmanac/chudmax/*)
