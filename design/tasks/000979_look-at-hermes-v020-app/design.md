@@ -167,6 +167,44 @@ Docker Hub directly, and the GHCR mirror's v1.0.0 digest is already verified.)
 7. **Deferrals stay deferrals:** MetalLB BGP/multi-node (phase 20+), TLS :443
    (deferred, unowned), Hermes canary (#41, for now).
 
+## Implementation notes (000979 execution)
+
+- This task's PR is the reviewer-approved slice only: clusters README (status + #39
+  runbook fixes), the #28 banners, the top/fetcher README updates, the new
+  `k8s/placement/README.md` index, and the `renovate.json` guard — four commits on
+  `feature/000979-hermes-v020-chart-and`, no direct `main` pushes, `hermes-agent`/
+  `chudmax-web`/LICENSE untouched (sibling tasks own those).
+- OQ answers applied: the Renovate guard is the explicit exclusion (`matchFileNames:
+  [k8s/clusters/chudmax/apps/hermes/ocirepository.yaml]`, `enabled: false`, described
+  as temporary until the v1.0.0 bump PR); #38 is owned by `chudmax-web` (sibling task).
+- Residual flagged for the coordinator (not silently widened): the rule covers only the
+  hermes `ocirepository.yaml`; the hermes IMAGE tag in `apps/hermes/helmrelease.yaml`
+  (v0.23.5, not under the `ghcr.io/urmanac/chudmax/*` disable rule) is still bumpable by
+  Renovate once the mirror carries newer tags — the human never-merge-alone rule covers
+  it; extending `matchFileNames` to the helmrelease is a one-line follow-up if wanted.
+- The runbook's `flux export` replacement uses a per-namespace/per-kind loop over
+  flux-system, chudmax-releases, spire-crds, spire-system, monitoring (sources: git/oci/
+  helm/bucket/chart; helmreleases), plus `kubectl get` snapshots for the Receiver/
+  ArtifactGenerator/image-automation CRs (no `flux export` form exists for those).
+- Engine host: `ENGINE_HOST=$(kubectl ... get endpointslice ... )` + an UNQUOTED heredoc
+  (`<<EOF`, not `<<'EOF'`) so the variable expands; the value is never printed, so the
+  RFC1918 hygiene grep stays clean.
+- The step-0b tools check is `curl http://chudmax-web-primary.chudmax-releases:8080/
+  v1/mcp/tools | grep -c tickets__` (the same compare the cluster's pre-rollout smoke
+  runs, `apps-canary/canary-chudmax-web.yaml`) — 7 expected (#38 drops a server for the
+  pod's life on an `initialize` timeout).
+- Hygiene validated locally with the exact CI patterns (clusters-validate step 8 +
+  placement-validate's grep): RFC1918, bearer, `kind: Secret`, `T-00xx` ticket ids over
+  `k8s/clusters/`, `renovate.json`; RFC1918 over `k8s/placement/`. All PASS. The
+  placement README intentionally contains `T-0037` (the ticket-id grep does not target
+  `k8s/placement/`; existing kit READMEs already do).
+- Chart default image tags (verified in `k8s/chart/chudmax-mcp/values.yaml`): fetcher
+  `0.2.0`, tickets-mcp `0.1.1` — the top README's "published images" bullet now states
+  those, not the two equal tags it claimed before.
+- Gotcha: relative links in `k8s/fetcher/README.md` resolve from `k8s/fetcher/` — the
+  phase-17 receipts path is referenced as plain code text, not a link, to avoid a broken
+  relative target.
+
 ## Learnings for future agents
 
 - The three canonical labels are the only epistemic markers

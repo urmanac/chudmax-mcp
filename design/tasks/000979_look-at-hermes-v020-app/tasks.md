@@ -6,15 +6,28 @@ checklist mirrors its steps 1:1; steps 1–2 are already done. Ownership tags:
 (never pushing directly to `main`); `[coordinator]` = merges to `main`, tags,
 GitHub Release edits, and live `kubectl`/host operations.
 
+## This task's implementation slice (approved reviewer scope, `urmanac/chudmax-mcp` PR)
+
+Sibling sandbox tasks own the other `[sandbox-pr]` slices; this task's branch
+(`feature/000979-hermes-v020-chart-and`) stays strictly inside the files below.
+
+- [x] [sandbox-pr] `k8s/clusters/chudmax/README.md`: status paragraph → the executed initial cutover (2026-12-09 04:23–04:25 UTC, `main@42ac1fb`, 8 Kustomizations + 11 HelmReleases Ready, +1 revision each, zero pod restarts, in step 5 soak)
+- [x] [sandbox-pr] Same file, the #39 runbook fixes: step 0 per-namespace/per-kind export loop + Receiver/ArtifactGenerator/image-automation CR snapshots + non-empty check; CLI prerequisites with versions (`flux` 2.10.1, `flux-operator` 0.64.1, helm v4, yq v4); step 0a engine host read from the live EndpointSlice (no hand-typing); step 0b the 7-ticket-tools pre-check (#38) + the 1-minute stale-`Failed` phase note; step 1.1 `--force-conflicts`; step 1.3 `-n <ns>` + hook-object and SPIRE `failurePolicy: Fail -> Ignore` notes
+- [x] [sandbox-pr] #28: phase-15b + phase-18 stale `LIVE-FIRE STATUS: PENDING` banners → `PASSED — 100% (2026-12-02)` with receipts.md pointers
+- [x] [sandbox-pr] Top-level `README.md` (executed cutover, published image tags 0.2.0/0.1.1, opt-in SPIFFE mTLS, placement kits) and `k8s/fetcher/README.md` ("Deployment wiring (shipped)")
+- [x] [sandbox-pr] New `k8s/placement/README.md` indexing phases 11–18 (purpose, live-fire status, prerequisites)
+- [x] [sandbox-pr] `renovate.json`: the temporary hermes `ocirepository.yaml` `enabled: false` packageRule (answer 1: explicit exclusion)
+- [x] [sandbox-pr] Hygiene: RFC1918, bearer, no-Secret, ticket-id greps over `k8s/clusters/`, `renovate.json`, `k8s/placement/` — all PASS
+
 ## #40 step 3 — cutover soak
 
 - [ ] [coordinator] Turn Renovate ON for `urmanac/chudmax-mcp` (config already validated in CI) — before any Hermes bump
-- [~] [sandbox-pr] Apply the hermes `ref.tag` guard per Open Question 1: document the never-merge-alone rule, or add the Renovate exclusion until the v1.0.0 bump lands (THIS task's PR: the `renovate.json` packageRule; answer 1 chosen: explicit exclusion)
+- [x] [sandbox-pr] Apply the hermes `ref.tag` guard per Open Question 1: document the never-merge-alone rule, or add the Renovate exclusion until the v1.0.0 bump lands (done in THIS task's PR: the `renovate.json` packageRule; answer 1 chosen: explicit exclusion)
 - [ ] [sandbox-pr] Wire `k8s/image-automation/values/` into the `chudmax-mcp` and `chudmax-web` HelmReleases (an active change — the setter file's 0.2.0/0.1.0 tags differ from some chart defaults; verify the rendered result) *(sibling task)*
 - [ ] [coordinator] Merge and apply 1 Renovate PR + 1 image-automation review PR (this finishes the soak)
 - [ ] [coordinator] Delete the legacy `GitRepository flux-system/chudmax-mcp`
-- [ ] [sandbox-pr] Update the `k8s/clusters/chudmax/README.md` status paragraph: cutover executed 2026-12-09 04:23–04:25 UTC at `main@42ac1fb` (8 Kustomizations + 11 HelmReleases Ready, +1 helm revision each, zero pod restarts)
-- [ ] [sandbox-pr] Land the #39 cutover-runbook fixes: the `flux export` empty-snapshot fallback on Flux 2.10.1, `--force-conflicts`, `-n <ns>`, tool prerequisites
+- [x] [sandbox-pr] Update the `k8s/clusters/chudmax/README.md` status paragraph: cutover executed 2026-12-09 04:23–04:25 UTC at `main@42ac1fb` (8 Kustomizations + 11 HelmReleases Ready, +1 helm revision each, zero pod restarts) *(done in this task's slice)*
+- [x] [sandbox-pr] Land the #39 cutover-runbook fixes: the `flux export` empty-snapshot fallback on Flux 2.10.1, `--force-conflicts`, `-n <ns>`, tool prerequisites *(done in this task's slice)*
 
 ## #40 step 4 — licenses (chudmax-mcp#32)
 
@@ -70,6 +83,6 @@ GitHub Release edits, and live `kubectl`/host operations.
 
 ## Parallel hygiene (any time)
 
-- [ ] [sandbox-pr] #28: remove the stale "LIVE-FIRE STATUS: PENDING" headers in the phase-15b and phase-18 READMEs
-- [ ] [sandbox-pr] Fix #38 (MCP server dropped for the pod's life when `initialize` times out at boot) — repo per Open Question 2
+- [x] [sandbox-pr] #28: remove the stale "LIVE-FIRE STATUS: PENDING" headers in the phase-15b and phase-18 READMEs *(done in this task's slice)*
+- [ ] [sandbox-pr] Fix #38 (MCP server dropped for the pod's life when `initialize` times out at boot) — owned by `urmanac/chudmax-web` (answer 2); sibling task
 - [ ] [coordinator] Delete the merged/stale branches at discretion: `feat/hermes-helmrelease`, `chore/canary-kind-opt-in`, `feat/t0039-fetcher-sidecar`, `rehome/t0039-fetcher-sidecar`, `feat/flux-operator-bootstrap`, `fix/mirror-hermes-v1`, and the 10 merged `feature/0008xx–0009xx` branches
