@@ -146,8 +146,12 @@ else
     log "upgrading: (the current chart version did not parse — proceeding) -> ${CHART_VERSION}"
   fi
   if command -v cosign >/dev/null 2>&1; then
-    log "cosign present — verifying the chart package's signature (keyless; the phase-10/12 shape)"
-    run cosign verify "${CHART_REF#oci://}:${CHART_VERSION}" \
+    log "cosign present — verifying the chart package's signature (keyless; identity pinned to the publish.yml workflow)"
+    run cosign verify \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      --certificate-identity-regexp \
+        '^https://github.com/urmanac/chudmax-mcp/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)' \
+      "${CHART_REF#oci://}:${CHART_VERSION}" \
       || die "cosign verify did not pass — STOP and escalate (the receipt says the package is signed)" 2
   else
     log "cosign absent on this host — v0.1.1 is receipted cosign-signed (anonymous pulls verified); verify manually if in doubt"

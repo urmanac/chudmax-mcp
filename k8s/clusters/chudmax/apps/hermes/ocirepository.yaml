@@ -17,6 +17,11 @@ spec:
   url: oci://ghcr.io/urmanac/hermes-agent
   ref:
     tag: "0.1.0"
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: '^https://token\.actions\.githubusercontent\.com$'
+        subject: '^https://github.com/urmanac/hermes-agent/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)'
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
