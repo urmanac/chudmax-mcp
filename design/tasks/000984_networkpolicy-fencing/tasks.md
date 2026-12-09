@@ -8,5 +8,5 @@
 - [x] Verify: `kustomize build --load-restrictor LoadRestrictionsNone` succeeds for every kustomization directory under `k8s/clusters/chudmax/` (root, flux-system, crds, infrastructure/*, apps/* incl. hermes, apps-canary) and for `k8s/monitoring/configs`
 - [x] Verify: `kubeconform -strict -summary` passes on all built outputs
 - [x] Verify hygiene (mirror `clusters-validate.yml` step 8): no RFC1918 literals, no bearer-literal values, no `kind: Secret` manifests, no `T-00xx` ticket ids under `k8s/clusters/`, `qwen` model name only under `k8s/clusters/chudmax/apps/hermes/`
-- [~] Push the feature branch and open the PR against `main` (feature branch ONLY — never push directly to `main`)
+- [x] Push the feature branch and open the PR against `main` (feature branch ONLY — never push directly to `main`)
 - [ ] Post-merge (coordinator, host access): after Flux syncs, confirm web pods Ready + Prometheus web scrape targets UP + Gateway traffic flows; hermes pod Ready (probes) + Telegram polling + engine/tickets-mcp egress working; `helm test hermes` hook denial is the only expected casualty (see requirements.md Open Question 1)
