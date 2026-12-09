@@ -100,3 +100,46 @@ sibling docs PR territory), `docs/RELEASING.md` §5 caveat 2, `renovate.json`,
 `ocirepository.yaml`, `LICENSE`, `placement-validate.yml`, the rehearsal kit
 (`k8s/image-automation/rehearsal/`, `image-automation-rehearse.sh` uses its own
 seeded repo and is unaffected).
+
+## Implementation Notes (learned while implementing)
+
+- The design held exactly as written: all 13 kustomizations under
+  `k8s/clusters/chudmax/` build green with LoadRestrictionsNone (including the
+  parent-relative `files:` paths), the monitoring-precedent nameReference
+  rewrites the hashed names, and both workflows' marker/file checks pass
+  unmodified.
+- Verified locally with the EXACT CI pins (downloaded to /tmp/tools):
+  kustomize v5.8.3, kubeconform v0.6.7, helm v3.16.4, yq v4.44.3, python3.
+  kubeconform strict: 19/19 resources valid across the two app builds + the
+  apps layer. The flux CLI was not installed locally; step 2 (flux build
+  --dry-run) is CI's job — the layers carry no patches, so kustomize build is
+  an equivalent check for them.
+- Rendered tags in the generated ConfigMaps: fetcher 0.2.0, tickets-mcp 0.2.0,
+  web 0.1.0 — exactly the live versions (zero downgrade), proven by `yq` over
+  the built apps layer.
+- Chart-level render proofs (helm template over the network):
+  - `oci://ghcr.io/urmanac/chudmax-mcp` --version 0.2.0 AND 0.1.1 with
+    `values-image-policy.yaml` → `ghcr.io/urmanac/chudmax/fetcher:0.2.0` +
+    `"ghcr.io/urmanac/chudmax/tickets-mcp:0.2.0"`; the web image is NOT
+    rendered (web.image.* inert — as designed).
+  - GOTCHA: the tickets-mcp image renders QUOTED
+    (`image: "ghcr.io/urmanac/chudmax/tickets-mcp:0.2.0"`) while the fetcher
+    renders unquoted — substring greps still match (phase-18's CI relies on
+    this), but anchored `image: ghcr.io/...` patterns miss it.
+  - `oci://ghcr.io/urmanac/chudmax-web` --version 0.1.0 with
+    `values-image-policy-web.yaml` → `image: ghcr.io/urmanac/chudmax/web:0.1.0`
+    (unquoted) — the key-shape fix is proven against the published chart; the
+    same check is now CI-enforced by the new step-6 block, which was also run
+    VERBATIM locally (extracted from the committed workflow).
+- Chart-default downgrade CONFIRMED: `helm template` on the 0.2.0 mcp chart
+  with NO values renders `"ghcr.io/urmanac/chudmax/tickets-mcp:0.1.1"` — the
+  wiring eliminates a real regression the next chart bump would have shipped.
+- Hygiene: RFC1918, bearer-value, Secret-in-Git (source AND rendered), and
+  ticket-ID greps all clean across `k8s/clusters/`, `k8s/image-automation/`,
+  and the workflow.
+- ConfigMap names rendered: `chudmax-mcp-image-values-kgt765d75b`,
+  `chudmax-web-image-values-4m8b8g2b6f` (namespace chudmax-releases); the
+  step-6 regex `-image-values(-[a-z0-9]+)?$` matches the hashed form as
+  anticipated.
+- Commit hygiene: the repo's commit-msg hook enforces conventional commits
+  (types feat/fix/docs/chore/ci/...); subjects should stay ≤ 72 chars.
