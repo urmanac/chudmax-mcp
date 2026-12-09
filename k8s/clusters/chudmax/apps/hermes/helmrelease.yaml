@@ -42,25 +42,14 @@ spec:
     kind: OCIRepository
     name: hermes-agent
     namespace: flux-system
-  # Chart 0.1.0's PVC has no resource-policy: keep. Until chart 0.2.0 (which ships it)
-  # runs here, this post-render patch puts it on the PVC so that no uninstall path
-  # (rename, re-target, `flux delete hr`, install remediation) deletes Hermes' data.
-  postRenderers:
-    - kustomize:
-        patches:
-          - target:
-              kind: PersistentVolumeClaim
-              name: hermes
-            patch: |
-              - op: add
-                path: /metadata/annotations
-                value:
-                  helm.sh/resource-policy: keep
+  # Chart 0.2.0 puts helm.sh/resource-policy: keep on the PVC itself, so no
+  # uninstall path (rename, re-target, `flux delete hr`, install remediation)
+  # deletes Hermes' data.
   values:
     fullnameOverride: hermes
     image:
       repository: ghcr.io/urmanac/nousresearch/hermes-agent
-      tag: v0.23.6  # the last 0.23 release; next is README.md "Upgrading to Hermes v1.0.0"
+      tag: v1.0.0  # see README.md "Upgrading to Hermes v1.0.0"
     apiServer:
       existingSecret: hermes-api-key
     extraEnv:
@@ -88,7 +77,7 @@ spec:
             key: TELEGRAM_HOME_CHANNEL
             optional: true
     # Declarative Hermes config (hermes-agent chart >= 0.2.0: the managed scope at
-    # /etc/hermes-managed). Inert under chart 0.1.0, which ignores it.
+    # /etc/hermes-managed). These keys are pinned: `hermes config set` refuses them.
     # Our private cluster's choice; the public chart default is {}.
     config:
       model:

@@ -296,9 +296,9 @@ docker run --rm -v "$PWD:/usr/src/app" -w /usr/src/app -e LOG_LEVEL=debug \
 
 The extract for this tree finds, with the `flux` manager: the `OCIRepository` tags of
 flux-operator `0.64.1`, chudmax-engine `0.1.0`, chudmax-mcp `0.2.0`, chudmax-web
-`0.1.0`, hermes-agent `0.1.0`, traefik `43.0.0`, flagger `1.45.0` and loadtester
+`0.1.0`, hermes-agent `0.2.0`, traefik `43.0.0`, flagger `1.45.0` and loadtester
 `0.39.0`; the HelmRepository charts spire `0.30.3` and spire-crds `0.6.1`; and the image
-tags in HelmRelease values (hermes-agent `v0.23.6`, traefik `3.8.0`, flagger `1.45.0`,
+tags in HelmRelease values (hermes-agent `v1.0.0`, traefik `3.8.0`, flagger `1.45.0`,
 loadtester `0.39.0`, chudmax web `0.1.0`, the last one disabled by a package rule). With
 the regex manager: `fluxcd/flux2` `2.10.1` in `flux-instance.yaml`. kube-prometheus-stack
 is skipped as an unversioned reference (its `OCIRepository` uses `semver: "69.x"`). Lookups
