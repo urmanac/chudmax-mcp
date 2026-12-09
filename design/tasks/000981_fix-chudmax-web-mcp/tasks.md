@@ -8,12 +8,12 @@
       keys, and the retrying / recovered / gave-up log lines; header comment naming the base SHA
 - [~] Update `web-image/Dockerfile` to a multi-stage build (builder stage: `apt-get install patch`, apply the patch to
       the COPY'd `terminal/`; final stage unchanged: runtime wheels, uid 65532, ENTRYPOINT `python -m serve.server`)
-- [ ] Update `web-image/README.md`: the `cp -r web-image/patches` step for local builds, the patch base-SHA note and
+- [x] Update `web-image/README.md`: the `cp -r web-image/patches` step for local builds, the patch base-SHA note and
       the pin-derivation protocol
-- [ ] Add `web-image/tests/test_mcp_retry.py` with the four deterministic tests (startup failure → recovery without
+- [x] Add `web-image/tests/test_mcp_retry.py` with the four deterministic tests (startup failure → recovery without
       restart; bounded attempts; `close()` stops the retry; lost connection recovers — `127.0.0.1` only, stdlib +
       `serve/mcp_fake_server.py`, fast retry settings)
-- [ ] Update `.github/workflows/publish.yml`: `cp -r web-image/patches` into both build contexts before `podman build`;
+- [~] Update `.github/workflows/publish.yml`: `cp -r web-image/patches` into both build contexts before `podman build`;
       add the pytest step running the tests against a patched scratch checkout
 - [ ] Validate locally: `helm lint`, `helm template`, `kubeconform -strict`; `podman build` the amd64 image (patch
       applies cleanly); run the new test suite
