@@ -1,11 +1,20 @@
-# Additive ingress NetworkPolicy for chudmax-web. The monitoring layer's
-# allow-monitoring-scrape-web selects app.kubernetes.io/name=chudmax-web with
-# policyTypes: [Ingress] and admits only namespace monitoring, which implicitly
-# denies all other ingress (Traefik and the loadtester run in flux-system).
-# This policy admits flux-system -> chudmax-web:8080 so Gateway traffic and
-# Flagger's pre-rollout smoke tests reach the canary and primary pods.
+# Additive ingress NetworkPolicy for chudmax-web, selecting BOTH Flagger pod
+# generations: app.kubernetes.io/name In [chudmax-web, chudmax-web-primary] —
+# the canary pods during a rollout, and the primary pods at rest (Flagger has
+# the canary Deployment scaled to 0 then, so the primary is the only web pod
+# running). The 2026-12-09 cluster audit caught the old name-only selectors
+# matching ZERO pods at rest and leaving the primary unpoliced on :8080.
+#
+# The monitoring layer's allow-monitoring-scrape-web (same selector) admits
+# FOUR peer kinds to :8080 — the monitoring namespace (the scrapes), Traefik
+# pods in any namespace (the Gateway data plane), Flagger pods in any
+# namespace (canary analysis), and same-namespace pods. This policy adds
+# flux-system -> chudmax-web:8080 so Gateway traffic and Flagger's pre-rollout
+# smoke tests reach the canary and primary pods.
+#
 # Deployed copy of k8s/placement/phase-15b/networkpolicy-chudmax-web-canary-ingress.yaml;
-# the kit there is the historical runbook and is not read by the cluster.
+# the kit there is the historical runbook and is not read by the cluster, and
+# its header still shows the pre-audit shape.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -16,8 +25,12 @@ metadata:
     app.kubernetes.io/component: placement
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: chudmax-web
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - chudmax-web
+          - chudmax-web-primary
   policyTypes:
     - Ingress
   ingress:
