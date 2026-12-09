@@ -6,8 +6,9 @@
 #      comes from the live Strata engine (the provider config readback + the
 #      seeded model.context_length checked against the engine's /health
 #      max_context + a non-empty completion).
-#   2. THE MCP TOOL CALL: a non-interactive hermes turn whose transcript shows
-#      the registered tickets tool executing (`mcp_chudmax_tickets_*`).
+#   2. THE MCP TOOL CALL: a non-interactive hermes turn whose output carries
+#      the `origin revision: <ref>@sha1:<40 hex>` line that only the tickets
+#      server's repo_facts tool (`mcp__chudmax_tickets__repo_facts`) returns.
 #   3. THE POD-DELETE PVC SURVIVAL: the marker + the provider config + the MCP
 #      registration all read back on the SAME PV from a brand-new pod.
 #
@@ -177,13 +178,17 @@ log "completion receipt: ${resp_model:-<model field absent>} (the reply is the L
 
 # --- 3. THE MCP TOOL CALL (a model-driven turn through the registered server) --
 log "mcp tool-call proof: one-shot hermes turn asking for the repo_facts tool (budget 240s / 8 turns)"
+# Hermes echoes the prompt before the turn runs, so the prompt must not contain
+# what the gate looks for. The gate is the origin revision line with a full
+# sha1, which only the tool's output carries; the prompt names neither.
 chat_out="$(timeout 300 kubectl -n "$SOURCE_NS" exec "$POD" -- \
-  hermes chat -q "Call the tool mcp_chudmax_tickets_repo_facts from the chudmax-tickets MCP server now, then report its origin field verbatim." \
+  hermes chat -q "Use the repo_facts tool from the chudmax-tickets MCP server now, then copy the line of its output that starts with 'origin revision' verbatim." \
   --run-budget 240 --max-turns 8 2>&1)" \
   || { printf '%s\n' "$chat_out" | mask | tail -n 10; die "the one-shot hermes turn failed (timeout/budget) — see the tail above" 4; }
-printf '%s\n' "$chat_out" | mask | grep -q "mcp_chudmax_tickets" \
-  || { printf '%s\n' "$chat_out" | mask | tail -n 20; die "the transcript shows no mcp_chudmax_tickets_* tool call — the MCP wiring did not execute a tool" 4; }
-log "MCP tool call EXECUTED (the mcp_chudmax_tickets_* name appears in the transcript) — the masked tail:"
+origin_line="$(printf '%s\n' "$chat_out" | mask | grep -oE 'origin revision: *[^ ]+@sha1:[0-9a-f]{40}' | head -n 1 || true)"
+[ -n "$origin_line" ] \
+  || { printf '%s\n' "$chat_out" | mask | tail -n 20; die "the output has no 'origin revision: <ref>@sha1:<40 hex>' line — mcp__chudmax_tickets__repo_facts did not run (or its result never reached the reply)" 4; }
+log "MCP tool call EXECUTED (mcp__chudmax_tickets__repo_facts): ${origin_line} — the masked tail:"
 printf '%s\n' "$chat_out" | mask | tail -n 12
 
 # --- 4. THE POD-DELETE PVC SURVIVAL --------------------------------------------
