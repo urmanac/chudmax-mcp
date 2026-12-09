@@ -1,5 +1,21 @@
+# The chudmax-mcp release: the OCI chart plus the HelmRelease that adopts it.
+# The image-automation setter file (values-image-policy.yaml — image.* = the
+# fetcher, server.image.* = tickets-mcp; its web.image.* keys are inert here)
+# is configMapGenerator'd into the HelmRelease's valuesFrom, so a merged
+# image-automation review commit IS the next helm upgrade's tag input.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ocirepository.yaml
   - helmrelease.yaml
+configMapGenerator:
+  - name: chudmax-mcp-image-values
+    namespace: chudmax-releases
+    files:
+      - values.yaml=../../../../image-automation/values/values-image-policy.yaml
+    options:
+      labels:
+        app.kubernetes.io/part-of: chudmax
+        app.kubernetes.io/component: placement
+configurations:
+  - kustomizeconfig.yaml

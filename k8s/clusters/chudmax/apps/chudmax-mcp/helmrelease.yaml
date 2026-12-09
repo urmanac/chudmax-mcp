@@ -5,9 +5,13 @@
 # it in place).
 #
 # The values (the inline ones plus the Secret below) are exactly the live
-# release's. The image tags come from the chart defaults for now; the
-# close-the-image-loop change wires the image-automation setter file in through
-# valuesFrom.
+# release's. The image tags ride the image-automation setter file
+# (values-image-policy.yaml, configMapGenerator'd into the ConfigMap below):
+# image.* = the fetcher, server.image.* = tickets-mcp (the file's web.image.*
+# keys are inert for this chart), so a merged image-automation review commit is
+# the next helm upgrade's tag input — and the tags never drift to chart
+# defaults (the 0.2.0 chart's server.image.tag default is 0.1.1, below the
+# live tickets-mcp).
 #
 # No credential in this manifest: the server's bearer token is Secret
 # chudmax-mcp-auth (key token), referenced by name.
@@ -37,6 +41,9 @@ spec:
     name: chudmax-mcp
     namespace: flux-system
   valuesFrom:
+    - kind: ConfigMap
+      name: chudmax-mcp-image-values
+      valuesKey: values.yaml
     - kind: Secret
       name: chudmax-mcp-values
       valuesKey: values.yaml

@@ -1,0 +1,11 @@
+# Maps the generated image-values ConfigMap into the HelmRelease's valuesFrom
+# (the content-hash name suffix is rewritten here, and a tag bump changes the
+# hash — the HelmRelease spec moves with it, so helm-controller reconciles
+# immediately). The same shape the monitoring leg uses
+# (k8s/monitoring/controllers/kube-prometheus-stack/kustomizeconfig.yaml).
+nameReference:
+  - kind: ConfigMap
+    version: v1
+    fieldSpecs:
+      - path: spec/valuesFrom/name
+        kind: HelmRelease
