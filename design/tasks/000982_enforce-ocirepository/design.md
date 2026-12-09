@@ -166,3 +166,46 @@ Push to a feature branch; never `main`.
   schemas), `placement-validate` (bash -n + shellcheck + no-cluster fail-fast probes that
   grep the die messages — changing a die message can break phase jobs' greps).
 - `publish.yml` currently uses tag-based action pins; only new jobs must be SHA-pinned.
+
+## Implementation Notes (2026-12-09)
+
+- **Commit series on `feature/000982-enforce-ocirepository`:**
+  1. `feat(clusters): enforce keyless cosign OIDC verification on house OCIRepositories (#34)`
+     — the 4 verify blocks; validated by python yaml.safe_load + a re.match sanity suite
+     (matches `refs/tags/v*` incl. RCs and `refs/heads/main`; rejects other refs).
+  2. `feat(placement): pin cosign verify to the publish.yml OIDC identity in phase-12/14
+     runbooks (#34)` — both scripts pass `bash -n` + shellcheck v0.10.0 (binary downloaded
+     from GitHub releases into /tmp, same URL as CI uses).
+  3. `feat(ci): RC prerelease tags and changelog-driven GitHub releases in publish.yml (#33)`.
+- **Reviewer answers folded in:** OQ1 → workflow-exact regex (as implemented); OQ2 →
+  `phase-15b/ocirepositories.yaml` untouched; create-release appends artifact refs with
+  `>>` (no self-clobbering `>` redirect); SHA pins
+  `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) and
+  `softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3` (v3.0.4) plus job
+  env `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'`.
+- **RC handling:** the tag guard is a runtime `grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'`
+  (a GitHub `on.push.tags` glob cannot express this precisely — trigger stays `v*`, the
+  guard rejects legibly). Chart version may equal `${VER}` or the RC base `${VER%%-rc.*}`;
+  `helm package --version "${VER}"` is unconditional — a no-op for stable/dispatch (Chart
+  version equals VER there), so no extra env var or branching needed in the package step.
+  Tested: `v0.2.0-rc.1` over Chart `0.2.0` passes; `v0.2.1-rc.1` over `0.2.0` dies (base
+  mismatch); beta tags and malformed tags die at the guard.
+- **Gotcha (found by test):** `awk -v tag "${TAG}"` is invalid — mawk/gawk need one
+  `var=value` argument (`-v tag="${TAG}"`); the first implementation errored
+  "improper assignment: -v tag" and was fixed before commit.
+- **Gotcha (found by YAML parse):** a GitHub step `name:` containing `: ` (colon-space)
+  breaks plain-scalar YAML ("mapping values are not allowed here") — use an em-dash
+  (the file's existing style) instead of a colon in step names.
+- **Changelog extraction:** literal `index($0, "## [" tag "]") == 1` (the closing `]` makes
+  it exact — `## [v0.2.0.1]` cannot false-match `v0.2.0`); RC tags fall back to
+  `## [Unreleased]`; verified against the real CHANGELOG.md (v0.2.0 → 10 bullets, RC →
+  48-line Unreleased fallback, `v9.9.9` → legible death). Test script saved at
+  `design/tasks/000982_enforce-ocirepository/test-release-notes.sh`.
+- **cosign absent in sandbox** → the four pinned-tag smoke verifications are a coordinator
+  pre-merge gate (reviewer confirmed). Everything checkable locally was checked: YAML parse
+  (all 5 files), bash -n, shellcheck v0.10.0 on both scripts, functional bash tests of the
+  guard/RC logic and the extraction/append flow, and a re.match suite for the four subjects.
+- Shellcheck of workflow run blocks in isolation produces only inherent false positives
+  (SC2148 no shebang, SC2296 on `${{ }}`, SC2016 on intentional printf formats, pre-existing
+  SC2086/SC2015 infos in the old steps); the new blocks add no real findings — and CI does
+  not shellcheck workflow files at all (only the k8s/placement scripts).
