@@ -79,17 +79,23 @@ so the git commit stays visible even though `revision` above is the content hash
 `<root>/current/artifact.json` (and the files beside it) through the symlink
 every time it is asked; nothing restarts.
 
-## Deployment wiring (next steps)
+## Deployment wiring (shipped)
 
 - The pod's chart mounts the shared volume, manifests the namespaced Role
   (`get`, `watch` on the one ExternalArtifact), and the NetworkPolicies that
-  admit the sidecar to source-controller only.
+  admit the sidecar to source-controller only — all live on the cluster.
 - The core is agnostic about which Flux source made the artifact - the
   GitRepository's own (narrowed by its `ignore` rule) or a generated one; it
   unpacks whatever tarball the ExternalArtifact points at. Phase 4 chose the
   generated one: source-watcher's ArtifactGenerator over the narrowed set,
-  manifests in `k8s/repo-sync/` (the ignore-rule fallback is documented there).
+  manifests in `k8s/repo-sync/` (the ignore-rule fallback is documented there) —
+  live since phase 12 and carried by the cluster tree (`apps/repo-sync/`).
 - The unit tests use a fake client and real HTTP for the tarball; the
-  field-selector watch against a real API server is rehearsed on a cluster.
-- mTLS (Flux 2.10): the opt-in `--mtls` path above ships in phase 17; without
-  the flag ArchiveFetcher runs plain, as always.
+  field-selector watch against a real API server went live in phase 12 (its
+  receipts cover the pod-mode watch and the resync/reconnect path).
+- mTLS: the opt-in `--mtls` path above shipped in phase 17 and is live-fired —
+  the authorized fetcher synced over TLS 1.3 SPIFFE mTLS and an SVID-less pod
+  was refused at the handshake (`k8s/placement/phase-17/receipts.md`). Without
+  the flag ArchiveFetcher runs plain, as always. The chart wires it through the
+  opt-in `fetcher.tls.*` values (off by default), and the cluster tree's
+  FluxInstance carries the source-watcher SPIFFE workload-API patch.
