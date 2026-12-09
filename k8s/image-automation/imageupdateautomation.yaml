@@ -11,9 +11,10 @@
 # Mechanics (Flux docs, image.toolkit.fluxcd.io/v1):
 #   - checkout defaults to the GitRepository's ref (main of urmanac/chudmax-mcp);
 #   - the Setters strategy rewrites the lines carrying the
-#     `# {"$imagepolicy": ...}` markers under update.path — the values file
-#     values-image-policy.yaml (the :name/:tag marker forms, one pair per
-#     policy — the Flux HelmRelease-values shape, no combined-ref surgery);
+#     `# {"$imagepolicy": ...}` markers under update.path — the values files
+#     values-image-policy.yaml AND values-image-policy-web.yaml (the
+#     :name/:tag marker forms, one pair per policy — the Flux
+#     HelmRelease-values shape, no combined-ref surgery);
 #   - the commit lands on git.push.branch, which the controller (re)creates
 #     from the checkout branch and OVERWRITES each run (the default
 #     GitForcePushBranch gate; GitAllBranchReferences=true is the v2.10.1
@@ -43,6 +44,7 @@ spec:
   update:
     strategy: Setters
     # Scoped strictly to the dedicated values/ directory so the recursive
-    # Setters walker rewrites ONLY values/values-image-policy.yaml and never
+    # Setters walker rewrites ONLY the marker-bearing files under values/
+    # (values-image-policy.yaml and values-image-policy-web.yaml) and never
     # touches k8s/image-automation/rehearsal/values-fixture.yaml (T-0042).
     path: ./k8s/image-automation/values

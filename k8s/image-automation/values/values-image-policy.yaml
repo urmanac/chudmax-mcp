@@ -6,11 +6,15 @@
 #      resolution — the :name and :tag marker forms (the Flux HelmRelease-values
 #      shape: repository and tag are separate keys, each rewritten in place;
 #      the full-ref single-line form needs no chart surgery here).
-#   2. VALUES: the release leg consumes it with `-f` — the merged review
-#      commit IS the next helm upgrade's tag input. Consumers by release:
-#      the mcp release reads image.* (fetcher) + server.image.* (tickets-mcp);
-#      the umbrella/web release reads web.image.* — each consumer ignores the
-#      other's keys (helm keeps unknown values).
+#   2. VALUES: the release leg consumes it through generated ConfigMaps (the
+#      apps' kustomizations configMapGenerator it into the HelmReleases'
+#      valuesFrom) — the merged review commit IS the next helm upgrade's tag
+#      input. Consumers by release: the mcp release reads image.* (fetcher) +
+#      server.image.* (tickets-mcp) from THIS file; the web release reads the
+#      SIBLING values-image-policy-web.yaml (top-level image.* — the standalone
+#      web chart's shape; feeding it THIS file would hand it the fetcher's
+#      image key) — each consumer ignores the other's keys (helm keeps
+#      unknown values).
 #
 # The initial values mirror the LIVE tags at the phase-18 wiring (fetcher and
 # tickets-mcp 0.1.0 per the phase-12 receipt: "the pod went 2/2 Running
