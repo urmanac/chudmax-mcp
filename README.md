@@ -8,7 +8,10 @@ pattern, the layout, how upgrades are meant to arrive (Renovate pull requests fo
 Flux, the Flux Operator and third-party charts, once Renovate is turned on for this
 repository; image-automation review pull requests for our own images, once the
 releases read the image-automation values) and the runbook. The umbrella chart
-stays for plain-Helm users.
+stays for plain-Helm users. The placement kits under
+[`k8s/placement/`](k8s/placement/) are the historical runbooks of how each piece
+first went live (phases 11–18, indexed in that directory's README); the cluster
+does not read them.
 
 The MCP pod is the artifact-fetcher sidecar plus the published canonical ticket
 server, and this repo ships the chart that runs both.
@@ -36,6 +39,8 @@ third-party dependencies are mirrored by [`k8s/mirror/`](k8s/mirror/). No git co
     the pod's Role allows (`get`, `watch`) at startup, then watch it; re-reads
     every minute as a fallback and reconnects when the stream drops. An
     artifact that does not exist yet (a fresh install) is waited for, not fatal.
+    An opt-in SPIFFE mTLS mode (`--mtls`, phase 17, live-fired) presents the pod's
+    X.509-SVID to Flux's source-watcher; see [`k8s/fetcher/README.md`](k8s/fetcher/README.md).
 - **The published ticket server** — [`k8s/tickets-mcp/`](k8s/tickets-mcp/):
   the canonical tickets-mcp itself, published byte-exact from the source-of-truth
   repo (where the real data stays private): the seven read-only tools over stdio
@@ -77,18 +82,18 @@ Two things a fresh install does not have yet:
   the manifests live in `k8s/repo-sync/`. Until it exists, the fetcher
   container WAITS (logging and retrying every resync period — it does not
   crash-loop) and self-heals once the artifact appears.
-- **The published images.** The default tags
-  `ghcr.io/urmanac/chudmax/fetcher:0.1.0` and
-  `ghcr.io/urmanac/chudmax/tickets-mcp:0.1.0` are published by this repo's CI
-  on a `v<semver>` tag (multi-arch manifest lists, cosign-signed keylessly,
-  public GHCR packages — anonymous pulls). Build them yourself meanwhile:
+- **The published images.** The chart's default tags
+  `ghcr.io/urmanac/chudmax/fetcher:0.2.0` and
+  `ghcr.io/urmanac/chudmax/tickets-mcp:0.1.1` are published by this repo's CI on
+  `v<semver>` tags (multi-arch manifest lists, cosign-signed keylessly,
+  anonymous GHCR pulls). Build them yourself meanwhile:
 
   ```
   podman build --platform linux/amd64,linux/arm64 \
-    --manifest ghcr.io/urmanac/chudmax/fetcher:0.1.0 \
+    --manifest ghcr.io/urmanac/chudmax/fetcher:0.2.0 \
     -f k8s/image/Dockerfile k8s
   podman build --platform linux/amd64,linux/arm64 \
-    --manifest ghcr.io/urmanac/chudmax/tickets-mcp:0.1.0 \
+    --manifest ghcr.io/urmanac/chudmax/tickets-mcp:0.2.0 \
     -f k8s/tickets-mcp/Dockerfile k8s/tickets-mcp
   ```
 
