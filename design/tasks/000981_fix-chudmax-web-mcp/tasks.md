@@ -1,12 +1,12 @@
 # Implementation Tasks: MCP Reconnect Retry with Backoff in chudmax-web
 
-- [~] Create a feature branch in `/home/retro/work/chudmax-web` (never commit to or push `main`)
-- [ ] Write `web-image/patches/0001-mcp-retry.patch` against `terminal/serve/mcp.py` @ `de34ebaa`: one daemon retry
+- [x] Create a feature branch in `/home/retro/work/chudmax-web` (never commit to or push `main`)
+- [x] Write `web-image/patches/0001-mcp-retry.patch` against `terminal/serve/mcp.py` @ `de34ebaa`: one daemon retry
       thread per server (spawned on a failed initial start and on a failed lazy restart in `call()`; exponential
       backoff `retry_initial_s` 5 → `retry_max_s` 60; window `retry_window_s` 1800; also re-attempts `stopped`
       servers; `close()` stops it; single live loop per server), `DEFAULTS` + `settings_from` validation for the three
       keys, and the retrying / recovered / gave-up log lines; header comment naming the base SHA
-- [ ] Update `web-image/Dockerfile` to a multi-stage build (builder stage: `apt-get install patch`, apply the patch to
+- [~] Update `web-image/Dockerfile` to a multi-stage build (builder stage: `apt-get install patch`, apply the patch to
       the COPY'd `terminal/`; final stage unchanged: runtime wheels, uid 65532, ENTRYPOINT `python -m serve.server`)
 - [ ] Update `web-image/README.md`: the `cp -r web-image/patches` step for local builds, the patch base-SHA note and
       the pin-derivation protocol
