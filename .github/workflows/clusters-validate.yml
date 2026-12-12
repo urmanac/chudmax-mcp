@@ -173,12 +173,21 @@ jobs:
           [ "$(yq ea "[$sw | .spec.template.spec.containers[0].args[] | select(test(\"^--authorized-artifact-client-spiffe-id=\"))] | length" "$OUT/fi.yaml")" = 1 ] \
             || { echo "source-watcher needs exactly one --authorized-artifact-client-spiffe-id"; exit 1; }
 
+          # kustomize-controller and helm-controller: the operator's ExternalArtifact
+          # gate is kept (repeated --feature-gates flags merge), plus our tuning.
+          for c in kustomize-controller helm-controller; do
+            args="$(yq -N "select(.kind == \"Deployment\" and .metadata.name == \"$c\") | .spec.template.spec.containers[0].args[]" "$OUT/fi.yaml")"
+            for want in --feature-gates=ExternalArtifact=true --feature-gates=CancelHealthCheckOnNewRevision=true --requeue-dependency=5s; do
+              printf '%s\n' "$args" | grep -qxF -- "$want" || { echo "$c is missing $want"; exit 1; }
+            done
+          done
+
           yq 'select(.kind == "Kustomization" and .metadata.name == "flux-system")' "$OUT/fi.yaml" > "$OUT/sync-ks.yaml"
           p="$(yq '.spec.path' "$OUT/sync-ks.yaml")"
           [ "${p#./}" = "$ROOT" ] || { echo "sync Kustomization path is '$p', want $ROOT"; exit 1; }
           u="$(yq -N 'select(.kind == "GitRepository" and .metadata.name == "flux-system") | .spec.url' "$OUT/fi.yaml")"
           [ "$u" = "https://github.com/urmanac/chudmax-mcp" ] || { echo "sync GitRepository url is '$u'"; exit 1; }
-          echo "FluxInstance OK: 7 controllers, source-watcher SPIFFE patch intact, sync -> $ROOT"
+          echo "FluxInstance OK: 7 controllers, source-watcher SPIFFE patch intact, kustomize/helm-controller tuning present, sync -> $ROOT"
 
       - name: 2b. the whole tree builds recursively from the operator's sync Kustomization
         run: |

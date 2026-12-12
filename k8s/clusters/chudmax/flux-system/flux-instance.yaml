@@ -10,6 +10,18 @@
 # chudmax-mcp fetcher). It is not `spec.spiffe.mtls`, which would switch mTLS on
 # for every controller.
 #
+# The second patch tunes kustomize-controller and helm-controller the same way:
+# - CancelHealthCheckOnNewRevision: a health check still waiting on a broken
+#   rollout is abandoned when a new revision (or, for helm-controller, any new
+#   reconcile request) arrives, so a fix pushed to Git applies at once instead of
+#   after the timeout.
+# - --requeue-dependency=5s (default 30s): how often an object whose dependsOn is
+#   not Ready checks again. The controllers do not watch each other's objects, so
+#   this interval is the whole wait between layers (crds -> infra-controllers ->
+#   infra-configs -> apps -> apps-canary). Each check is a cache read.
+# A second --feature-gates flag merges with the one the operator renders
+# (ExternalArtifact=true); it does not replace it.
+#
 # Prune disabled: removing this file from Git must never uninstall Flux.
 apiVersion: fluxcd.controlplane.io/v1
 kind: FluxInstance
@@ -68,6 +80,16 @@ spec:
               name: spiffe-workload-api
               mountPath: /spiffe-workload-api
               readOnly: true
+      - target:
+          kind: Deployment
+          name: "(kustomize|helm)-controller"
+        patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --feature-gates=CancelHealthCheckOnNewRevision=true
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --requeue-dependency=5s
   sync:
     kind: GitRepository
     url: https://github.com/urmanac/chudmax-mcp
