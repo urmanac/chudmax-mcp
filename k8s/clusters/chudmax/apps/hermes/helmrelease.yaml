@@ -82,6 +82,6 @@ spec:
     config:
       model:
         provider: custom
-        default: qwen4-35b-a3b-gsq-rco-iq3_xxs
+        default: qwen4-35b-a3b-ud-q8_k_xl
         base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
         context_length: 262144
