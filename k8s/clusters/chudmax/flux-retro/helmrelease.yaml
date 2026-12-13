@@ -18,9 +18,11 @@
 #                          this cluster flux-retro can therefore write through
 #                          exactly one: podinfo/chudmax-mcp-podinfo.
 #
-# flux-retro reads Deployments, Kustomizations and GitRepositories in every
-# namespace and shows them. It changes a workload only when that workload is
-# annotated for it, and it can commit only where the line above lets it.
+# flux-retro reads Deployments, Kustomizations, GitRepositories, HelmReleases,
+# OCIRepositories and the FluxInstance in every namespace and shows them. It
+# changes a workload only when that workload is annotated for it, and it can
+# commit only where the line above lets it. So the Flux row and the charts of
+# this cluster are shown and cannot be changed: their lines are on `main`.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
