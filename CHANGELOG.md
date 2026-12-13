@@ -45,9 +45,12 @@ promotion, and minor-release blog policy.
   `http://flux-retro.chudmax` by an `HTTPRoute` the chart renders, in LAN mode (no
   sign-in); the Gateway now admits the `flux-retro` namespace. It also brings a Podinfo
   fixture in the `podinfo` namespace, applied from the branch `flux-retro/podinfo` through
-  its own `GitRepository` and push key, by a Kustomization that can act only in that
-  namespace: the one workload flux-retro can write to. `clusters-validate` knows the
-  eighth layer, its release and its namespaces.
+  its own `GitRepository` and push key, by a Kustomization that runs as a service account
+  limited to that namespace: the workloads flux-retro can write to. The fixture is Podinfo
+  twice, a plain Deployment and a HelmRelease of the Podinfo chart (`podinfo-chart`, for
+  flux-retro 0.1.0, which automates image tags in HelmRelease values). The service account
+  is a fence for plain manifests only; the README says where it stops. `clusters-validate`
+  knows the eighth layer, its release and its namespaces.
 
 ### Changed
 - **The cluster runs from `k8s/clusters/chudmax/`** since 2026-12-09. The cutover adopted
