@@ -14,7 +14,7 @@ spec:
   interval: 1h
   url: oci://ghcr.io/kingdonb/flux-retro/chart
   ref:
-    tag: "0.0.2-rc.1"
+    tag: "0.0.2-rc.2"
   layerSelector:
     mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
     operation: copy
