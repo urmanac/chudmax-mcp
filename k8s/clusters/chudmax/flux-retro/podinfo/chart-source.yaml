@@ -13,7 +13,7 @@ spec:
   interval: 1h
   url: oci://ghcr.io/stefanprodan/charts/podinfo
   ref:
-    tag: "6.17.0" # {"$imagepolicy": "podinfo:podinfo-chart.chart:tag"}
+    tag: "7.0.0" # {"$imagepolicy": "podinfo:podinfo-chart.chart:tag"}
   layerSelector:
     mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
     operation: copy
