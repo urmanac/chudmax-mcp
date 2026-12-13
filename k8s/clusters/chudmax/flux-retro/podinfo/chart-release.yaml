@@ -18,9 +18,6 @@ metadata:
   namespace: podinfo
   labels:
     app.kubernetes.io/name: podinfo-chart
-  annotations:
-    image-automation.fluxcd.io/automated: "false"
-    image-automation.fluxcd.io/policy: "semver:^6.0.0"
 spec:
   interval: 1h
   timeout: 2m
