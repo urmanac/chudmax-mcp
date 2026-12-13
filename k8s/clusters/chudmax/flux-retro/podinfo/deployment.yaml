@@ -23,7 +23,7 @@ spec:
     spec:
       containers:
         - name: podinfod
-          image: ghcr.io/stefanprodan/podinfo:6.15.0 # {"$imagepolicy": "podinfo:podinfo-podinfod"}
+          image: ghcr.io/stefanprodan/podinfo:7.0.0 # {"$imagepolicy": "podinfo:podinfo-podinfod"}
           command:
             - ./podinfo
             - --port=9898
