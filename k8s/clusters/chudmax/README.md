@@ -157,6 +157,11 @@ k8s/clusters/chudmax/
     ├── podinfo-source.yaml       # GitRepository podinfo/chudmax-mcp-podinfo (branch flux-retro/podinfo)
     ├── podinfo-kustomization.yaml    # ServiceAccount, RoleBinding, Flux Kustomization podinfo/podinfo
     └── podinfo/                  # the fixture's manifests: applied from that branch, not from main
+        ├── kustomization.yaml
+        ├── deployment.yaml       # Deployment podinfo/podinfo (plain manifests)
+        ├── service.yaml
+        ├── chart-source.yaml     # OCIRepository podinfo/podinfo-chart
+        └── chart-release.yaml    # HelmRelease podinfo/podinfo-chart (runs as podinfo-deployer)
 ```
 
 Every directory under `crds/`, `infrastructure/`, `apps/`, `apps-canary/` and `flux-retro/` builds with
@@ -364,9 +369,12 @@ runs and what is available. It is served at `http://flux-retro.chudmax` through 
 Gateway, in LAN mode: no sign-in, one shared user. The name must resolve to the node on
 the home network; nothing here is reachable from outside it.
 
-It changes Deployments that a Flux Kustomization applies from plain manifests. Every
-workload of ours comes from a HelmRelease, which it shows and cannot change. So the layer
-brings a fixture: Podinfo, in the `podinfo` namespace.
+It changes Deployments that a Flux Kustomization applies from plain manifests and, from
+0.1.0, image tags in the values of a HelmRelease that a Flux Kustomization applies. Either
+way it commits to the branch that Kustomization reads. Every workload of ours comes from
+`main`, which takes changes only by pull request, so it shows them and cannot change them.
+So the layer brings a fixture in the `podinfo` namespace: Podinfo twice, as a plain
+Deployment (`podinfo`) and as a HelmRelease of the Podinfo chart (`podinfo-chart`).
 
 ### Which GitRepository
 
@@ -392,10 +400,22 @@ so it could not push through a `flux-system` source even if a Kustomization name
 `flux-retro/podinfo` is cut from `main` and then belongs to the fixture: flux-retro and
 image-automation-controller commit to `k8s/clusters/chudmax/flux-retro/podinfo/` on it
 (annotations, markers, tags), and the cluster deploys that directory from it with no pull
-request. That is deliberate, and it is fenced: the Kustomization runs as the service
-account `podinfo-deployer`, which may edit the `podinfo` namespace and nothing else.
+request. That is deliberate. The Kustomization runs as the service account
+`podinfo-deployer`, which may edit the `podinfo` namespace and nothing else, so a plain
+manifest on the branch cannot reach outside it.
 No workflow runs on that branch. It is never merged back; the copy of the directory on
-`main` is the seed and what CI checks.
+`main` is the seed and what CI checks. A change to the seed reaches the cluster when
+`main` is merged into the branch (a merge, not a force push: flux-retro's commits stay).
+
+**The fence has a gap.** `edit` on this cluster includes Flux's own kinds. A HelmRelease,
+Flux Kustomization or ResourceSet created in `podinfo` without `serviceAccountName` is
+carried out by its controller with the controller's own account, which may do anything on
+the cluster. The fixture's HelmRelease sets `serviceAccountName: podinfo-deployer`, but
+nothing makes a later commit to the branch keep that line. Whoever can push to the branch
+can therefore reach the whole cluster: the repository's writers, and the deploy key
+flux-retro holds. Closing it needs either a default service account for the Flux
+controllers (`cluster.multitenant` in the FluxInstance, which changes every release on the
+cluster) or an admission policy on the `podinfo` namespace; neither is in place.
 
 ### Bringing it up
 
@@ -442,7 +462,7 @@ else is affected.
 
    ```sh
    flux get sources git -n podinfo && flux get kustomizations -n podinfo
-   kubectl -n podinfo get deployment podinfo
+   kubectl -n podinfo get deployment podinfo podinfo-chart
    ```
 
 ### Taking it away

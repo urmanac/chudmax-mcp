@@ -1,0 +1,17 @@
+# The Podinfo chart, for the fixture's second copy of Podinfo (see
+# chart-release.yaml). Exact-version pin, like every chart on this cluster.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: podinfo-chart
+  namespace: podinfo
+  labels:
+    app.kubernetes.io/name: podinfo-chart
+spec:
+  interval: 1h
+  url: oci://ghcr.io/stefanprodan/charts/podinfo
+  ref:
+    tag: "7.0.0"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy

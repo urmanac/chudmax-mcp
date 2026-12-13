@@ -1,6 +1,8 @@
 # The flux-retro chart. Exact-version pin; Renovate's flux manager proposes
 # bumps. The chart's appVersion is the image tag, so this one pin decides both.
 # No `verify`: flux-retro's chart is not signed, unlike our own.
+#
+# 0.1.0-rc.1 is a release candidate, here to be tried before 0.1.0 is cut.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -13,7 +15,7 @@ spec:
   interval: 1h
   url: oci://ghcr.io/kingdonb/flux-retro/chart
   ref:
-    tag: "0.0.2"
+    tag: "0.1.0-rc.1"
   layerSelector:
     mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
     operation: copy
