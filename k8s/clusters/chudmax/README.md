@@ -114,6 +114,7 @@ k8s/clusters/chudmax/
 ├── infrastructure.yaml           # Flux Kustomizations infra-controllers, monitoring-controllers,
 │                                 #   infra-configs, monitoring-configs
 ├── apps.yaml                     # Flux Kustomizations apps, apps-canary
+├── flux-retro.yaml               # Flux Kustomization flux-retro
 ├── crds/
 │   ├── kustomization.yaml
 │   ├── namespaces.yaml           # Namespace chudmax-releases
@@ -144,21 +145,30 @@ k8s/clusters/chudmax/
 │   ├── hermes/                   # OCIRepository hermes-agent + HelmRelease chudmax-releases/hermes
 │   └── repo-sync/
 │       └── kustomization.yaml    # applies k8s/repo-sync/ files by path (see "What this tree does not manage")
-└── apps-canary/
+├── apps-canary/
+│   ├── kustomization.yaml
+│   ├── canary-chudmax-web.yaml   # Canary chudmax-releases/chudmax-web
+│   └── networkpolicy-chudmax-web-canary-ingress.yaml
+└── flux-retro/                   # see "flux-retro and the Podinfo fixture"
     ├── kustomization.yaml
-    ├── canary-chudmax-web.yaml   # Canary chudmax-releases/chudmax-web
-    └── networkpolicy-chudmax-web-canary-ingress.yaml
+    ├── namespaces.yaml           # Namespaces flux-retro, podinfo
+    ├── ocirepository.yaml        # OCIRepository flux-system/flux-retro
+    ├── helmrelease.yaml          # HelmRelease flux-retro/flux-retro (route + LAN mode)
+    ├── podinfo-source.yaml       # GitRepository podinfo/chudmax-mcp-podinfo (branch flux-retro/podinfo)
+    ├── podinfo-kustomization.yaml    # ServiceAccount, RoleBinding, Flux Kustomization podinfo/podinfo
+    └── podinfo/                  # the fixture's manifests: applied from that branch, not from main
 ```
 
-Every directory under `crds/`, `infrastructure/`, `apps/` and `apps-canary/` builds with
+Every directory under `crds/`, `infrastructure/`, `apps/`, `apps-canary/` and `flux-retro/` builds with
 `kustomize build --load-restrictor LoadRestrictionsNone <dir>`; the `clusters-validate`
 workflow runs that and the Flux builds on every pull request that touches this tree.
 
 ## Layers
 
 The operator creates the root Flux Kustomization `flux-system/flux-system`, which applies
-this directory. That applies `flux-system/` (the operator and the FluxInstance) and seven
-layer Kustomizations, all in `flux-system`:
+this directory. That applies `flux-system/` (the operator and the FluxInstance) and eight
+layer Kustomizations, all in `flux-system`: the seven of the cutover, and `flux-retro`
+beside them.
 
 | Kustomization | Path | dependsOn |
 |---|---|---|
@@ -169,6 +179,7 @@ layer Kustomizations, all in `flux-system`:
 | `monitoring-configs` | `./k8s/monitoring/configs` | `monitoring-controllers`, `infra-controllers` |
 | `apps` | `./k8s/clusters/chudmax/apps` | `infra-configs` |
 | `apps-canary` | `./k8s/clusters/chudmax/apps-canary` | `apps`, `monitoring-configs` |
+| `flux-retro` | `./k8s/clusters/chudmax/flux-retro` | — (and nothing depends on it) |
 
 ```
 flux-system (root) ──► crds ──┬─► infra-controllers ──────► infra-configs ──► apps ──┐
@@ -179,6 +190,8 @@ flux-system (root) ──► crds ──┬─► infra-controllers ────
 Every layer has `wait: true`: a layer is Ready only when every object it applied is
 healthy, and its dependants wait for that. A failed kube-prometheus-stack upgrade stalls
 only `monitoring-configs` and `apps-canary`; app delivery and image updates keep flowing.
+`flux-retro` is outside the chain for the same reason: while its release or its fixture is
+not healthy, only `flux-retro` is not Ready.
 
 Only `infra-configs` has a `postBuild` (`substituteFrom` Secret `chudmax-cluster-vars`, for
 `${WEBHOOK_PATH}`). `monitoring-configs` must **never** get one: its Grafana dashboards
@@ -193,7 +206,7 @@ the object on the cluster.
 
 The root Kustomization `flux-system/flux-system` is different: the operator generates it
 from `spec.sync` with `prune: true`. Everything the root applies today (the
-`FluxInstance`, the flux-operator `OCIRepository` and `HelmRelease`, and the seven layer
+`FluxInstance`, the flux-operator `OCIRepository` and `HelmRelease`, and the eight layer
 Kustomizations) carries the prune-disabled annotation, so removing any of them from Git
 orphans it. **Anything added at the root level later** (under `flux-system/` or in this
 directory's `kustomization.yaml`) must carry `kustomize.toolkit.fluxcd.io/prune: disabled`
@@ -203,8 +216,8 @@ These objects carry `kustomize.toolkit.fluxcd.io/prune: disabled` permanently, s
 collection can never delete them, even after pruning is switched on:
 
 - the FluxInstance `flux`, and the flux-operator OCIRepository and HelmRelease;
-- the Namespaces `chudmax-releases` and `monitoring`;
-- all seven layer Kustomizations (removing a layer from Git orphans it instead of
+- the Namespaces `chudmax-releases`, `monitoring`, `flux-retro` and `podinfo`;
+- all eight layer Kustomizations (removing a layer from Git orphans it instead of
   collecting its inventory);
 - the HelmReleases `spire-crds`, `spire`, `traefik`, `kube-prometheus-stack`, `flagger` and
   `hermes`;
@@ -221,6 +234,12 @@ ever orphaned. Before that pull request, read `flux get kustomizations -A` and e
 layer's inventory (`kubectl -n flux-system get kustomization <name> -o
 jsonpath='{.status.inventory.entries[*].id}'`) to confirm nothing unexpected would be
 collected.
+
+The `flux-retro` layer has `prune: false` too, though it adopted nothing: removing its
+release from Git leaves flux-retro installed until it is uninstalled by hand. The one
+exception in the tree is inside it. The Flux Kustomization `podinfo/podinfo` has
+`prune: true` from the start, so a manifest deleted from the fixture's branch is deleted
+from the `podinfo` namespace.
 
 ## Secrets (created out of band, never in Git)
 
@@ -248,13 +267,19 @@ New, created by the human running the cutover (step 0a):
 | `chudmax-releases/chudmax-mcp-values` | `values.yaml` (shape: `networkPolicy:` / `  egress:` / `    apiServer:` / `      cidrs: [<service CIDR>]`) | HelmRelease `chudmax-mcp` `valuesFrom` (not optional, same reason) |
 | `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (the Receiver's `status.webhookPath`) | Kustomization `infra-configs` `postBuild.substituteFrom` (not optional) |
 
+For the flux-retro layer, created by hand before or after the merge (the layer waits):
+
+| Namespace / Secret | Keys | Used by |
+|---|---|---|
+| `podinfo/chudmax-mcp-podinfo-auth` | `identity`, `identity.pub`, `known_hosts` | GitRepository `chudmax-mcp-podinfo`: flux-retro and the ImageUpdateAutomation it generates push the fixture's branch with it |
+
 The engine address, the cluster's service CIDR and the webhook path stay out of Git.
 
 ## How upgrades arrive
 
 - **Flux Operator, Flux, and third-party charts: Renovate pull requests.** Renovate's
   `flux` manager reads the `OCIRepository` `ref.tag` values (flux-operator, chudmax-engine,
-  chudmax-mcp, chudmax-web, hermes-agent, traefik, flagger, loadtester), the
+  chudmax-mcp, chudmax-web, hermes-agent, traefik, flagger, loadtester, flux-retro), the
   HelmRepository-sourced HelmReleases (`spire-crds`, `spire`, grouped as `spire`) and image
   tags in HelmRelease values. A regex manager reads the `# renovate:` comment above
   `spec.distribution.version` in `flux-instance.yaml`. The operator chart and the Flux
@@ -272,6 +297,8 @@ The engine address, the cluster's service CIDR and the webhook path stay out of 
   workflow. The tool versions in its `env:` block (kustomize, kubeconform, renovate) carry
   sha256 sums next to them and are bumped by hand.
 - **Merging is the deploy.** Nothing changes the cluster until a human merges to `main`.
+  The one exception is the Podinfo fixture, which deploys from its own branch: see
+  [flux-retro and the Podinfo fixture](#flux-retro-and-the-podinfo-fixture).
 
 ### Renovate is configured, not yet running
 
@@ -301,7 +328,9 @@ flux-operator `0.64.1`, chudmax-engine `0.1.0`, chudmax-mcp `0.2.0`, chudmax-web
 tags in HelmRelease values (hermes-agent `v1.0.0`, traefik `3.8.0`, flagger `1.45.0`,
 loadtester `0.39.0`, chudmax web `0.1.0`, the last one disabled by a package rule). With
 the regex manager: `fluxcd/flux2` `2.10.1` in `flux-instance.yaml`. kube-prometheus-stack
-is skipped as an unversioned reference (its `OCIRepository` uses `semver: "69.x"`). Lookups
+is skipped as an unversioned reference (its `OCIRepository` uses `semver: "69.x"`). The
+flux-retro `OCIRepository` was added after this extract was run; it has the same shape as
+the others and the extract has not been repeated. Lookups
 (which versions exist) need a GitHub token and have not been run locally; the first real
 run is the proof.
 
@@ -325,6 +354,105 @@ without a commit. This tree pins exact versions instead (`2.10.1`, chart `0.64.1
   and CI checks it before merge.
 - The cost is one pull request per release, and patch fixes wait for a human merge.
 - Renovate cannot bump a range reliably, so pinning is also what makes the PR flow work.
+
+## flux-retro and the Podinfo fixture
+
+[flux-retro](https://github.com/kingdonb/flux-retro) is image automation with a dashboard:
+annotate a Deployment, and it generates the `ImageRepository`, `ImagePolicy` and
+`ImageUpdateAutomation`, puts the setter marker on the right line in Git, and shows what
+runs and what is available. It is served at `http://flux-retro.chudmax` through the
+Gateway, in LAN mode: no sign-in, one shared user. The name must resolve to the node on
+the home network; nothing here is reachable from outside it.
+
+It changes Deployments that a Flux Kustomization applies from plain manifests. Every
+workload of ours comes from a HelmRelease, which it shows and cannot change. So the layer
+brings a fixture: Podinfo, in the `podinfo` namespace.
+
+### Which GitRepository
+
+flux-retro has no setting that names a repository. It follows each workload to the Flux
+Kustomization that applied it, and that Kustomization's `sourceRef` to a `GitRepository`.
+It commits to **that** source's branch with **that** source's Secret, and so does the
+`ImageUpdateAutomation` it generates. With several sources for one repository on the
+cluster, the Kustomization decides:
+
+| GitRepository | Branch | Credentials | For flux-retro |
+|---|---|---|---|
+| `flux-system/flux-system` | `main` | none (HTTPS) | Read-only, and `main` takes pull requests only. Everything it applies is shown, nothing can be written. |
+| `flux-system/chudmax-mcp-push` | `main` | write key | Not used by any Kustomization. Its key pushes `review/image-updates` because its `ImageUpdateAutomation` says so; flux-retro would push the branch it checks out, `main`, and be refused. |
+| `flux-system/chudmax-mcp` | `main` | none (HTTPS) | The old hand-made source, used by nothing and due to be deleted after the soak. |
+| `chudmax-releases/chudmax-source` | `main` | read key | Another repository; not a Kustomization source. |
+| `podinfo/chudmax-mcp-podinfo` | `flux-retro/podinfo` | write key | **The one.** `podinfo/podinfo` names it, so Podinfo is the workload flux-retro can change. |
+
+flux-retro may read Secrets only in `podinfo` (`gitSecretNamespaces` in the HelmRelease),
+so it could not push through a `flux-system` source even if a Kustomization named one.
+
+### The branch
+
+`flux-retro/podinfo` is cut from `main` and then belongs to the fixture: flux-retro and
+image-automation-controller commit to `k8s/clusters/chudmax/flux-retro/podinfo/` on it
+(annotations, markers, tags), and the cluster deploys that directory from it with no pull
+request. That is deliberate, and it is fenced: the Kustomization runs as the service
+account `podinfo-deployer`, which may edit the `podinfo` namespace and nothing else.
+No workflow runs on that branch. It is never merged back; the copy of the directory on
+`main` is the seed and what CI checks.
+
+### Bringing it up
+
+In this order. Until all of it is done the `flux-retro` layer is not Ready, and nothing
+else is affected.
+
+1. **Remove the hand-applied flux-retro 0.0.1**, if it is still on the cluster: its
+   objects have the same names as the release's and Helm will not take them over.
+   The namespace stays.
+
+   ```sh
+   kubectl -n flux-retro delete deployment,service,serviceaccount,secret flux-retro
+   kubectl delete clusterrolebinding,clusterrole flux-retro
+   kubectl -n flux-system delete rolebinding,role flux-retro-git-secrets
+   ```
+
+2. **Merge** the pull request that adds the layer. The Gateway admits the `flux-retro`
+   namespace, the release installs, and `http://flux-retro.chudmax` answers. Its setup
+   guide still finds no workload it can change: Podinfo is not there yet.
+
+3. **Cut the branch** from the merged `main`:
+
+   ```sh
+   git fetch origin && git push origin origin/main:refs/heads/flux-retro/podinfo
+   ```
+
+4. **Create the deploy key and its Secret.** A new key, write access, this repository
+   only. The host keys are copied from the Secret image automation already uses.
+
+   ```sh
+   ssh-keygen -t ed25519 -N '' -C chudmax-mcp-podinfo -f ./chudmax-mcp-podinfo
+   gh repo deploy-key add ./chudmax-mcp-podinfo.pub --repo urmanac/chudmax-mcp \
+     --allow-write --title chudmax-mcp-podinfo
+   kubectl -n flux-system get secret chudmax-mcp-push-auth \
+     -o jsonpath='{.data.known_hosts}' | base64 -d > ./known_hosts
+   kubectl -n podinfo create secret generic chudmax-mcp-podinfo-auth \
+     --from-file=identity=./chudmax-mcp-podinfo \
+     --from-file=identity.pub=./chudmax-mcp-podinfo.pub \
+     --from-file=known_hosts=./known_hosts
+   rm ./chudmax-mcp-podinfo ./chudmax-mcp-podinfo.pub ./known_hosts
+   ```
+
+5. Within a minute the source is Ready, Podinfo runs, and the layer is Ready:
+
+   ```sh
+   flux get sources git -n podinfo && flux get kustomizations -n podinfo
+   kubectl -n podinfo get deployment podinfo
+   ```
+
+### Taking it away
+
+Delete the branch and the deploy key on GitHub, `kubectl delete namespace podinfo`, and
+remove `podinfo-source.yaml`, `podinfo-kustomization.yaml`, `podinfo/` and the `podinfo`
+Namespace from the layer. To remove flux-retro as well, remove the layer and its line in
+`kustomization.yaml`, take `flux-retro` out of the Gateway, then `flux delete
+kustomization flux-retro`, `flux -n flux-retro delete helmrelease flux-retro` and delete
+the OCIRepository and the namespace.
 
 ## Known limitation: removals after adoption
 

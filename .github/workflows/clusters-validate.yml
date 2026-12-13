@@ -134,7 +134,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$OUT/ks" "$OUT/layers"
           : > "$OUT/layers.txt"
-          for f in "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml"; do
+          for f in "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml" "$ROOT/flux-retro.yaml"; do
             while read -r name path; do
               [ -n "$name" ] || continue
               yq "select(.kind == \"Kustomization\" and .metadata.name == \"$name\")" "$f" > "$OUT/ks/$name.yaml"
@@ -146,11 +146,12 @@ jobs:
               echo "built layer $name from $path ($(grep -c '^kind:' "$OUT/layers/$name.yaml") objects)"
             done < <(yq -N 'select(.kind == "Kustomization") | .metadata.name + " " + .spec.path' "$f")
           done
-          # The layer contract shared with the runbook: exactly these seven.
-          expected="$(printf '%s\n' apps apps-canary crds infra-configs infra-controllers monitoring-configs monitoring-controllers)"
+          # The layer contract shared with the runbook: the seven layers of the
+          # cutover, and flux-retro beside them. Exactly these eight.
+          expected="$(printf '%s\n' apps apps-canary crds flux-retro infra-configs infra-controllers monitoring-configs monitoring-controllers)"
           got="$(sort "$OUT/layers.txt")"
           [ "$got" = "$expected" ] || { echo "layer set differs:"; diff <(echo "$expected") <(echo "$got"); exit 1; }
-          echo "the seven layers build"
+          echo "the eight layers build"
 
       - name: 3. the FluxInstance renders against the pinned operator's own Flux manifests
         run: |
@@ -192,9 +193,13 @@ jobs:
       - name: 2b. the whole tree builds recursively from the operator's sync Kustomization
         run: |
           set -euo pipefail
+          # The Podinfo fixture is applied from the branch flux-retro/podinfo,
+          # through its own GitRepository. That branch is cut from main and
+          # differs only in what flux-retro commits to the fixture, so this
+          # checkout stands in for it.
           flux build kustomization flux-system --path "./$ROOT" \
             --kustomization-file "$OUT/sync-ks.yaml" \
-            --recursive --local-sources GitRepository/flux-system/flux-system=./ \
+            --recursive --local-sources GitRepository/flux-system/flux-system=./,GitRepository/podinfo/chudmax-mcp-podinfo=./ \
             --dry-run > "$OUT/root-recursive.yaml"
           echo "recursive build OK ($(grep -c '^kind:' "$OUT/root-recursive.yaml") objects)"
 
@@ -273,6 +278,8 @@ jobs:
               ("chudmax-releases", "chudmax-mcp"): ("chudmax-mcp", "chudmax-releases", "chudmax-releases"),
               ("chudmax-releases", "chudmax-web"): (None, None, None),
               ("chudmax-releases", "hermes"): ("hermes", None, None),
+              # Not adopted: installed by helm-controller from the start.
+              ("flux-retro", "flux-retro"): (None, None, None),
           }
           bad = []
           seen = {}
@@ -296,13 +303,16 @@ jobs:
           # Objects that are only ever orphaned, never garbage-collected.
           ann = "kustomize.toolkit.fluxcd.io/prune"
           layers = ["crds", "infra-controllers", "monitoring-controllers", "infra-configs",
-                    "monitoring-configs", "apps", "apps-canary"]
+                    "monitoring-configs", "apps", "apps-canary", "flux-retro"]
           protected = (
               [("FluxInstance", "flux-system", "flux"),
                ("OCIRepository", "flux-system", "flux-operator"),
                ("HelmRelease", "flux-system", "flux-operator"),
                ("Namespace", None, "chudmax-releases"),
-               ("Namespace", None, "monitoring")]
+               ("Namespace", None, "monitoring"),
+               # podinfo holds a hand-made push Secret; flux-retro holds the release.
+               ("Namespace", None, "flux-retro"),
+               ("Namespace", None, "podinfo")]
               + [("Kustomization", "flux-system", n) for n in layers]
               + [("HelmRelease", "flux-system", n) for n in ("spire-crds", "spire", "traefik", "flagger")]
               + [("HelmRelease", "monitoring", "kube-prometheus-stack"),
@@ -407,7 +417,7 @@ jobs:
             echo "layer $name OK: ${got:-none}"
           done
           with_pb="$(yq -N 'select(.kind == "Kustomization" and .spec.postBuild != null) | .metadata.name' \
-            "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml")"
+            "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml" "$ROOT/flux-retro.yaml")"
           [ "$with_pb" = infra-configs ] || { echo "postBuild must be on infra-configs only, found on: $with_pb"; exit 1; }
           [ "$(yq -N 'select(.kind == "Kustomization" and .metadata.name == "monitoring-configs") | .spec | has("postBuild")' "$ROOT/infrastructure.yaml")" = false ] \
             || { echo "monitoring-configs must never get a postBuild (the dashboards would be emptied)"; exit 1; }

@@ -1,0 +1,14 @@
+# The flux-retro layer (Flux Kustomization `flux-retro`): the release, and the
+# plumbing of its Podinfo fixture. No `namespace:`; every object pins its own.
+#
+# podinfo/ is NOT a resource here. It is the seed of the branch
+# `flux-retro/podinfo`, and the Flux Kustomization podinfo/podinfo applies it
+# from that branch (see podinfo-source.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - ocirepository.yaml
+  - helmrelease.yaml
+  - podinfo-source.yaml
+  - podinfo-kustomization.yaml
