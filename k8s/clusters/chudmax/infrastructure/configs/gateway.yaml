@@ -1,5 +1,7 @@
-# The Gateway on Traefik's `web` listener (:80), admitting routes from flux-system and chudmax-releases.
+# The Gateway on Traefik's `web` listener (:80), admitting routes from flux-system, chudmax-releases and flux-retro.
 # Deployed copy of `k8s/placement/phase-13/gateway.yaml`; the kit there is the historical runbook and is not read by the cluster.
+# This copy has moved on from the kit: it also admits the flux-retro namespace, whose HTTPRoute (host
+# `flux-retro.chudmax`) is rendered by the flux-retro chart (see ../../flux-retro/helmrelease.yaml).
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -21,3 +23,4 @@ spec:
                 values:
                   - flux-system
                   - chudmax-releases
+                  - flux-retro

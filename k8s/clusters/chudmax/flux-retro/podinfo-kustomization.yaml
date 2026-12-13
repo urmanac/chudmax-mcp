@@ -1,0 +1,59 @@
+# The Podinfo fixture: a Deployment from plain manifests, applied by its own
+# Flux Kustomization from a branch flux-retro can push to. This is the kind of
+# workload flux-retro automates; every other workload on this cluster comes
+# from a HelmRelease, which it only shows.
+#
+# The branch is not `main`, so nothing here is reviewed before it deploys.
+# The fence is the service account: kustomize-controller applies this
+# Kustomization as podinfo-deployer, which may edit objects in the podinfo
+# namespace and nothing else. A manifest pushed to the branch that reaches for
+# another namespace or a cluster-scoped kind fails to apply.
+#
+# The Kustomization lives in podinfo, not flux-system, because
+# serviceAccountName names an account in the Kustomization's own namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: podinfo-deployer
+  namespace: podinfo
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: podinfo-deployer
+  namespace: podinfo
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+  - kind: ServiceAccount
+    name: podinfo-deployer
+    namespace: podinfo
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: podinfo
+  namespace: podinfo
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 3m
+  prune: true
+  wait: true
+  serviceAccountName: podinfo-deployer
+  targetNamespace: podinfo
+  sourceRef:
+    kind: GitRepository
+    name: chudmax-mcp-podinfo
+  path: ./k8s/clusters/chudmax/flux-retro/podinfo

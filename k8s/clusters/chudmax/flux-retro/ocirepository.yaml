@@ -1,0 +1,20 @@
+# The flux-retro chart. Exact-version pin; Renovate's flux manager proposes
+# bumps. A release candidate while 0.0.2 is being checked on this cluster: the
+# chart's appVersion is the image tag, so this one pin decides both.
+# No `verify`: flux-retro's chart is not signed, unlike our own.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: flux-retro
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+spec:
+  interval: 1h
+  url: oci://ghcr.io/kingdonb/flux-retro/chart
+  ref:
+    tag: "0.0.2-rc.1"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy

@@ -1,0 +1,29 @@
+# The flux-retro layer: flux-retro itself (image automation with a dashboard,
+# https://github.com/kingdonb/flux-retro) and the Podinfo fixture it is tested
+# on. It stands beside the other layers: it depends on none of them and none
+# depends on it, so a pre-release that fails to install, or a fixture still
+# waiting for its Secret or its branch, shows as this layer not Ready and
+# holds back no app, no image update and no canary.
+#
+# wait: true, like every layer: Ready means the release is installed and the
+# fixture is applied. No postBuild.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-retro
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  interval: 10m
+  retryInterval: 2m
+  timeout: 5m
+  prune: false
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./k8s/clusters/chudmax/flux-retro

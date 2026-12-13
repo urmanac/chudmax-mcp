@@ -1,0 +1,24 @@
+# The two namespaces of this layer. flux-retro holds the release; the Gateway
+# admits routes from it (../infrastructure/configs/gateway.yaml). podinfo holds
+# the fixture: the workload, the Git source flux-retro writes to, and that
+# source's push Secret, which is created by hand. Prune disabled on both:
+# deleting podinfo would delete that Secret.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: flux-retro
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: podinfo
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled

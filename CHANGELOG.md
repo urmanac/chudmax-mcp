@@ -39,6 +39,15 @@ promotion, and minor-release blog policy.
 - **`clusters-validate` workflow:** kustomize and Flux builds of every layer, the
   FluxInstance built against the Flux Operator's own manifests, schema validation, the
   adoption contract, substitution and hygiene checks.
+- **flux-retro layer (`k8s/clusters/chudmax/flux-retro/`):** an eighth Flux Kustomization,
+  beside the others (it depends on no layer and none depends on it). It installs
+  [flux-retro](https://github.com/kingdonb/flux-retro) from its `OCIRepository`, served at
+  `http://flux-retro.chudmax` by an `HTTPRoute` the chart renders, in LAN mode (no
+  sign-in); the Gateway now admits the `flux-retro` namespace. It also brings a Podinfo
+  fixture in the `podinfo` namespace, applied from the branch `flux-retro/podinfo` through
+  its own `GitRepository` and push key, by a Kustomization that can act only in that
+  namespace: the one workload flux-retro can write to. `clusters-validate` knows the
+  eighth layer, its release and its namespaces.
 
 ### Changed
 - **The cluster runs from `k8s/clusters/chudmax/`** since 2026-12-09. The cutover adopted

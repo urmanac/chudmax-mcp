@@ -1,0 +1,13 @@
+# Podinfo, as plain manifests: the fixture flux-retro is tested on.
+#
+# The cluster does NOT read this directory from `main`. The Flux Kustomization
+# podinfo/podinfo applies it from the branch `flux-retro/podinfo`, and
+# flux-retro commits there: annotations, `$imagepolicy` markers and image
+# tags. The copy on `main` is the seed that branch is cut from, and what CI
+# checks. A change made here reaches the cluster only when it is also brought
+# to that branch.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml

@@ -1,0 +1,50 @@
+# flux-retro, served at http://flux-retro.chudmax through the Gateway.
+#
+#   httpRoute            - the chart renders the HTTPRoute, in this namespace,
+#                          attached to the `web` listener. The Gateway must
+#                          admit the namespace (gateway.yaml does).
+#   lanMode              - no sign-in: one shared user with full access, for
+#                          the home network. The listener is plain HTTP, where
+#                          OIDC sign-in cannot work. flux-retro answers only
+#                          for the route's host name and loopback (the chart
+#                          takes the name from httpRoute.hostnames), so a bare
+#                          address or another name gets 403, and it refuses a
+#                          request that arrived over HTTPS. When the Gateway
+#                          gets TLS, this becomes `oidc`.
+#   gitSecretNamespaces  - the ONLY namespace whose Secrets flux-retro may
+#                          read. It reads a GitRepository's own push Secret to
+#                          commit; here that is the fixture's source and
+#                          nothing in flux-system. Of the GitRepositories on
+#                          this cluster flux-retro can therefore write through
+#                          exactly one: podinfo/chudmax-mcp-podinfo.
+#
+# flux-retro reads Deployments, Kustomizations and GitRepositories in every
+# namespace and shows them. It changes a workload only when that workload is
+# annotated for it, and it can commit only where the line above lets it.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flux-retro
+  namespace: flux-retro
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: flux-retro
+    namespace: flux-system
+  values:
+    httpRoute:
+      enabled: true
+      parentRefs:
+        - name: chudmax-gateway
+          namespace: flux-system
+          sectionName: web
+      hostnames:
+        - flux-retro.chudmax
+    lanMode:
+      enabled: true
+    gitSecretNamespaces:
+      - podinfo
