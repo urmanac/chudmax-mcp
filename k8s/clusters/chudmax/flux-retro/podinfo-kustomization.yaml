@@ -1,13 +1,23 @@
-# The Podinfo fixture: a Deployment from plain manifests, applied by its own
-# Flux Kustomization from a branch flux-retro can push to. This is the kind of
-# workload flux-retro automates; every other workload on this cluster comes
-# from a HelmRelease, which it only shows.
+# The Podinfo fixture: Podinfo twice, once as a Deployment from plain manifests
+# and once as a HelmRelease, applied by its own Flux Kustomization from a
+# branch flux-retro can push to. These are the workloads flux-retro can
+# change; everything else on this cluster comes from `main`, which it cannot
+# push to, so it only shows it.
 #
 # The branch is not `main`, so nothing here is reviewed before it deploys.
-# The fence is the service account: kustomize-controller applies this
-# Kustomization as podinfo-deployer, which may edit objects in the podinfo
-# namespace and nothing else. A manifest pushed to the branch that reaches for
-# another namespace or a cluster-scoped kind fails to apply.
+# kustomize-controller applies this Kustomization as podinfo-deployer, which
+# may edit objects in the podinfo namespace and nothing else. A manifest
+# pushed to the branch that reaches for another namespace or a cluster-scoped
+# kind fails to apply.
+#
+# That is a fence for plain manifests only. `edit` on this cluster includes
+# Flux's own kinds, and a HelmRelease, Flux Kustomization or ResourceSet made
+# in podinfo WITHOUT `serviceAccountName` is carried out by its controller
+# with the controller's own account, which may do anything. The fixture's
+# HelmRelease sets `serviceAccountName: podinfo-deployer`; nothing forces a
+# later commit to the branch to keep it. So whoever can push to the branch
+# can reach the whole cluster: the repository's writers, and the deploy key
+# flux-retro holds (flux-retro itself writes annotations, markers and tags).
 #
 # The Kustomization lives in podinfo, not flux-system, because
 # serviceAccountName names an account in the Kustomization's own namespace.

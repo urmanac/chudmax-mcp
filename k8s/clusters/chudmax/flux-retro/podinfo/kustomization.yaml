@@ -1,4 +1,5 @@
-# Podinfo, as plain manifests: the fixture flux-retro is tested on.
+# Podinfo, as plain manifests and as a HelmRelease: the fixture flux-retro is
+# tested on.
 #
 # The cluster does NOT read this directory from `main`. The Flux Kustomization
 # podinfo/podinfo applies it from the branch `flux-retro/podinfo`, and
@@ -11,3 +12,5 @@ kind: Kustomization
 resources:
   - deployment.yaml
   - service.yaml
+  - chart-source.yaml
+  - chart-release.yaml

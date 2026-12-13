@@ -1,0 +1,38 @@
+# Podinfo a second time, from its Helm chart: the fixture for what flux-retro
+# 0.1.0 adds, image tags kept in a HelmRelease's values. It renders a
+# Deployment and a Service named podinfo-chart, beside the plain ones.
+#
+# The values name the image the way flux-retro looks for it: `repository` and
+# `tag` together. The tag is behind the newest release on purpose, as in
+# deployment.yaml. On the branch `flux-retro/podinfo` the tag line and the
+# annotations of this HelmRelease are flux-retro's to change; on `main` this
+# file stays as the seed.
+#
+# serviceAccountName is what keeps this release inside the podinfo namespace:
+# helm-controller installs it as podinfo-deployer. Without that line it would
+# install with its own account, which may do anything on the cluster.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: podinfo-chart
+  namespace: podinfo
+  labels:
+    app.kubernetes.io/name: podinfo-chart
+spec:
+  interval: 1h
+  timeout: 2m
+  serviceAccountName: podinfo-deployer
+  chartRef:
+    kind: OCIRepository
+    name: podinfo-chart
+  values:
+    replicaCount: 1
+    image:
+      repository: ghcr.io/stefanprodan/podinfo
+      tag: 6.14.0
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
