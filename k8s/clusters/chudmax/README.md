@@ -415,7 +415,9 @@ nothing makes a later commit to the branch keep that line. Whoever can push to t
 can therefore reach the whole cluster: the repository's writers, and the deploy key
 flux-retro holds. Closing it needs either a default service account for the Flux
 controllers (`cluster.multitenant` in the FluxInstance, which changes every release on the
-cluster) or an admission policy on the `podinfo` namespace; neither is in place.
+cluster) or an admission policy on the `podinfo` namespace. Neither is in place, and
+multi-tenancy will not be turned on for this cluster. So write access to the branch is
+treated as access to the cluster: it stays with the repository's writers and that one key.
 
 ### Bringing it up
 
