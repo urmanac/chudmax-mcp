@@ -18,6 +18,9 @@ metadata:
   namespace: podinfo
   labels:
     app.kubernetes.io/name: podinfo-chart
+  annotations:
+    image-automation.fluxcd.io/automated: "true"
+    image-automation.fluxcd.io/policy: "semver:^6.0.0"
 spec:
   interval: 1h
   timeout: 2m
@@ -29,7 +32,7 @@ spec:
     replicaCount: 1
     image:
       repository: ghcr.io/stefanprodan/podinfo
-      tag: 6.14.0
+      tag: 6.14.0 # {"$imagepolicy": "podinfo:podinfo-chart-podinfo:tag"}
     resources:
       requests:
         cpu: 10m
