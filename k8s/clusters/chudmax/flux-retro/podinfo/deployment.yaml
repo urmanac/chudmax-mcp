@@ -11,6 +11,7 @@ metadata:
     app.kubernetes.io/name: podinfo
   annotations:
     image-automation.fluxcd.io/automated: "true"
+    image-automation.fluxcd.io/policy: "semver:^6.0.0"
 spec:
   replicas: 1
   selector:
