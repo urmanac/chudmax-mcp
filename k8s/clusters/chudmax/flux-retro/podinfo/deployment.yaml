@@ -11,6 +11,9 @@ metadata:
     app.kubernetes.io/name: podinfo
   annotations:
     image-automation.fluxcd.io/automated: "false"
+    image-automation.fluxcd.io/locked: "true"
+    image-automation.fluxcd.io/locked_msg: "0.0.2 check"
+    image-automation.fluxcd.io/locked_user: "lan@localhost"
 spec:
   replicas: 1
   selector:
