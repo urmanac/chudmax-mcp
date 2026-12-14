@@ -61,10 +61,13 @@ spec:
   # the public address, which cannot be reached from inside, and the cluster's
   # DNS follows it. Made by hand:
   #   kubectl -n flux-retro create configmap flux-retro-local-values --from-file=values.yaml
+  # Optional, so a rebuilt cluster still installs flux-retro without it; sign-in
+  # then waits until it exists.
   valuesFrom:
     - kind: ConfigMap
       name: flux-retro-local-values
       valuesKey: values.yaml
+      optional: true
   values:
     httpRoute:
       enabled: true
