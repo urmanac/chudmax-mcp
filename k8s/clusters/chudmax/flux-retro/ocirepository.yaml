@@ -18,7 +18,7 @@ spec:
   interval: 1h
   url: oci://ghcr.io/kingdonb/flux-retro/chart
   ref:
-    tag: "0.3.0-rc.2" # {"$imagepolicy": "flux-system:flux-retro.chart:tag"}
+    tag: "0.3.0-rc.3" # {"$imagepolicy": "flux-system:flux-retro.chart:tag"}
   layerSelector:
     mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
     operation: copy
