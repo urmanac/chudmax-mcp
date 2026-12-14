@@ -1,9 +1,19 @@
-# The Gateway on Traefik's `web` listener (:80), admitting routes from flux-system, chudmax-releases and flux-retro,
-# and on its `websecure` listener (:443) for flux-retro alone, with the certificate in the Secret
-# flux-system/flux-retro-tls (type kubernetes.io/tls, made by hand, not kept in Git).
+# The Gateway on Traefik's `web` listener (:80) and its `websecure` listener (:443).
+#
+# Port 80 is forwarded from the internet, and a request can carry any Host header, so
+# `web` admits routes from flux-system alone: Flux's webhook receiver and the ACME
+# challenge for flux-retro's certificate (httproute-acme.yaml). Nothing else may be
+# served there (issue #73). Routes from chudmax-releases (chudmax-tickets,
+# chudmax-web) are not admitted until they move to HTTPS.
+#
+# `websecure` is not forwarded: it is the home network's. It serves flux-retro alone
+# for now, with the certificate in the Secret flux-system/flux-retro-tls (type
+# kubernetes.io/tls, not kept in Git; docs/flux-retro-certificate.md).
+#
 # Deployed copy of `k8s/placement/phase-13/gateway.yaml`; the kit there is the historical runbook and is not read by the cluster.
-# This copy has moved on from the kit: it also admits the flux-retro namespace, whose HTTPRoute (host
-# `flux-retro.chudmax`) is rendered by the flux-retro chart (see ../../flux-retro/helmrelease.yaml).
+# This copy has moved on from the kit: `web` no longer admits chudmax-releases, and `websecure`
+# admits the flux-retro namespace, whose HTTPRoute is rendered by the flux-retro chart
+# (see ../../flux-retro/helmrelease.yaml).
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -24,8 +34,6 @@ spec:
                 operator: In
                 values:
                   - flux-system
-                  - chudmax-releases
-                  - flux-retro
     - name: websecure
       port: 443
       protocol: HTTPS

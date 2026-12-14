@@ -1,0 +1,39 @@
+# Let's Encrypt's HTTP-01 challenge for flux-retro.urmanac.com, on the public
+# `web` listener, for that path alone. certbot runs on chudmax itself, outside
+# Kubernetes, on port 8402, and only while it renews (docs/flux-retro-certificate.md).
+#
+# The Service has no selector: its EndpointSlice, `flux-system/acme-chudmax`,
+# names chudmax's own address and is made by hand, because no private address is
+# kept in this repository. Between renewals nothing listens and the path gives 502.
+apiVersion: v1
+kind: Service
+metadata:
+  name: acme
+  namespace: flux-system
+spec:
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8402
+      protocol: TCP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: acme
+  namespace: flux-system
+spec:
+  parentRefs:
+    - name: chudmax-gateway
+      namespace: flux-system
+      sectionName: web
+  hostnames:
+    - flux-retro.urmanac.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /.well-known/acme-challenge/
+      backendRefs:
+        - name: acme
+          port: 80
