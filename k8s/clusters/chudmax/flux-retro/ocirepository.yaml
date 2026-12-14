@@ -13,6 +13,7 @@ metadata:
     app.kubernetes.io/component: flux-retro
   annotations:
     image-automation.fluxcd.io/automated: "true"
+    image-automation.fluxcd.io/policy: "semver:>=0.1.0-0"
 spec:
   interval: 1h
   url: oci://ghcr.io/kingdonb/flux-retro/chart
