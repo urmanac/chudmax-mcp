@@ -9,11 +9,13 @@ metadata:
   labels:
     app.kubernetes.io/part-of: chudmax
     app.kubernetes.io/component: placement
+  annotations:
+    image-automation.fluxcd.io/automated: "true"
 spec:
   interval: 1h
   url: oci://ghcr.io/urmanac/chudmax-engine
   ref:
-    tag: "0.1.0"
+    tag: "0.1.0" # {"$imagepolicy": "flux-system:chudmax-engine.chart:tag"}
   verify:
     provider: cosign
     matchOIDCIdentity:
