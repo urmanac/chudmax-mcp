@@ -4,191 +4,211 @@ flux-retro is served over HTTPS at `flux-retro.urmanac.com` by the Gateway's
 `websecure` listener (`k8s/clusters/chudmax/infrastructure/configs/gateway.yaml`),
 with the certificate in the Secret `flux-system/flux-retro-tls`. That Secret is
 not in Git. There is no cert-manager on this cluster yet, so the certificate is
-a Let's Encrypt certificate requested by hand with certbot, and it has to be
-requested again before it expires: **every 90 days, the first one expires on
-2027-03-14.** Renewing at 60 days leaves room for a mistake.
+a Let's Encrypt certificate that certbot requests on chudmax itself, outside
+Kubernetes, and loads into the Secret. Let's Encrypt certificates last 90 days;
+**the current one expires on 2027-03-14.** certbot renews at 30 days left, so a
+daily run keeps it current with nothing changed by hand.
 
-## How it was done the first time (2026-12-14)
+## The pieces
+
+| Piece | Where | In Git |
+| --- | --- | --- |
+| Service `flux-system/acme`, no selector, port 80 to 8402 | `infrastructure/configs/httproute-acme.yaml` | yes |
+| HTTPRoute `flux-system/acme` on the `web` listener, host `flux-retro.urmanac.com`, path `/.well-known/acme-challenge/` only | the same file | yes |
+| EndpointSlice `flux-system/acme-chudmax`: chudmax's own address, port 8402 | made by hand on the cluster | no: it holds a home-network address |
+| `~/bin/flux-retro-cert` | chudmax, the cluster owner's account | no |
+| `~/letsencrypt/` (certbot's account, certificates and keys; mode 700) | chudmax, the same account | no |
+| `flux-retro-cert.service` and `.timer`, systemd user units | `~/.config/systemd/user/` on chudmax | no |
+| Secret `flux-system/flux-retro-tls` | the cluster | no |
+
+## How it works
 
 Let's Encrypt checks that we control the name with the HTTP-01 challenge: it
 fetches `http://flux-retro.urmanac.com/.well-known/acme-challenge/<token>` from
-the internet and expects certbot's answer. Traefik holds port 80 on chudmax
-itself (`hostNetwork`), so certbot cannot listen there. Instead certbot ran in
-a pod, and the Gateway sent only that path to it.
+the internet and expects certbot's answer. The router forwards public port 80
+to chudmax, where Traefik holds port 80 itself (`hostNetwork`), so certbot
+cannot listen there. Instead:
 
-What has to be true first:
+1. certbot runs in rootless podman on chudmax, in standalone mode, listening on
+   host port 8402 only while it asks Let's Encrypt for something.
+2. The route `flux-system/acme` sends that one path on that one name to the
+   Service `acme`, whose only endpoint is chudmax's own address on port 8402.
+   Every other path on that name, and that name on the `websecure` listener's
+   port, is not reachable from the internet: the router does not forward 443.
+3. When the certificate certbot holds differs from the one in the Secret, the
+   script replaces the Secret. Traefik picks up a changed Secret by itself;
+   nothing restarts.
 
-- Public DNS resolves `flux-retro.urmanac.com` to the home network's public
-  address (it is a CNAME to `chudmax.urmanac.com`), and the home DNS resolves
-  it to chudmax.
-- The router forwards public port 80 to chudmax port 80. (It already did; see
-  "What port 80 exposes" below.)
+When certbot is not running, nothing listens on 8402 and the route answers
+502, which is all it gives away.
 
-Then, all with `kubectl` on chudmax:
+`~/bin/flux-retro-cert` does steps 1 and 3:
 
-1. Start a pod with certbot, a Service in front of it, and an HTTPRoute on the
-   `web` listener for `flux-retro.urmanac.com` that sends only
-   `/.well-known/acme-challenge/` to it. Everything else on that name stays
-   404. None of this is in Git, and it is deleted afterwards.
+- The first time (no `~/letsencrypt/config/renewal/flux-retro.urmanac.com.conf`
+  yet) it runs `certbot certonly --standalone --http-01-port 8402
+  --agree-tos -m <the owner's address> --no-eff-email -d flux-retro.urmanac.com`.
+  `--agree-tos` accepts the Let's Encrypt Subscriber Agreement; the owner
+  agreed to it. The address is where Let's Encrypt sends expiry notices.
+- After that it runs `certbot renew`, which does nothing until 30 days are
+  left. The renewal file remembers the standalone method and port 8402.
+- It compares the SHA-256 fingerprint of `live/flux-retro.urmanac.com/fullchain.pem`
+  with the certificate in the Secret, and only when they differ loads it:
 
-   ```yaml
-   apiVersion: v1
-   kind: Pod
-   metadata: {name: certbot, namespace: flux-retro, labels: {app: certbot}}
-   spec:
-     restartPolicy: Never
-     containers:
-       - name: certbot
-         image: docker.io/certbot/certbot:v5.11.0
-         command: ["sleep", "3600"]       # idle; certbot is run with kubectl exec
-   ---
-   apiVersion: v1
-   kind: Service
-   metadata: {name: certbot, namespace: flux-retro}
-   spec:
-     selector: {app: certbot}
-     ports: [{port: 80, targetPort: 8081, name: http}]
-   ---
-   apiVersion: gateway.networking.k8s.io/v1
-   kind: HTTPRoute
-   metadata: {name: certbot, namespace: flux-retro}
-   spec:
-     parentRefs: [{name: chudmax-gateway, namespace: flux-system, sectionName: web}]
-     hostnames: [flux-retro.urmanac.com]
-     rules:
-       - matches: [{path: {type: PathPrefix, value: /.well-known/acme-challenge/}}]
-         backendRefs: [{name: certbot, port: 80}]
-   ```
+  ```bash
+  kubectl -n flux-system create secret tls flux-retro-tls \
+    --cert="$live/fullchain.pem" --key="$live/privkey.pem" \
+    --dry-run=client -o yaml | kubectl apply -f -
+  ```
 
-   The pod sleeps for an hour and is then gone, with everything certbot wrote
-   in it. Do the next steps within that hour.
+  `fullchain.pem` holds the certificate and Let's Encrypt's intermediate, which
+  is what a TLS server must send. The key goes from the file into the API
+  server and is not printed.
+- `STAGING=1 flux-retro-cert` does the same against Let's Encrypt's staging
+  server (`--test-cert`), in `~/letsencrypt-staging`, and loads nothing. A
+  mistake there does not count against the real server's rate limits; try it
+  first after changing anything.
 
-2. Ask Let's Encrypt's staging server first. A mistake there does not count
-   against the real server's rate limits. `--test-cert` is the staging server;
-   the files go under `/tmp` in the pod.
+certbot runs from the image `docker.io/certbot/certbot:v5.11.0`, with
+`~/letsencrypt/{config,work,logs}` mounted at its usual paths.
 
-   ```bash
-   kubectl -n flux-retro exec certbot -- certbot certonly --standalone \
-     --http-01-port 8081 --test-cert --non-interactive --agree-tos \
-     -m <the owner's address> --no-eff-email -d flux-retro.urmanac.com \
-     --config-dir /tmp/le-staging --work-dir /tmp/le-work --logs-dir /tmp/le-logs
-   ```
+## Running it every day
 
-   `--agree-tos` accepts the Let's Encrypt Subscriber Agreement; the owner
-   agreed to it. The address is where Let's Encrypt sends expiry notices.
+The timer runs the script once a day, at a random time within the hour after
+midnight, and catches up after the machine was off:
 
-3. When staging says "Successfully received certificate", the same without
-   `--test-cert`, into another directory:
+`~/.config/systemd/user/flux-retro-cert.service`
 
-   ```bash
-   kubectl -n flux-retro exec certbot -- certbot certonly --standalone \
-     --http-01-port 8081 --non-interactive --agree-tos \
-     -m <the owner's address> --no-eff-email -d flux-retro.urmanac.com \
-     --config-dir /tmp/le --work-dir /tmp/le-work --logs-dir /tmp/le-logs
-   ```
+```ini
+[Unit]
+Description=Renew flux-retro's certificate and load it into the cluster
+Wants=network-online.target
+After=network-online.target
 
-4. Load it into Kubernetes. The certificate and key are read out of the pod
-   straight into the Secret; neither is printed or written to a file anywhere
-   else.
-
-   ```bash
-   kubectl -n flux-system create secret tls flux-retro-tls \
-     --cert=<(kubectl -n flux-retro exec certbot -- cat /tmp/le/live/flux-retro.urmanac.com/fullchain.pem) \
-     --key=<(kubectl -n flux-retro exec certbot -- cat /tmp/le/live/flux-retro.urmanac.com/privkey.pem)
-   ```
-
-   `fullchain.pem` holds the certificate and Let's Encrypt's intermediate, which
-   is what a TLS server must send. To check what was loaded without showing the
-   key:
-
-   ```bash
-   kubectl -n flux-system get secret flux-retro-tls -o jsonpath='{.data.tls\.crt}' \
-     | base64 -d | openssl x509 -noout -subject -issuer -enddate
-   ```
-
-5. Delete the pod, the Service and the route.
-
-   ```bash
-   kubectl -n flux-retro delete pod/certbot service/certbot httproute/certbot
-   ```
-
-So the certificate exists in three places, and in one afterwards: in the pod
-(gone with it), in the Secret, and at Let's Encrypt, which keeps the
-certificate but never the key. The certbot account made for it lived in the pod
-too and is gone; a renewal makes a new one, which is fine.
-
-Two things that went wrong the first time, so they need not again: a test web
-server left on port 8080 in the pod made certbot unable to bind there, so it
-used 8081 and the Service was pointed at 8081; and the first try after that
-change got a 404 because Traefik still sent the challenge to 8080 for a few
-seconds. Check that the Service's EndpointSlice names the port certbot uses
-before asking Let's Encrypt.
-
-## Renewing
-
-Do the same again, and in step 4 replace the Secret instead of creating it:
-
-```bash
-kubectl -n flux-system create secret tls flux-retro-tls --dry-run=client -o yaml \
-  --cert=<(kubectl -n flux-retro exec certbot -- cat /tmp/le/live/flux-retro.urmanac.com/fullchain.pem) \
-  --key=<(kubectl -n flux-retro exec certbot -- cat /tmp/le/live/flux-retro.urmanac.com/privkey.pem) \
-  | kubectl apply -f -
+[Service]
+Type=oneshot
+ExecStart=%h/bin/flux-retro-cert
 ```
 
-Traefik picks up the changed Secret by itself; nothing restarts.
+`~/.config/systemd/user/flux-retro-cert.timer`
+
+```ini
+[Unit]
+Description=Renew flux-retro's certificate daily
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now flux-retro-cert.timer
+systemctl --user list-timers flux-retro-cert.timer
+journalctl --user -u flux-retro-cert.service    # what the last runs said
+```
+
+A user timer runs while the account has a session, or always with lingering
+on (`loginctl enable-linger`).
+
+## Checking it
+
+```bash
+# what the Secret holds, without showing the key
+kubectl -n flux-system get secret flux-retro-tls -o jsonpath='{.data.tls\.crt}' \
+  | base64 -d | openssl x509 -noout -subject -issuer -enddate
+
+# what is served, from the home network
+openssl s_client -connect flux-retro.urmanac.com:443 -servername flux-retro.urmanac.com </dev/null 2>/dev/null \
+  | openssl x509 -noout -enddate
+
+# that a renewal would succeed, against staging, without changing anything
+podman run --rm -p 8402:8402 -v ~/letsencrypt/config:/etc/letsencrypt \
+  -v ~/letsencrypt/work:/var/lib/letsencrypt -v ~/letsencrypt/logs:/var/log/letsencrypt \
+  docker.io/certbot/certbot:v5.11.0 renew --dry-run
+```
+
+The dry run must say "Congratulations, all simulated renewals succeeded". If
+the challenge gets a 404 or 502, check that the EndpointSlice still exists
+and names port 8402:
+
+```bash
+kubectl -n flux-system get endpointslice -l kubernetes.io/service-name=acme -o wide
+```
+
+If it is gone (it is not in Git, so a rebuilt cluster does not have it), make
+it again with chudmax's own address in place of `<chudmax's address>`:
+
+```yaml
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: acme-chudmax
+  namespace: flux-system
+  labels:
+    kubernetes.io/service-name: acme
+    endpointslice.kubernetes.io/managed-by: by-hand
+addressType: IPv4
+endpoints:
+  - addresses: [<chudmax's address>]
+    conditions: {ready: true}
+ports:
+  - {name: http, port: 8402, protocol: TCP}
+```
+
+Port 8402 was chosen because 8080 and 8081 are taken on chudmax.
+
+## The first time (2026-12-14)
+
+The first certificate was requested by certbot in a pod (`flux-retro/certbot`),
+with its own Service and a temporary HTTPRoute for the challenge path, all
+deleted afterwards. The certificate was read out of the pod straight into the
+Secret. That works, but the pod and everything certbot wrote in it are gone
+afterwards, so each renewal would repeat it by hand. The same day it moved to
+the host: the host's certbot requested a new certificate (the one served now)
+and keeps it. The pod's certificate was not revoked; it expires on its own.
 
 ## cert-manager instead
 
-cert-manager does the same steps by itself and renews 30 days before expiry:
-an `Issuer` for Let's Encrypt with the HTTP-01 solver through the Gateway API
+cert-manager does the same steps by itself, in the cluster: an `Issuer` for
+Let's Encrypt with the HTTP-01 solver through the Gateway API
 (`gatewayHTTPRoute` with `parentRefs` to `chudmax-gateway`, listener `web`), and
 a `Certificate` for `flux-retro.urmanac.com` whose `secretName` is
-`flux-retro-tls`. Then this page and the 90-day reminder go away. It needs
-port 80 forwarded for as long as it renews, and that needs what is below
-settled first.
+`flux-retro-tls`. Its solver makes its own route for the challenge path, so
+then the route `acme`, the EndpointSlice, the script and the timer all go away.
 
 ## What port 80 exposes
 
 The router forwards public port 80 to chudmax, where Traefik answers with the
 Gateway's `web` listener. A request from the internet can carry any `Host`
 header, whatever DNS says, so every route on that listener is reachable by
-anyone who knows or guesses its host name:
+anyone who knows or guesses its host name. Since 2026-12-14 the `web` listener
+admits routes from `flux-system` only, which leaves:
 
 | Route | Host | Reaches |
 | --- | --- | --- |
 | `flux-system/flux-webhook-receiver` | any | Flux's webhook receiver. Built to be public: a request needs the receiver's secret path. |
-| `chudmax-releases/chudmax-tickets` | `chudmax` | the chudmax MCP service |
-| `chudmax-releases/chudmax-web` | `web.chudmax` | chudmax-web |
-| `flux-retro/flux-retro` | `flux-retro.chudmax` | flux-retro in LAN mode, until it moves to sign-in |
-| `flux-retro/certbot` | `flux-retro.urmanac.com` | certbot, while it exists |
+| `flux-system/acme` | `flux-retro.urmanac.com` | `/.well-known/acme-challenge/` only: certbot while it runs, 502 otherwise |
 
-In LAN mode flux-retro has no sign-in and lets whoever reaches it commit to
-`main` and to the fixture's branch with the deploy keys it may read. It
-checks the `Host` header, which does not stop a request from the internet that
-sets it. On 2026-12-14, once this was seen, flux-retro was taken offline:
-its HelmRelease suspended and its Deployment scaled to 0, by hand. It comes
-back with the move to sign-in: after that change is merged,
+`chudmax-releases/chudmax-tickets` still names the `web` listener but is not
+admitted, and `chudmax-releases/chudmax-web` names no listener; both are
+unreachable until they move to HTTPS (issue #73).
 
-```bash
-kubectl -n flux-retro patch helmrelease flux-retro --type=merge -p '{"spec":{"suspend":false}}'
-```
-
-and the upgrade Helm then makes sets the Deployment back to one replica.
-From then on flux-retro is reached on the home network only: by the
-`websecure` listener on port 443, which the router does not forward, and by
-no route on `web`. To check it after the move, from the home network, with
-the public address in place of `<public address>`:
+Before that day every namespace could attach to `web`, and flux-retro in LAN
+mode (no sign-in, write access to `main` and the fixture's branch) answered to
+`Host: flux-retro.chudmax` from the internet. It was taken offline as soon as
+this was seen, and came back with sign-in, on the `websecure` listener only,
+which admits the `flux-retro` namespace alone. To check, from the home network,
+with the public address in place of `<public address>`:
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: flux-retro.urmanac.com' http://<public address>/   # 404
 curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: flux-retro.chudmax' http://<public address>/       # 404
 kubectl get httproute -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,LISTENER:.spec.parentRefs[*].sectionName
+kubectl -n flux-system get gateway chudmax-gateway -o jsonpath='{range .status.listeners[*]}{.name}={.attachedRoutes}{"\n"}{end}'
 ```
 
-The last must show `websecure` for `flux-retro/flux-retro`, and no route of
-flux-retro on `web`. A renewal's certbot route on `web` matches only
-`/.well-known/acme-challenge/` and is deleted afterwards.
-
-That is why flux-retro moves to sign-in over HTTPS, on the
-`websecure` listener, which admits flux-retro alone. Whether the other routes
-and the forward of port 80 should stay public is a separate question.
+The routes on `web` must be the two above and no others (`web=2`).
