@@ -1,8 +1,12 @@
-# The flux-retro chart. Exact-version pin; Renovate's flux manager proposes
-# bumps. The chart's appVersion is the image tag, so this one pin decides both.
-# No `verify`: flux-retro's chart is not signed, unlike our own.
+# The flux-retro chart. Exact-version pin, which flux-retro automates itself:
+# the ImagePolicy flux-system/flux-retro.chart picks the newest tag and Flux's
+# image automation commits it here. The chart's appVersion is the image tag,
+# so this one pin decides both. No `verify`: flux-retro's chart is not signed,
+# unlike our own.
 #
-# 0.2.0-rc.1 is a candidate, run here in LAN mode; 0.1.1 is the last release.
+# The policy is `0.x-0`: every 0 release and every candidate (`-rc.N`), so
+# that candidates are tried here first, and nothing from 1.0.0 on until it is
+# chosen by hand.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -13,7 +17,7 @@ metadata:
     app.kubernetes.io/component: flux-retro
   annotations:
     image-automation.fluxcd.io/automated: "true"
-    image-automation.fluxcd.io/policy: "semver:>=0.1.0-0"
+    image-automation.fluxcd.io/policy: "semver:0.x-0"
 spec:
   interval: 1h
   url: oci://ghcr.io/kingdonb/flux-retro/chart
