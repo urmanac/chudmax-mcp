@@ -7,7 +7,8 @@ metadata:
   name: podinfo-store
   namespace: podinfo
   annotations:
-    image-automation.fluxcd.io/automated: "false"
+    image-automation.fluxcd.io/automated: "true"
+    image-automation.fluxcd.io/policy: "semver:^6.0.0"
 spec:
   serviceName: podinfo-store
   replicas: 1
@@ -21,7 +22,7 @@ spec:
     spec:
       containers:
         - name: podinfod
-          image: ghcr.io/stefanprodan/podinfo:6.5.1
+          image: ghcr.io/stefanprodan/podinfo:6.5.1 # {"$imagepolicy": "podinfo:podinfo-store-podinfod.statefulset"}
           command:
             - ./podinfo
             - --port=9898
