@@ -1,23 +1,25 @@
-# The Git source of the Podinfo fixture: the ONE GitRepository flux-retro
-# writes through.
+# The Git source of the Podinfo fixture: the GitRepository flux-retro writes
+# the fixture through.
 #
 # flux-retro does not choose a GitRepository. For each workload it follows the
 # Flux Kustomization that applied it to that Kustomization's sourceRef, then
 # commits and pushes to that source's branch with that source's own Secret; the
 # ImageUpdateAutomation it generates does the same. So which GitRepository is
 # "the right one" is decided by podinfo-kustomization.yaml naming this object.
-# The cluster has others for the same repository, and none of them will do:
+# The cluster has others for the same repository, and both are for `main`:
 #
-#   flux-system/flux-system       the sync source: HTTPS, no credentials, and
-#                                 `main`, which takes changes only by pull request
+#   flux-system/flux-system       the sync source: HTTPS, no credentials. For
+#                                 what it applies, flux-retro pushes with the
+#                                 next one (see helmrelease.yaml).
 #   flux-system/chudmax-mcp-push  image automation's push source: a write key,
-#                                 but it checks out `main` (it pushes elsewhere
-#                                 only because its ImageUpdateAutomation says so)
+#                                 and it checks out `main` (its own
+#                                 ImageUpdateAutomation pushes elsewhere
+#                                 because it says so; flux-retro pushes `main`)
 #
-# This one tracks `flux-retro/podinfo`, a branch no rule covers, so a commit
-# made from the dashboard lands and deploys with no pull request. That is the
-# point of the fixture, and why the branch feeds nothing but the fixture (the
-# Kustomization that reads it can only act inside the podinfo namespace).
+# This one tracks `flux-retro/podinfo`, so a commit made from the dashboard
+# lands and deploys without touching `main`. That is the point of the fixture,
+# and why the branch feeds nothing but the fixture (the Kustomization that
+# reads it can only act inside the podinfo namespace).
 #
 # Secret chudmax-mcp-podinfo-auth (podinfo), created by hand, never in Git:
 #   identity, identity.pub - a deploy key on urmanac/chudmax-mcp with write access

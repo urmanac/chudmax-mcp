@@ -11,18 +11,32 @@
 #                          address or another name gets 403, and it refuses a
 #                          request that arrived over HTTPS. When the Gateway
 #                          gets TLS, this becomes `oidc`.
-#   gitSecretNamespaces  - the ONLY namespace whose Secrets flux-retro may
-#                          read. It reads a GitRepository's own push Secret to
-#                          commit; here that is the fixture's source and
-#                          nothing in flux-system. Of the GitRepositories on
-#                          this cluster flux-retro can therefore write through
-#                          exactly one: podinfo/chudmax-mcp-podinfo.
+#   gitSecretNamespaces  - a namespace in which flux-retro may read every
+#                          Secret: `podinfo`, which holds the fixture's push
+#                          key and nothing else.
+#   gitSecrets           - single Secrets it may read, by name (flux-retro
+#                          0.1.0-rc.8 and later). In flux-system that is the
+#                          push key of image automation and no other: the
+#                          cluster's variables, the Flux Operator entitlement
+#                          and Helm's release Secrets are kept there too, and
+#                          stay unreadable.
 #
 # flux-retro reads Deployments, Kustomizations, GitRepositories, HelmReleases,
 # OCIRepositories and the FluxInstance in every namespace and shows them. It
-# changes a workload only when that workload is annotated for it, and it can
-# commit only where the line above lets it. So the Flux row and the charts of
-# this cluster are shown and cannot be changed: their lines are on `main`.
+# commits with the Secret of a GitRepository, and the two values above let it
+# read two:
+#
+#   podinfo/chudmax-mcp-podinfo   the fixture's branch, flux-retro/podinfo
+#   flux-system/chudmax-mcp-push  `main`. The sync source, flux-system/flux-system,
+#                                 has no credentials, so for everything it
+#                                 applies flux-retro pushes with the
+#                                 GitRepository beside it that follows the
+#                                 same repository and branch with a write key.
+#
+# So the Flux row and the charts of this cluster can be changed from the
+# dashboard, and such a change is a commit on `main` that Flux deploys with no
+# pull request. The dashboard has no sign-in (lanMode): whoever can reach it
+# on the home network can make that commit.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -50,3 +64,5 @@ spec:
       enabled: true
     gitSecretNamespaces:
       - podinfo
+    gitSecrets:
+      - flux-system/chudmax-mcp-push-auth
