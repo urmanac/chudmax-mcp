@@ -18,7 +18,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: podinfod
-              image: ghcr.io/stefanprodan/podinfo:6.5.1 # {"$imagepolicy": "podinfo:podinfo-yearly-podinfod.cronjob"}
+              image: ghcr.io/stefanprodan/podinfo:7.0.0 # {"$imagepolicy": "podinfo:podinfo-yearly-podinfod.cronjob"}
               command:
                 - ./podinfo
                 - --version

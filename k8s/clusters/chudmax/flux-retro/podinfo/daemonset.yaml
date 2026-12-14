@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: podinfod
-          image: ghcr.io/stefanprodan/podinfo:6.5.1 # {"$imagepolicy": "podinfo:podinfo-agent-podinfod.daemonset"}
+          image: ghcr.io/stefanprodan/podinfo:6.17.0 # {"$imagepolicy": "podinfo:podinfo-agent-podinfod.daemonset"}
           command:
             - ./podinfo
             - --port=9898
