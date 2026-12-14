@@ -386,6 +386,10 @@ jobs:
               for ref in spec.get("valuesFrom") or []:
                   if ref.get("kind") != "ConfigMap":
                       continue
+                  # An optional ref may name a ConfigMap made by hand on the
+                  # cluster, for values this public repository must not hold.
+                  if ref.get("optional") and not re.search(r"-image-values(-[a-z0-9]+)?$", ref["name"]):
+                      continue
                   if (ns, ref["name"]) not in cms:
                       bad.append(f"HelmRelease {ns}/{name} reads ConfigMap {ref['name']}, which is not in the same build")
                   # Inline values win over valuesFrom: a release that reads a
