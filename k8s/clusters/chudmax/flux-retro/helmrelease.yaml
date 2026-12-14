@@ -3,7 +3,11 @@
 #   httpRoute            - the chart renders the HTTPRoute, in this namespace,
 #                          attached to the `websecure` listener (HTTPS, :443),
 #                          which admits this namespace alone. Plain HTTP does
-#                          not serve it.
+#                          not serve it. flux-retro is for the home network
+#                          only: port 443 is not forwarded from the internet,
+#                          and no route of flux-retro may attach to `web`
+#                          (:80), which is. Keep `sectionName`: without it the
+#                          route attaches to every listener, `web` included.
 #   oidc                 - sign-in with Pocket ID (flux-retro 0.2.0 and later).
 #                          The user name is the Pocket ID user name and the
 #                          groups are its groups' names; Kubernetes decides

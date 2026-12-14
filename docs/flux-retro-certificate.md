@@ -174,6 +174,21 @@ kubectl -n flux-retro patch helmrelease flux-retro --type=merge -p '{"spec":{"su
 ```
 
 and the upgrade Helm then makes sets the Deployment back to one replica.
+From then on flux-retro is reached on the home network only: by the
+`websecure` listener on port 443, which the router does not forward, and by
+no route on `web`. To check it after the move, from the home network, with
+the public address in place of `<public address>`:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: flux-retro.urmanac.com' http://<public address>/   # 404
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: flux-retro.chudmax' http://<public address>/       # 404
+kubectl get httproute -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,LISTENER:.spec.parentRefs[*].sectionName
+```
+
+The last must show `websecure` for `flux-retro/flux-retro`, and no route of
+flux-retro on `web`. A renewal's certbot route on `web` matches only
+`/.well-known/acme-challenge/` and is deleted afterwards.
+
 That is why flux-retro moves to sign-in over HTTPS, on the
 `websecure` listener, which admits flux-retro alone. Whether the other routes
 and the forward of port 80 should stay public is a separate question.
