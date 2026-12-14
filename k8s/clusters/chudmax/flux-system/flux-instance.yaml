@@ -39,7 +39,7 @@ metadata:
 spec:
   distribution:
     # renovate: datasource=github-releases depName=fluxcd/flux2
-    version: "v2.10.1" # {"$imagepolicy": "flux-system:flux.flux:tag"}
+    version: "v2.10.2" # {"$imagepolicy": "flux-system:flux.flux:tag"}
     registry: ghcr.io/fluxcd
   components:
     - source-controller
