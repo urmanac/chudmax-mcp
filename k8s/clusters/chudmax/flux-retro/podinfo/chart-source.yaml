@@ -7,13 +7,11 @@ metadata:
   namespace: podinfo
   labels:
     app.kubernetes.io/name: podinfo-chart
-  annotations:
-    image-automation.fluxcd.io/automated: "true"
 spec:
   interval: 1h
   url: oci://ghcr.io/stefanprodan/charts/podinfo
   ref:
-    tag: "7.0.0" # {"$imagepolicy": "podinfo:podinfo-chart.chart:tag"}
+    tag: "6.5.0"
   layerSelector:
     mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
     operation: copy
