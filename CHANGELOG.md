@@ -53,6 +53,10 @@ promotion, and minor-release blog policy.
   knows the eighth layer, its release and its namespaces.
 
 ### Changed
+- **flux-retro can commit to `main`** (0.1.0-rc.8). It pushes with the `GitRepository`
+  `flux-system/chudmax-mcp-push`, and may read that one Secret in `flux-system` by name
+  (`gitSecrets`) and no other there. `main` no longer requires pull requests. The dashboard
+  has no sign-in, so this reaches as far as the home network does; the README says so.
 - **The cluster runs from `k8s/clusters/chudmax/`** since 2026-12-09. The cutover adopted
   every hand-installed release in place: one new Helm revision each, no pod restarts, no
   version changes. The seven-day soak is running; the old `flux-system/chudmax-mcp`

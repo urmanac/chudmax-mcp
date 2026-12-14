@@ -372,28 +372,33 @@ the home network; nothing here is reachable from outside it.
 It changes Deployments that a Flux Kustomization applies from plain manifests and, from
 0.1.0, image tags in the values of a HelmRelease that a Flux Kustomization applies. Either
 way it commits to the branch that Kustomization reads. Every workload of ours comes from
-`main`, which takes changes only by pull request, so it shows them and cannot change them.
-So the layer brings a fixture in the `podinfo` namespace: Podinfo twice, as a plain
-Deployment (`podinfo`) and as a HelmRelease of the Podinfo chart (`podinfo-chart`).
+`main`. Since 2026-12-13 `main` no longer requires pull requests (its ruleset still forbids
+deleting it and force pushes), and from 0.1.0-rc.8 flux-retro holds a key for it, so a
+change made in the dashboard to one of our workloads is a commit on `main` that Flux
+deploys with no pull request. To try things without touching `main`, the layer brings a
+fixture in the `podinfo` namespace: Podinfo twice, as a plain Deployment (`podinfo`) and as
+a HelmRelease of the Podinfo chart (`podinfo-chart`).
 
 ### Which GitRepository
 
 flux-retro has no setting that names a repository. It follows each workload to the Flux
 Kustomization that applied it, and that Kustomization's `sourceRef` to a `GitRepository`.
 It commits to **that** source's branch with **that** source's Secret, and so does the
-`ImageUpdateAutomation` it generates. With several sources for one repository on the
-cluster, the Kustomization decides:
+`ImageUpdateAutomation` it generates. When that source has no Secret, it pushes with a
+`GitRepository` beside it: same namespace, same repository, same branch, with a Secret.
+With several sources for one repository on the cluster, the Kustomization decides:
 
 | GitRepository | Branch | Credentials | For flux-retro |
 |---|---|---|---|
-| `flux-system/flux-system` | `main` | none (HTTPS) | Read-only, and `main` takes pull requests only. Everything it applies is shown, nothing can be written. |
-| `flux-system/chudmax-mcp-push` | `main` | write key | Not used by any Kustomization. Its key pushes `review/image-updates` because its `ImageUpdateAutomation` says so; flux-retro would push the branch it checks out, `main`, and be refused. |
+| `flux-system/flux-system` | `main` | none (HTTPS) | Everything of ours is applied from it. It cannot push, so flux-retro pushes with `chudmax-mcp-push`. |
+| `flux-system/chudmax-mcp-push` | `main` | write key | Not used by any Kustomization. Its own `ImageUpdateAutomation` pushes `review/image-updates` because it says so. flux-retro pushes the branch it checks out, `main`, with its key. |
 | `flux-system/chudmax-mcp` | `main` | none (HTTPS) | The old hand-made source, used by nothing and due to be deleted after the soak. |
 | `chudmax-releases/chudmax-source` | `main` | read key | Another repository; not a Kustomization source. |
-| `podinfo/chudmax-mcp-podinfo` | `flux-retro/podinfo` | write key | **The one.** `podinfo/podinfo` names it, so Podinfo is the workload flux-retro can change. |
+| `podinfo/chudmax-mcp-podinfo` | `flux-retro/podinfo` | write key | The fixture's. `podinfo/podinfo` names it, so Podinfo is changed on its own branch. |
 
-flux-retro may read Secrets only in `podinfo` (`gitSecretNamespaces` in the HelmRelease),
-so it could not push through a `flux-system` source even if a Kustomization named one.
+flux-retro may read every Secret in `podinfo` (`gitSecretNamespaces` in the HelmRelease)
+and, in `flux-system`, the one Secret `chudmax-mcp-push-auth` (`gitSecrets`). The other
+Secrets of `flux-system` stay unreadable to it.
 
 ### The branch
 
@@ -418,6 +423,11 @@ controllers (`cluster.multitenant` in the FluxInstance, which changes every rele
 cluster) or an admission policy on the `podinfo` namespace. Neither is in place, and
 multi-tenancy will not be turned on for this cluster. So write access to the branch is
 treated as access to the cluster: it stays with the repository's writers and that one key.
+
+The same holds for `main`, more plainly: what is on `main` is the cluster. flux-retro reads
+the key that pushes `main`, and its dashboard has no sign-in, so whoever can reach
+`http://flux-retro.chudmax` on the home network can commit to `main` what the dashboard
+offers: annotations, setter markers, image tags and chart versions.
 
 ### Bringing it up
 
