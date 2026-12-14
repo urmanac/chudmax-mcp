@@ -10,6 +10,8 @@ metadata:
   labels:
     app.kubernetes.io/part-of: chudmax
     app.kubernetes.io/component: placement
+  annotations:
+    image-automation.fluxcd.io/automated: "false"
 spec:
   interval: 1h
   url: oci://ghcr.io/urmanac/chudmax-web
