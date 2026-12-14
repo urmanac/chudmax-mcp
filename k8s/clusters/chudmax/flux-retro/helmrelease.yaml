@@ -55,6 +55,16 @@ spec:
     kind: OCIRepository
     name: flux-retro
     namespace: flux-system
+  # Values that name private addresses, which this repository does not hold:
+  # `hostAliases`, so that the pod reaches Pocket ID at its address on the home
+  # network. The home DNS also answers a CNAME for that name that resolves to
+  # the public address, which cannot be reached from inside, and the cluster's
+  # DNS follows it. Made by hand:
+  #   kubectl -n flux-retro create configmap flux-retro-local-values --from-file=values.yaml
+  valuesFrom:
+    - kind: ConfigMap
+      name: flux-retro-local-values
+      valuesKey: values.yaml
   values:
     httpRoute:
       enabled: true
