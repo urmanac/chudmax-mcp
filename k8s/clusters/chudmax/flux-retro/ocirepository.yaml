@@ -2,7 +2,7 @@
 # bumps. The chart's appVersion is the image tag, so this one pin decides both.
 # No `verify`: flux-retro's chart is not signed, unlike our own.
 #
-# 0.2.0-rc.1 is a candidate, run here in LAN mode; 0.1.1 is the last release.
+# 0.3.0-rc.1 is a candidate, run here in LAN mode; 0.1.1 is the last release.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
