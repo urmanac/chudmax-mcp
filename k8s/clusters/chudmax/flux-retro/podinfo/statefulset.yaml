@@ -6,6 +6,8 @@ kind: StatefulSet
 metadata:
   name: podinfo-store
   namespace: podinfo
+  annotations:
+    image-automation.fluxcd.io/automated: "false"
 spec:
   serviceName: podinfo-store
   replicas: 1

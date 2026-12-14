@@ -6,6 +6,8 @@ kind: DaemonSet
 metadata:
   name: podinfo-agent
   namespace: podinfo
+  annotations:
+    image-automation.fluxcd.io/automated: "false"
 spec:
   selector:
     matchLabels:
