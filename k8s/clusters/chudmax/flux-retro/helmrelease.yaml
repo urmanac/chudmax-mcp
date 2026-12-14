@@ -1,16 +1,17 @@
-# flux-retro, served at http://flux-retro.chudmax through the Gateway.
+# flux-retro, served at https://flux-retro.urmanac.com through the Gateway.
 #
 #   httpRoute            - the chart renders the HTTPRoute, in this namespace,
-#                          attached to the `web` listener. The Gateway must
-#                          admit the namespace (gateway.yaml does).
-#   lanMode              - no sign-in: one shared user with full access, for
-#                          the home network. The listener is plain HTTP, where
-#                          OIDC sign-in cannot work. flux-retro answers only
-#                          for the route's host name and loopback (the chart
-#                          takes the name from httpRoute.hostnames), so a bare
-#                          address or another name gets 403, and it refuses a
-#                          request that arrived over HTTPS. When the Gateway
-#                          gets TLS, this becomes `oidc`.
+#                          attached to the `websecure` listener (HTTPS, :443),
+#                          which admits this namespace alone. Plain HTTP does
+#                          not serve it.
+#   oidc                 - sign-in with Pocket ID (flux-retro 0.2.0 and later).
+#                          The user name is the Pocket ID user name and the
+#                          groups are its groups' names; Kubernetes decides
+#                          what each may see and change, so a person sees
+#                          nothing until a RoleBinding names them or a group.
+#                          The client secret and the session key are in the
+#                          Secret flux-retro/flux-retro-oidc, made by hand
+#                          (keys oidc-client-secret and session-key).
 #   gitSecretNamespaces  - a namespace in which flux-retro may read every
 #                          Secret: `podinfo`, which holds the fixture's push
 #                          key and nothing else.
@@ -35,8 +36,7 @@
 #
 # So the Flux row and the charts of this cluster can be changed from the
 # dashboard, and such a change is a commit on `main` that Flux deploys with no
-# pull request. The dashboard has no sign-in (lanMode): whoever can reach it
-# on the home network can make that commit.
+# pull request, authored by the person who signed in.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -57,11 +57,15 @@ spec:
       parentRefs:
         - name: chudmax-gateway
           namespace: flux-system
-          sectionName: web
+          sectionName: websecure
       hostnames:
-        - flux-retro.chudmax
-    lanMode:
-      enabled: true
+        - flux-retro.urmanac.com
+    oidc:
+      issuerURL: https://metnoom.urmanac.com
+      clientID: flux-retro            # the Pocket ID client's ID
+      redirectURL: https://flux-retro.urmanac.com/auth/callback
+      existingSecret: flux-retro-oidc
+      usernameClaim: preferred_username
     gitSecretNamespaces:
       - podinfo
     gitSecrets:
