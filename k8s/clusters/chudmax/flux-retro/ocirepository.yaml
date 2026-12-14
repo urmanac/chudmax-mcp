@@ -2,7 +2,7 @@
 # bumps. The chart's appVersion is the image tag, so this one pin decides both.
 # No `verify`: flux-retro's chart is not signed, unlike our own.
 #
-# 0.1.1-rc.1 is a candidate; 0.1.0 is the last release.
+# 0.1.1 is a release. Candidates of later ones are tried here first.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -15,7 +15,7 @@ spec:
   interval: 1h
   url: oci://ghcr.io/kingdonb/flux-retro/chart
   ref:
-    tag: "0.1.1-rc.1"
+    tag: "0.1.1"
   layerSelector:
     mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
     operation: copy
