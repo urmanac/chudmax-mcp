@@ -15,7 +15,7 @@ spec:
   interval: 1h
   url: oci://ghcr.io/urmanac/chudmax-engine
   ref:
-    tag: "0.1.0" # {"$imagepolicy": "flux-system:chudmax-engine.chart:tag"}
+    tag: "0.1.1" # {"$imagepolicy": "flux-system:chudmax-engine.chart:tag"}
   verify:
     provider: cosign
     matchOIDCIdentity:
