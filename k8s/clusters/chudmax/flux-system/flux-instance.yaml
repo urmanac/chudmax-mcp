@@ -35,6 +35,7 @@ metadata:
     kustomize.toolkit.fluxcd.io/prune: disabled
     fluxcd.controlplane.io/reconcileEvery: "1h"
     fluxcd.controlplane.io/reconcileTimeout: "5m"
+    image-automation.fluxcd.io/automated: "false"
 spec:
   distribution:
     # renovate: datasource=github-releases depName=fluxcd/flux2
