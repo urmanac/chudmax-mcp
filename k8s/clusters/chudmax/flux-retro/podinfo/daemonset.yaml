@@ -1,0 +1,30 @@
+# Podinfo as a DaemonSet, behind the newest release on purpose, so that flux-retro
+# 0.3.0 has one of each kind to track and automate. Not annotated here: the
+# dashboard does that on this branch.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: podinfo-agent
+  namespace: podinfo
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: podinfo-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: podinfo-agent
+    spec:
+      containers:
+        - name: podinfod
+          image: ghcr.io/stefanprodan/podinfo:6.5.1
+          command:
+            - ./podinfo
+            - --port=9898
+            - --level=info
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

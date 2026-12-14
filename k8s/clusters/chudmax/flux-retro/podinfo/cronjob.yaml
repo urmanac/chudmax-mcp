@@ -1,0 +1,27 @@
+# Podinfo as a CronJob that runs once a year, behind the newest release on
+# purpose, so that flux-retro 0.3.0 has one of each kind to track and automate.
+# Not annotated here: the dashboard does that on this branch.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: podinfo-yearly
+  namespace: podinfo
+spec:
+  schedule: "0 3 1 1 *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: podinfod
+              image: ghcr.io/stefanprodan/podinfo:6.5.1
+              command:
+                - ./podinfo
+                - --version
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi

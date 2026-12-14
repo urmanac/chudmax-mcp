@@ -14,3 +14,6 @@ resources:
   - service.yaml
   - chart-source.yaml
   - chart-release.yaml
+  - statefulset.yaml
+  - daemonset.yaml
+  - cronjob.yaml
