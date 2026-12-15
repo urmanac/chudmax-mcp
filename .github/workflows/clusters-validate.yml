@@ -208,10 +208,10 @@ jobs:
           set -euo pipefail
           # The CRDs-catalog has no ClusterSPIFFEID: generate its schema from
           # the spire-crds chart at the version the cluster pins.
-          crds_hr="$ROOT/crds/spire-crds.yaml"
-          ver="$(yq -N 'select(.kind == "HelmRelease") | .spec.chart.spec.version' "$crds_hr")"
-          repo="$(yq -N 'select(.kind == "HelmRepository" and .metadata.name == "spiffe") | .spec.url' "$ROOT/crds/helmrepository-spiffe.yaml")"
-          helm template spire-crds spire-crds --repo "$repo" --version "$ver" > "$OUT/spire-crds.yaml"
+          src="$ROOT/crds/ocirepository-spire-crds.yaml"
+          ver="$(yq -N 'select(.kind == "OCIRepository") | .spec.ref.tag' "$src")"
+          url="$(yq -N 'select(.kind == "OCIRepository") | .spec.url' "$src")"
+          helm template spire-crds "$url" --version "$ver" > "$OUT/spire-crds.yaml"
           yq ea -o=json -I=0 '[select(.kind == "CustomResourceDefinition")]' "$OUT/spire-crds.yaml" > "$OUT/spire-crds.json"
           python3 - "$OUT/spire-crds.json" "$OUT/schemas" <<'EOF'
           import json, os, sys

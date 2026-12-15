@@ -61,8 +61,7 @@ Four moving parts, all in `flux-system/` and the repository root:
        path: k8s/clusters/chudmax
    ```
 
-3. **Renovate** (`/renovate.json`): the `flux` manager bumps every `OCIRepository` tag and
-   HelmRepository chart version; a regex manager bumps the `# renovate:` line above
+3. **Renovate** (`/renovate.json`): the `flux` manager bumps every `OCIRepository` tag; a regex manager bumps the `# renovate:` line above
    `distribution.version`; the operator chart and Flux are grouped into one pull request.
 
 4. **CI as the version-skew guard** (`.github/workflows/clusters-validate.yml`): it
@@ -118,7 +117,7 @@ k8s/clusters/chudmax/
 ├── crds/
 │   ├── kustomization.yaml
 │   ├── namespaces.yaml           # Namespace chudmax-releases
-│   ├── helmrepository-spiffe.yaml    # HelmRepository flux-system/spiffe
+│   ├── ocirepository-spire-crds.yaml # OCIRepository flux-system/spire-crds
 │   └── spire-crds.yaml           # HelmRelease flux-system/spire-crds
 ├── infrastructure/
 │   ├── controllers/
@@ -284,8 +283,8 @@ The engine address, the cluster's service CIDR and the webhook path stay out of 
 
 - **Flux Operator, Flux, and third-party charts: Renovate pull requests.** Renovate's
   `flux` manager reads the `OCIRepository` `ref.tag` values (flux-operator, chudmax-engine,
-  chudmax-mcp, chudmax-web, hermes-agent, traefik, flagger, loadtester, flux-retro), the
-  HelmRepository-sourced HelmReleases (`spire-crds`, `spire`, grouped as `spire`) and image
+  chudmax-mcp, chudmax-web, hermes-agent, traefik, flagger, loadtester, flux-retro, and
+  `spire-crds` and `spire`, grouped as `spire`) and image
   tags in HelmRelease values. A regex manager reads the `# renovate:` comment above
   `spec.distribution.version` in `flux-instance.yaml`. The operator chart and the Flux
   version are grouped as `flux`, so they move in one pull request; `clusters-validate`
@@ -329,7 +328,7 @@ docker run --rm -v "$PWD:/usr/src/app" -w /usr/src/app -e LOG_LEVEL=debug \
 The extract for this tree finds, with the `flux` manager: the `OCIRepository` tags of
 flux-operator `0.64.1`, chudmax-engine `0.1.0`, chudmax-mcp `0.2.0`, chudmax-web
 `0.1.0`, hermes-agent `0.2.0`, traefik `43.0.0`, flagger `1.45.0` and loadtester
-`0.39.0`; the HelmRepository charts spire `0.30.3` and spire-crds `0.6.1`; and the image
+`0.39.0`; the HelmRepository charts spire `0.30.3` and spire-crds `0.6.1` (OCIRepositories since); and the image
 tags in HelmRelease values (hermes-agent `v1.0.0`, traefik `3.8.0`, flagger `1.45.0`,
 loadtester `0.39.0`, chudmax web `0.1.0`, the last one disabled by a package rule). With
 the regex manager: `fluxcd/flux2` `2.10.1` in `flux-instance.yaml`. kube-prometheus-stack

@@ -28,7 +28,7 @@
     },
     {
       "description": "SPIRE charts are versioned together upstream",
-      "matchPackageNames": ["spire", "spire-crds"],
+      "matchPackageNames": ["ghcr.io/spiffe/helm-charts/spire", "ghcr.io/spiffe/helm-charts/spire-crds"],
       "groupName": "spire"
     },
     {

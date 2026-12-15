@@ -26,11 +26,6 @@ spec:
   storageNamespace: spire-crds
   install:
     createNamespace: true
-  chart:
-    spec:
-      chart: spire-crds
-      version: "0.6.1"
-      sourceRef:
-        kind: HelmRepository
-        name: spiffe
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: spire-crds

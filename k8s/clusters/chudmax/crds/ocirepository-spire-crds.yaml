@@ -1,0 +1,22 @@
+# The spire-crds chart as an OCI artifact, straight from the vendor: SPIFFE
+# publishes the hardened charts to ghcr.io/spiffe/helm-charts as well as to
+# its HTTP repository. Unlike an HTTP Helm repository, this can be scanned
+# for versions by an ImageRepository, so the release can be tracked.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: spire-crds
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: crds
+  annotations:
+    image-automation.fluxcd.io/automated: "false"
+spec:
+  interval: 1h
+  url: oci://ghcr.io/spiffe/helm-charts/spire-crds
+  ref:
+    tag: "0.6.1"
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
