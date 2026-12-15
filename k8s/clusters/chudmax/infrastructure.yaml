@@ -3,7 +3,7 @@
 # (node-exporter off, the engine scrape's Bearer auth, prune protection) are
 # patches here, so that tree stays a generic profile.
 #
-# Only infra-configs has a postBuild: it substitutes ${WEBHOOK_PATH} from the
+# Only infra-configs has a postBuild: it substitutes the webhook paths from the
 # Secret flux-system/chudmax-cluster-vars (created by hand, not optional, so a
 # missing Secret fails loudly). monitoring-configs must never get a postBuild:
 # its Grafana dashboards carry ${DS_PROMETHEUS} and envsubst would empty them.

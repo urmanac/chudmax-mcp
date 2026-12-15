@@ -133,7 +133,7 @@ k8s/clusters/chudmax/
 │       ├── gateway.yaml          # Gateway flux-system/chudmax-gateway
 │       ├── networkpolicy-traefik-ingress.yaml
 │       ├── httproute-chudmax-tickets.yaml
-│       ├── httproute-flux-webhook-receiver.yaml   # path from ${WEBHOOK_PATH}
+│       ├── httproute-flux-webhook-receiver.yaml   # paths from ${WEBHOOK_PATH}, ${FLUX_RETRO_WEBHOOK_PATH}
 │       └── image-automation/
 │           └── kustomization.yaml    # applies k8s/image-automation/*.yaml by path
 ├── apps/
@@ -153,6 +153,7 @@ k8s/clusters/chudmax/
     ├── namespaces.yaml           # Namespaces flux-retro, podinfo
     ├── ocirepository.yaml        # OCIRepository flux-system/flux-retro
     ├── helmrelease.yaml          # HelmRelease flux-retro/flux-retro (route + LAN mode)
+    ├── receiver.yaml             # Receiver flux-retro/flux-retro-images (GitHub says when a build is published)
     ├── podinfo-source.yaml       # GitRepository podinfo/chudmax-mcp-podinfo (branch flux-retro/podinfo)
     ├── podinfo-kustomization.yaml    # ServiceAccount, RoleBinding, Flux Kustomization podinfo/podinfo
     └── podinfo/                  # the fixture's manifests: applied from that branch, not from main
@@ -198,7 +199,7 @@ only `monitoring-configs` and `apps-canary`; app delivery and image updates keep
 not healthy, only `flux-retro` is not Ready.
 
 Only `infra-configs` has a `postBuild` (`substituteFrom` Secret `chudmax-cluster-vars`, for
-`${WEBHOOK_PATH}`). `monitoring-configs` must **never** get one: its Grafana dashboards
+`${WEBHOOK_PATH}` and `${FLUX_RETRO_WEBHOOK_PATH}`, one path per Receiver). `monitoring-configs` must **never** get one: its Grafana dashboards
 contain `${DS_PROMETHEUS}`, and substitution would empty it. The `apps` and
 `apps-canary` layers have none either, so envsubst never touches Hermes values or the
 Canary's webhook shell.
@@ -269,15 +270,16 @@ New, created by the human running the cutover (step 0a):
 |---|---|---|
 | `chudmax-releases/chudmax-engine-values` | `values.yaml` (shape: `endpoint:` / `  host: <engine address>`) | HelmRelease `chudmax-engine` `valuesFrom` (not optional: a missing Secret fails the release and changes nothing) |
 | `chudmax-releases/chudmax-mcp-values` | `values.yaml` (shape: `networkPolicy:` / `  egress:` / `    apiServer:` / `      cidrs: [<service CIDR>]`) | HelmRelease `chudmax-mcp` `valuesFrom` (not optional, same reason) |
-| `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (the Receiver's `status.webhookPath`) | Kustomization `infra-configs` `postBuild.substituteFrom` (not optional) |
+| `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (Receiver `chudmax-repo`'s `status.webhookPath`), `FLUX_RETRO_WEBHOOK_PATH` (Receiver `flux-retro-images`'s) | Kustomization `infra-configs` `postBuild.substituteFrom` (not optional; a missing key leaves an empty path, which the route refuses) |
 
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 
 | Namespace / Secret | Keys | Used by |
 |---|---|---|
 | `podinfo/chudmax-mcp-podinfo-auth` | `identity`, `identity.pub`, `known_hosts` | GitRepository `chudmax-mcp-podinfo`: flux-retro and the ImageUpdateAutomation it generates push the fixture's branch with it |
+| `flux-retro/flux-retro-webhook-token` | `token` | Receiver `flux-retro-images`: the secret GitHub signs its webhook with (see [A webhook for new builds](#a-webhook-for-new-builds)) |
 
-The engine address, the cluster's service CIDR and the webhook path stay out of Git.
+The engine address, the cluster's service CIDR and the webhook paths stay out of Git.
 
 ## How upgrades arrive
 
@@ -476,6 +478,47 @@ else is affected.
    kubectl -n podinfo get deployment podinfo podinfo-chart
    ```
 
+### A webhook for new builds
+
+flux-retro itself follows the newest build of its `main` branch (the annotations on its
+HelmRelease). Its `ImageRepository` scans every 5 minutes, so a build waited up to that
+long to be noticed: measured once, a merge was running 6 minutes 20 seconds later, 3 of
+them spent waiting for the scan. Receiver `flux-retro/flux-retro-images` takes that wait
+away: GitHub calls it when a package is published, and the scan runs at once.
+
+This is for the one workload that is being developed here. Nothing else on the cluster
+has it or needs it; everywhere else the interval is the mechanism, and here it is still
+the fallback when a delivery is lost.
+
+It extends the webhook route by one path, under the same rules as the first: an exact
+match, substituted from `chudmax-cluster-vars`, never in Git. A Receiver for an image or
+an OCI repository is the same idea as the one for the Git repository: the registry says
+when there is something new.
+
+By hand, in this order (**changes the cluster**; never print the token or the path):
+
+```sh
+# 1. The token GitHub signs with. Keep a copy only long enough to give it to GitHub.
+token="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+kubectl -n flux-retro create secret generic flux-retro-webhook-token --from-literal=token="$token"
+
+# 2. The path, which is sha256(token + name + namespace), into the route's variables.
+path="/hook/$(printf '%s' "${token}flux-retro-imagesflux-retro" | sha256sum | cut -d' ' -f1)"
+kubectl -n flux-system patch secret chudmax-cluster-vars --type merge \
+  -p "{\"stringData\":{\"FLUX_RETRO_WEBHOOK_PATH\":\"$path\"}}"
+```
+
+Step 2 comes before this change is merged: `infra-configs` fails, and changes nothing,
+while the key is missing. Then, on GitHub, in the settings of the repository that
+publishes the image: a webhook to `http://<the cluster's public name>` + the path,
+content type `application/json`, the token as its secret, and the events **Packages** and
+**Registry packages**. GitHub sends a `ping` at once; the Receiver accepts it.
+
+Check: `kubectl -n flux-retro get receiver flux-retro-images` is Ready, the path check
+under [Step 4](#step-4-watch-the-layers-come-up-read-only) prints `match` twice, and the webhook's Recent Deliveries on
+GitHub show `200`. To take it away, delete the webhook on GitHub; the Receiver is then
+never called.
+
 ### Taking it away
 
 Delete the branch and the deploy key on GitHub, `kubectl delete namespace podinfo`, and
@@ -634,7 +677,8 @@ kubectl -n chudmax-releases create secret generic chudmax-engine-values \
 kubectl -n chudmax-releases create secret generic chudmax-mcp-values \
   --from-file=values.yaml=$HOME/chudmax-cutover/mcp-values.yaml
 kubectl -n flux-system create secret generic chudmax-cluster-vars \
-  --from-literal=WEBHOOK_PATH="$(kubectl -n chudmax-releases get receiver chudmax-repo -o jsonpath='{.status.webhookPath}')"
+  --from-literal=WEBHOOK_PATH="$(kubectl -n chudmax-releases get receiver chudmax-repo -o jsonpath='{.status.webhookPath}')" \
+  --from-literal=FLUX_RETRO_WEBHOOK_PATH="$(kubectl -n flux-retro get receiver flux-retro-images -o jsonpath='{.status.webhookPath}')"
 ```
 
 Check keys only, never values:
@@ -642,7 +686,7 @@ Check keys only, never values:
 ```sh
 kubectl -n chudmax-releases get secret chudmax-engine-values -o json | jq '.data | keys'   # ["values.yaml"]
 kubectl -n chudmax-releases get secret chudmax-mcp-values -o json | jq '.data | keys'      # ["values.yaml"]
-kubectl -n flux-system get secret chudmax-cluster-vars -o json | jq '.data | keys'         # ["WEBHOOK_PATH"]
+kubectl -n flux-system get secret chudmax-cluster-vars -o json | jq '.data | keys'         # ["FLUX_RETRO_WEBHOOK_PATH","WEBHOOK_PATH"]
 ```
 
 Then check the values against what runs, comparing without printing either side. The
@@ -805,7 +849,7 @@ would change and change nothing.
    ```
 
    `--ignore-not-found` is needed because the layer Kustomizations do not exist on the
-   cluster yet. `infra-configs` reads `${WEBHOOK_PATH}` from the Secret created in step 0a.
+   cluster yet. `infra-configs` reads `${WEBHOOK_PATH}` and `${FLUX_RETRO_WEBHOOK_PATH}` from the Secret created in step 0a.
 
    Expected: Flux ownership labels; the prune-disabled annotations; the hermes HelmRelease
    gains `values.config` and `postRenderers`; new objects (HelmReleases `chudmax-engine`,
@@ -1011,6 +1055,8 @@ own HelmRelease is adopted here, not in a layer.
   ```sh
   [ "$(kubectl -n flux-system get httproute flux-webhook-receiver -o jsonpath='{.spec.rules[0].matches[0].path.value}')" = \
     "$(kubectl -n chudmax-releases get receiver chudmax-repo -o jsonpath='{.status.webhookPath}')" ] && echo match
+  [ "$(kubectl -n flux-system get httproute flux-webhook-receiver -o jsonpath='{.spec.rules[0].matches[1].path.value}')" = \
+    "$(kubectl -n flux-retro get receiver flux-retro-images -o jsonpath='{.status.webhookPath}')" ] && echo match
   ```
 - `ImageUpdateAutomation chudmax-image-updates` Ready, its last push commit unchanged:
   `flux get images update -n flux-system`.

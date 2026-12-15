@@ -1,7 +1,8 @@
 # Layer 3 (infrastructure): the SPIFFE identities, the Gateway and its routes,
 # the Traefik ingress allowance, and the image-automation objects. No
 # `namespace:`; every object pins its own. The infra-configs Kustomization
-# substitutes ${WEBHOOK_PATH} into this build; no other variable may appear.
+# substitutes ${WEBHOOK_PATH} and ${FLUX_RETRO_WEBHOOK_PATH} into this build; no
+# other variable may appear.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
