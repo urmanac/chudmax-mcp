@@ -1,0 +1,94 @@
+# A second flux-retro that only shows the dashboard: it reconciles nothing,
+# refuses every change, reads no Secret and holds no Git credentials. It is
+# there so the dashboard can be looked at without signing in to the first
+# one, and so that looking costs nothing if this instance is ever compromised:
+# what it may do on the cluster is get, list and watch the kinds below.
+#
+#   --read-only        - no controller, no writes, no Secrets, no Git
+#                        (flux-retro's main branch; not in a release yet).
+#   insecureNoAuth     - no sign-in, and the listener is bound to loopback
+#                        inside the pod. There is no route and no way to it
+#                        through the Service: it is reached with
+#                        `kubectl port-forward`, so by someone who may already
+#                        read the cluster.
+#   gitSecretNamespaces: [] - the chart then renders no Role for Secrets.
+#   postRenderers      - the released chart (0.3.1) does not know read-only
+#                        yet, so its ClusterRole still grants the writing
+#                        instance's verbs. The patch replaces its rules with
+#                        the ones the chart will render for `readOnly: true`.
+#                        When a release has that value: set it, and delete
+#                        `extraArgs` and `postRenderers` here.
+#
+# What it does not show, because the controller and Git supply them: reasons,
+# last commit, push checks and history. The first instance has those.
+#
+# It follows the newest build of main (the annotations), and the first
+# instance is what keeps its tag current. It has no webhook: its own
+# ImageRepository finds a build at the next scan, some minutes after the
+# first instance has it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: flux-retro-view
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flux-retro-view
+  namespace: flux-retro-view
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+  annotations:
+    image-automation.fluxcd.io/automated: "true"
+    image-automation.fluxcd.io/policy: numerical:asc
+    image-automation.fluxcd.io/filter: '^main-[a-f0-9]+-(?P<ts>[0-9]+)'
+    image-automation.fluxcd.io/extract: '$ts'
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: flux-retro
+    namespace: flux-system
+  values:
+    image:
+      repository: ghcr.io/kingdonb/flux-retro
+      tag: main-3f070c56-1797304792
+    insecureNoAuth: true
+    gitSecretNamespaces: []
+    extraArgs:
+      - --read-only
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: ClusterRole
+              name: flux-retro-view
+            patch: |
+              - op: replace
+                path: /rules
+                value:
+                  - apiGroups: ["apps"]
+                    resources: ["deployments", "statefulsets", "daemonsets"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["batch"]
+                    resources: ["cronjobs"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["kustomize.toolkit.fluxcd.io"]
+                    resources: ["kustomizations"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["helm.toolkit.fluxcd.io"]
+                    resources: ["helmreleases"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["source.toolkit.fluxcd.io"]
+                    resources: ["gitrepositories", "ocirepositories"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["image.toolkit.fluxcd.io"]
+                    resources: ["imagerepositories", "imagepolicies", "imageupdateautomations"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["fluxcd.controlplane.io"]
+                    resources: ["fluxinstances"]
+                    verbs: ["get", "list", "watch"]

@@ -10,6 +10,7 @@ resources:
   - namespaces.yaml
   - ocirepository.yaml
   - helmrelease.yaml
+  - helmrelease-view.yaml
   - receiver.yaml
   - podinfo-source.yaml
   - podinfo-kustomization.yaml

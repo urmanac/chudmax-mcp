@@ -153,6 +153,7 @@ k8s/clusters/chudmax/
     ├── namespaces.yaml           # Namespaces flux-retro, podinfo
     ├── ocirepository.yaml        # OCIRepository flux-system/flux-retro
     ├── helmrelease.yaml          # HelmRelease flux-retro/flux-retro (route + LAN mode)
+    ├── helmrelease-view.yaml     # Namespace and HelmRelease flux-retro-view: a read-only second instance
     ├── receiver.yaml             # Receiver flux-retro/flux-retro-images (GitHub says when a build is published)
     ├── podinfo-source.yaml       # GitRepository podinfo/chudmax-mcp-podinfo (branch flux-retro/podinfo)
     ├── podinfo-kustomization.yaml    # ServiceAccount, RoleBinding, Flux Kustomization podinfo/podinfo
@@ -523,6 +524,30 @@ Check: `kubectl -n flux-retro get receiver flux-retro-images` is Ready, the path
 under [Step 4](#step-4-watch-the-layers-come-up-read-only) prints `match` twice, and the webhook's Recent Deliveries on
 GitHub show `200`. To take it away, delete the webhook on GitHub; the Receiver is then
 never called.
+
+### A read-only second instance
+
+`flux-retro-view/flux-retro-view` is the same image started with `--read-only`: no
+controller, no writes, no Secrets, no Git credentials, and a ClusterRole that is get, list
+and watch on the kinds the dashboard shows. It has no sign-in and no route. Its listener
+is bound to loopback inside the pod, so it is reached by someone who can already read the
+cluster:
+
+```sh
+kubectl -n flux-retro-view port-forward deploy/flux-retro-view 9080:9080   # then http://localhost:9080
+```
+
+It is there to look at the dashboard without the first instance's sign-in, and it is
+built so that a compromise of it gives away nothing the cluster's readers do not have. It
+does not show reasons, last commits, push checks or history; the first instance does.
+Check what it may do, any time:
+
+```sh
+# Anything it may write. Expected: no output.
+kubectl auth can-i --list --as=system:serviceaccount:flux-retro-view:flux-retro-view \
+  | grep -E 'create|update|patch|delete|\*' | grep -v selfsubject
+kubectl auth can-i get secrets -A --as=system:serviceaccount:flux-retro-view:flux-retro-view   # no
+```
 
 ### Taking it away
 
