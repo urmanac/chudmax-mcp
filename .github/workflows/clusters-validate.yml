@@ -280,6 +280,8 @@ jobs:
               ("chudmax-releases", "hermes"): ("hermes", None, None),
               # Not adopted: installed by helm-controller from the start.
               ("flux-retro", "flux-retro"): (None, None, None),
+              # The read-only second instance, also installed by helm-controller.
+              ("flux-retro-view", "flux-retro-view"): (None, None, None),
           }
           bad = []
           seen = {}
