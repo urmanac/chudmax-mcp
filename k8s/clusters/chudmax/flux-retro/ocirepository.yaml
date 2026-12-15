@@ -16,13 +16,13 @@ metadata:
     app.kubernetes.io/part-of: chudmax
     app.kubernetes.io/component: flux-retro
   annotations:
-    image-automation.fluxcd.io/automated: "true"
+    image-automation.fluxcd.io/automated: "false"
     image-automation.fluxcd.io/policy: "semver:0.x-0"
 spec:
   interval: 1h
   url: oci://ghcr.io/kingdonb/flux-retro/chart
   ref:
-    tag: "0.3.1" # {"$imagepolicy": "flux-system:flux-retro.chart:tag"}
+    tag: "0.3.1"
   layerSelector:
     mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
     operation: copy
