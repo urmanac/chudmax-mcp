@@ -270,7 +270,7 @@ New, created by the human running the cutover (step 0a):
 |---|---|---|
 | `chudmax-releases/chudmax-engine-values` | `values.yaml` (shape: `endpoint:` / `  host: <engine address>`) | HelmRelease `chudmax-engine` `valuesFrom` (not optional: a missing Secret fails the release and changes nothing) |
 | `chudmax-releases/chudmax-mcp-values` | `values.yaml` (shape: `networkPolicy:` / `  egress:` / `    apiServer:` / `      cidrs: [<service CIDR>]`) | HelmRelease `chudmax-mcp` `valuesFrom` (not optional, same reason) |
-| `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (Receiver `chudmax-repo`'s `status.webhookPath`), `FLUX_RETRO_WEBHOOK_PATH` (Receiver `flux-retro-images`'s) | Kustomization `infra-configs` `postBuild.substituteFrom` (not optional; a missing key leaves an empty path, which the route refuses) |
+| `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (Receiver `chudmax-repo`'s `status.webhookPath`), `FLUX_RETRO_WEBHOOK_PATH` (Receiver `flux-retro-images`'s; optional, added with [flux-retro's webhook](#a-webhook-for-new-builds)) | Kustomization `infra-configs` `postBuild.substituteFrom` (the Secret and `WEBHOOK_PATH` are not optional) |
 
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 
@@ -508,8 +508,10 @@ kubectl -n flux-system patch secret chudmax-cluster-vars --type merge \
   -p "{\"stringData\":{\"FLUX_RETRO_WEBHOOK_PATH\":\"$path\"}}"
 ```
 
-Step 2 comes before this change is merged: `infra-configs` fails, and changes nothing,
-while the key is missing. Then, on GitHub, in the settings of the repository that
+While the key is missing the route holds a default path that no Receiver has, so
+`infra-configs` still applies and the webhook simply has nowhere to arrive. While the
+token Secret is missing the Receiver is not Ready, and the `flux-retro` layer says so;
+nothing waits for that layer. Then, on GitHub, in the settings of the repository that
 publishes the image: a webhook to `http://<the cluster's public name>` + the path,
 content type `application/json`, the token as its secret, and the events **Packages** and
 **Registry packages**. GitHub sends a `ping` at once; the Receiver accepts it.
@@ -677,8 +679,7 @@ kubectl -n chudmax-releases create secret generic chudmax-engine-values \
 kubectl -n chudmax-releases create secret generic chudmax-mcp-values \
   --from-file=values.yaml=$HOME/chudmax-cutover/mcp-values.yaml
 kubectl -n flux-system create secret generic chudmax-cluster-vars \
-  --from-literal=WEBHOOK_PATH="$(kubectl -n chudmax-releases get receiver chudmax-repo -o jsonpath='{.status.webhookPath}')" \
-  --from-literal=FLUX_RETRO_WEBHOOK_PATH="$(kubectl -n flux-retro get receiver flux-retro-images -o jsonpath='{.status.webhookPath}')"
+  --from-literal=WEBHOOK_PATH="$(kubectl -n chudmax-releases get receiver chudmax-repo -o jsonpath='{.status.webhookPath}')"
 ```
 
 Check keys only, never values:
@@ -686,7 +687,7 @@ Check keys only, never values:
 ```sh
 kubectl -n chudmax-releases get secret chudmax-engine-values -o json | jq '.data | keys'   # ["values.yaml"]
 kubectl -n chudmax-releases get secret chudmax-mcp-values -o json | jq '.data | keys'      # ["values.yaml"]
-kubectl -n flux-system get secret chudmax-cluster-vars -o json | jq '.data | keys'         # ["FLUX_RETRO_WEBHOOK_PATH","WEBHOOK_PATH"]
+kubectl -n flux-system get secret chudmax-cluster-vars -o json | jq '.data | keys'         # ["WEBHOOK_PATH"]; FLUX_RETRO_WEBHOOK_PATH comes later, with flux-retro's webhook
 ```
 
 Then check the values against what runs, comparing without printing either side. The

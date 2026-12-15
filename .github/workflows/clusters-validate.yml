@@ -410,8 +410,9 @@ jobs:
           for name in $(cat "$OUT/layers.txt"); do
             got="$(refs "$OUT/layers/$name.yaml")"
             case "$name" in
-              # One path per Receiver, on the one webhook route.
-              infra-configs)      allowed='${WEBHOOK_PATH} ${FLUX_RETRO_WEBHOOK_PATH}' ;;
+              # One path per Receiver, on the one webhook route. The second has a
+              # default, so a missing key cannot stop this layer.
+              infra-configs)      allowed='${WEBHOOK_PATH} ${FLUX_RETRO_WEBHOOK_PATH:=/hook/flux-retro-images-not-configured}' ;;
               # The Grafana dashboards carry ${DS_PROMETHEUS}; envsubst would empty them.
               monitoring-configs) allowed='${DS_PROMETHEUS}' ;;
               *)                  allowed='' ;;
