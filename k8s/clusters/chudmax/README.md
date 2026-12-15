@@ -484,7 +484,8 @@ flux-retro itself follows the newest build of its `main` branch (the annotations
 HelmRelease). Its `ImageRepository` scans every 5 minutes, so a build waited up to that
 long to be noticed: measured once, a merge was running 6 minutes 20 seconds later, 3 of
 them spent waiting for the scan. Receiver `flux-retro/flux-retro-images` takes that wait
-away: GitHub calls it when a package is published, and the scan runs at once.
+away: GitHub calls it when a package is published, and the scan runs at once. With it,
+the next merge was running 2 minutes 25 seconds later, 5 seconds after its build ended.
 
 This is for the one workload that is being developed here. Nothing else on the cluster
 has it or needs it; everywhere else the interval is the mechanism, and here it is still
@@ -513,8 +514,10 @@ While the key is missing the route holds a default path that no Receiver has, so
 token Secret is missing the Receiver is not Ready, and the `flux-retro` layer says so;
 nothing waits for that layer. Then, on GitHub, in the settings of the repository that
 publishes the image: a webhook to `http://<the cluster's public name>` + the path,
-content type `application/json`, the token as its secret, and the events **Packages** and
-**Registry packages**. GitHub sends a `ping` at once; the Receiver accepts it.
+content type `application/json`, the token as its secret, and the event **Packages**.
+(**Registry packages** is the older name for the same thing; GitHub sends both for every
+push, so asking for both only doubles the calls.) GitHub sends a `ping` at once; the
+Receiver accepts it.
 
 Check: `kubectl -n flux-retro get receiver flux-retro-images` is Ready, the path check
 under [Step 4](#step-4-watch-the-layers-come-up-read-only) prints `match` twice, and the webhook's Recent Deliveries on

@@ -7,9 +7,11 @@
 #
 # notification-controller checks GitHub's signature (X-Hub-Signature-256)
 # against the Secret's `token` key, and the X-GitHub-Event header against
-# `events`. GitHub has two events for a published package and does not say
-# which one the container registry sends; both are listed. `ping` is what
-# GitHub sends when the webhook is created.
+# `events`. GitHub has two events for a published package, `package` and the
+# older `registry_package`, and the container registry sends both, once for
+# each manifest of a multi-platform image. The webhook asks for `package`
+# alone; the Receiver would take either. `ping` is what GitHub sends when the
+# webhook is created.
 #
 # The ImageRepository is the one flux-retro generates, so it is selected by
 # flux-retro's label and not by its generated name.
