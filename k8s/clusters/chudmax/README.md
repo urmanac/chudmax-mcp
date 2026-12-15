@@ -543,7 +543,9 @@ does not show reasons, last commits, push checks or history; the first instance 
 Check what it may do, any time:
 
 ```sh
-kubectl auth can-i --list --as=system:serviceaccount:flux-retro-view:flux-retro-view | grep -v -E 'get|list|watch|selfsubject'
+# Anything it may write. Expected: no output.
+kubectl auth can-i --list --as=system:serviceaccount:flux-retro-view:flux-retro-view \
+  | grep -E 'create|update|patch|delete|\*' | grep -v selfsubject
 kubectl auth can-i get secrets -A --as=system:serviceaccount:flux-retro-view:flux-retro-view   # no
 ```
 

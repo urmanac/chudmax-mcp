@@ -22,8 +22,10 @@
 # What it does not show, because the controller and Git supply them: reasons,
 # last commit, push checks and history. The first instance has those.
 #
-# It follows the newest build of main like the first (the annotations), and
-# the first instance is what keeps its tag current.
+# It follows the newest build of main (the annotations), and the first
+# instance is what keeps its tag current. It has no webhook: its own
+# ImageRepository finds a build at the next scan, some minutes after the
+# first instance has it.
 apiVersion: v1
 kind: Namespace
 metadata:
