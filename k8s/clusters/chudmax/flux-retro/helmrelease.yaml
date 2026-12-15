@@ -77,7 +77,7 @@ spec:
   values:
     image:
       repository: ghcr.io/kingdonb/flux-retro
-      tag: main-c19e093b-1797297038 # {"$imagepolicy": "flux-retro:flux-retro-manager:tag"}
+      tag: main-3891b579-1797299679 # {"$imagepolicy": "flux-retro:flux-retro-manager:tag"}
     httpRoute:
       enabled: true
       parentRefs:
@@ -88,7 +88,7 @@ spec:
         - flux-retro.urmanac.com
     oidc:
       issuerURL: https://metnoom.urmanac.com
-      clientID: flux-retro            # the Pocket ID client's ID
+      clientID: flux-retro # the Pocket ID client's ID
       redirectURL: https://flux-retro.urmanac.com/auth/callback
       existingSecret: flux-retro-oidc
       usernameClaim: preferred_username
