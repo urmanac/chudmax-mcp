@@ -544,8 +544,10 @@ Check what it may do, any time:
 
 ```sh
 # Anything it may write. Expected: no output.
+# (The awk keeps the verbs column only: a resource name such as
+# imageupdateautomations has "update" in it.)
 kubectl auth can-i --list --as=system:serviceaccount:flux-retro-view:flux-retro-view \
-  | grep -E 'create|update|patch|delete|\*' | grep -v selfsubject
+  | grep -v selfsubject | awk -F'[' 'NR>1{print $NF}' | grep -E 'create|update|patch|delete|\*'
 kubectl auth can-i get secrets -A --as=system:serviceaccount:flux-retro-view:flux-retro-view   # no
 ```
 
