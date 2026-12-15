@@ -1,8 +1,15 @@
-# The Flux webhook route: an exact match on the Receiver's path, to the
-# webhook-receiver Service (notification-controller :9292). The path is not in
-# Git: the infra-configs Kustomization substitutes it from Secret
-# flux-system/chudmax-cluster-vars, key WEBHOOK_PATH, which must equal the
-# Receiver's status.webhookPath.
+# The Flux webhook route: an exact match on each Receiver's path, to the
+# webhook-receiver Service (notification-controller :9292). The paths are not
+# in Git: the infra-configs Kustomization substitutes them from Secret
+# flux-system/chudmax-cluster-vars, and each must equal its Receiver's
+# status.webhookPath:
+#
+#   WEBHOOK_PATH             chudmax-releases/chudmax-repo
+#   FLUX_RETRO_WEBHOOK_PATH  flux-retro/flux-retro-images (../../flux-retro/receiver.yaml)
+#
+# The second is a convenience for one workload and has a default, a path that
+# no Receiver has: while its key is missing the route still applies, and this
+# layer, which the apps wait for, is not held up by it.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -18,6 +25,9 @@ spec:
         - path:
             type: Exact
             value: "${WEBHOOK_PATH}"
+        - path:
+            type: Exact
+            value: "${FLUX_RETRO_WEBHOOK_PATH:=/hook/flux-retro-images-not-configured}"
       backendRefs:
         - name: webhook-receiver
           port: 80

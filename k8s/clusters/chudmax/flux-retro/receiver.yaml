@@ -1,0 +1,41 @@
+# A webhook from GitHub, so that a new build of flux-retro's main branch is
+# found when it is published and not at the next scan. flux-retro's
+# ImageRepository scans every 5 minutes; with this, GitHub says when a package
+# was published and the scan runs at once. A development convenience for the
+# one workload that is being worked on, not something every workload needs:
+# without it the scan interval carries freshness, as it does everywhere else.
+#
+# notification-controller checks GitHub's signature (X-Hub-Signature-256)
+# against the Secret's `token` key, and the X-GitHub-Event header against
+# `events`. GitHub has two events for a published package and does not say
+# which one the container registry sends; both are listed. `ping` is what
+# GitHub sends when the webhook is created.
+#
+# The ImageRepository is the one flux-retro generates, so it is selected by
+# flux-retro's label and not by its generated name.
+#
+# The route to this Receiver is the second path of
+# ../infrastructure/configs/httproute-flux-webhook-receiver.yaml. The token
+# Secret is created by hand, referenced by name only; see the README.
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Receiver
+metadata:
+  name: flux-retro-images
+  namespace: flux-retro
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: flux-retro
+spec:
+  type: github
+  events:
+    - ping
+    - package
+    - registry_package
+  secretRef:
+    name: flux-retro-webhook-token
+  resources:
+    - apiVersion: image.toolkit.fluxcd.io/v1
+      kind: ImageRepository
+      name: "*"
+      matchLabels:
+        app.kubernetes.io/managed-by: flux-retro
