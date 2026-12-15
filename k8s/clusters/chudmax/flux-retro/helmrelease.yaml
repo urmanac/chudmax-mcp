@@ -77,7 +77,7 @@ spec:
   values:
     image:
       repository: ghcr.io/kingdonb/flux-retro
-      tag: main-c19e093b-1797297038
+      tag: main-c19e093b-1797297038 # {"$imagepolicy": "flux-retro:flux-retro-manager:tag"}
     httpRoute:
       enabled: true
       parentRefs:
