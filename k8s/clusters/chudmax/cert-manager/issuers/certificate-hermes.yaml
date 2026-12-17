@@ -1,0 +1,24 @@
+# The production certificate for Hermes's Webapp. It lives in flux-system, next to the
+# Gateway whose `hermes` listener reads its Secret, because the HTTP-01 solver route is
+# made in the Certificate's namespace and `web` admits flux-system alone. The staging
+# smoke test for the same name proves the path first.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: hermes
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+spec:
+  secretName: hermes-tls
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: letsencrypt-production
+  dnsNames:
+    - hermes.urmanac.com
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always

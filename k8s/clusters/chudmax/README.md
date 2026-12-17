@@ -287,7 +287,48 @@ New, created by the human running the cutover (step 0a):
 |---|---|---|
 | `chudmax-releases/chudmax-engine-values` | `values.yaml` (shape: `endpoint:` / `  host: <engine address>`) | HelmRelease `chudmax-engine` `valuesFrom` (not optional: a missing Secret fails the release and changes nothing) |
 | `chudmax-releases/chudmax-mcp-values` | `values.yaml` (shape: `networkPolicy:` / `  egress:` / `    apiServer:` / `      cidrs: [<service CIDR>]`) | HelmRelease `chudmax-mcp` `valuesFrom` (not optional, same reason) |
+| `chudmax-releases/hermes-oidc` | `HERMES_DASHBOARD_OIDC_ISSUER`, `HERMES_DASHBOARD_OIDC_CLIENT_ID` (both required); `HERMES_DASHBOARD_OIDC_CLIENT_SECRET`, `HERMES_DASHBOARD_OIDC_SCOPES` (optional: no secret = public client with PKCE) | HelmRelease `hermes`: the Webapp's sign-in through Pocket ID |
+| `chudmax-releases/hermes-webapp-proxy` | `HERMES_WEBAPP_TRUSTED_PROXY` (the node's address), `HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE` (the node's address on the pod network bridge: the first address of its pod CIDR); exact IPs, never a range | HelmRelease `hermes`: `dashboard.trusted_proxies` |
 | `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (Receiver `chudmax-repo`'s `status.webhookPath`), `FLUX_RETRO_WEBHOOK_PATH` (Receiver `flux-retro-images`'s; optional, added with [flux-retro's webhook](#a-webhook-for-new-builds)) | Kustomization `infra-configs` `postBuild.substituteFrom` (the Secret and `WEBHOOK_PATH` are not optional) |
+
+For Hermes's Webapp, created by hand **before** the HelmRelease turns it on: the pod reads both
+Secrets at start, and the required keys are not optional, so a missing Secret keeps the new pod
+from starting.
+
+1. In Pocket ID, add a client for Hermes: public (no client secret), PKCE on, callback URL
+   `https://hermes.urmanac.com/auth/callback` and nothing else, and allowed groups limited to a
+   group holding only the people who may use Hermes. Hermes has no allowlist of its own: whoever
+   Pocket ID signs in acts as Hermes's one owner, terminal included.
+2. The sign-in Secret. The issuer must equal the `issuer` in
+   `https://metnoom.urmanac.com/.well-known/openid-configuration` exactly (no trailing slash):
+
+   ```bash
+   kubectl -n chudmax-releases create secret generic hermes-oidc \
+     --from-literal=HERMES_DASHBOARD_OIDC_ISSUER=https://metnoom.urmanac.com \
+     --from-literal=HERMES_DASHBOARD_OIDC_CLIENT_ID=<the Pocket ID client's id>
+   ```
+
+3. The trusted-proxy Secret: the node's own address, and its address on the pod network bridge
+   (the first address of the node's pod CIDR). Read from the cluster, never printed or kept in Git:
+
+   ```bash
+   node_ip=$(kubectl get node chudmax -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
+   cidr=$(kubectl get node chudmax -o jsonpath='{.spec.podCIDR}')
+   bridge=$(python3 -c 'import ipaddress,sys; print(next(ipaddress.ip_network(sys.argv[1]).hosts()))' "$cidr")
+   kubectl -n chudmax-releases create secret generic hermes-webapp-proxy \
+     --from-env-file=<(printf 'HERMES_WEBAPP_TRUSTED_PROXY=%s\nHERMES_WEBAPP_TRUSTED_PROXY_BRIDGE=%s\n' "$node_ip" "$bridge")
+   ```
+
+4. Check, printing key names only:
+
+   ```bash
+   kubectl -n chudmax-releases get secret hermes-oidc hermes-webapp-proxy \
+     -o go-template='{{range .items}}{{.metadata.name}}: {{range $k,$v := .data}}{{$k}} {{end}}{{"\n"}}{{end}}'
+   ```
+
+Env from a Secret is read at pod start: after changing either, restart the pod. Once the Webapp
+has served a request, its log shows which of the two addresses Traefik's requests carry; the
+other key can then be dropped from the Secret and from `trustedProxies.existingSecretKeys`.
 
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 

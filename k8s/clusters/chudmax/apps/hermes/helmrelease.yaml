@@ -14,6 +14,19 @@
 #                             empty = Hermes refuses every Telegram user.
 #     TELEGRAM_HOME_CHANNEL   optional; where Hermes delivers scheduled messages
 #                             (a DM's chat id is the user's id).
+#   hermes-oidc             the Webapp's sign-in through Pocket ID, created by hand:
+#     HERMES_DASHBOARD_OIDC_ISSUER         required; the Pocket ID issuer URL
+#     HERMES_DASHBOARD_OIDC_CLIENT_ID      required; the Pocket ID client's id
+#     HERMES_DASHBOARD_OIDC_CLIENT_SECRET  optional; absent = public client (PKCE alone)
+#     HERMES_DASHBOARD_OIDC_SCOPES         optional; default "openid profile email"
+#   hermes-webapp-proxy     the addresses Traefik's requests can reach Hermes from, created by hand
+#                           (dashboard.trusted_proxies; exact IPs, never a CIDR: a range wide
+#                           enough would also trust pods, which could then forge X-Forwarded-*):
+#     HERMES_WEBAPP_TRUSTED_PROXY          the node's address (Traefik runs on the host network)
+#     HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE   the node's address on the pod network bridge (the first
+#                                          address of the node's pod CIDR); host-to-pod traffic
+#                                          may carry this one instead. Both are the node itself.
+#                                          Private addresses, so not in this repo.
 # The allowed-user ids are personal, not secret, and kept out of this public
 # repo for that reason. Env read from a Secret is fixed at pod start: after
 # changing hermes-telegram, restart the pod.
@@ -48,9 +61,13 @@ spec:
   # deletes Hermes' data.
   values:
     fullnameOverride: hermes
+    # The image tag is the chart's own (chart 0.3.0 ships Hermes v1.0.6): Flux follows the
+    # chart version, and the image moves with it. Only the registry is ours (the mirror).
+    # v1.0.0 -> v1.0.6 migrates config.yaml on the PVC 57 -> 59 on first boot (state.db stays
+    # at 35), one way: going back to an older chart does not undo it. No backup was taken for
+    # this upgrade.
     image:
       repository: ghcr.io/urmanac/nousresearch/hermes-agent
-      tag: v1.0.0  # see README.md "Upgrading to Hermes v1.0.0"
     apiServer:
       existingSecret: hermes-api-key
     extraEnv:
@@ -86,3 +103,38 @@ spec:
         default: qwen4-35b-a3b-ud-q8_k_xl
         base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
         context_length: 262144
+    # The Webapp: Hermes Desktop in a browser, and what the Hermes app on the
+    # human's phone talks to. Listens on 0.0.0.0:9120 in the pod, reached only through the
+    # Gateway's `hermes` listener (HTTPRoute hermes). Upstream refuses a non-loopback bind
+    # without a sign-in provider; ours is Pocket ID over OIDC (PKCE), from hermes-oidc.
+    # Whoever signs in acts as Hermes's one owner, terminal included: who may sign in is
+    # decided by the Pocket ID client's allowed group, not here.
+    webapp:
+      enabled: true
+      expose: true
+      publicUrl: https://hermes.urmanac.com
+      auth:
+        oidc:
+          existingSecret: hermes-oidc
+      trustedProxies:
+        existingSecret: hermes-webapp-proxy
+        existingSecretKeys:
+          - HERMES_WEBAPP_TRUSTED_PROXY
+          - HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE
+    # Ingress to the Hermes pod: the Webapp from Traefik alone, and nothing to the API
+    # server (no route or pod in the cluster calls :8642; port-forward still works).
+    # Traefik runs on the host network. This peer is the same one Flux's own policies rely
+    # on for the webhook Receiver, which Traefik reaches today; the kubelet's probes on
+    # :8642 come from the node and are not pod traffic. Other pods get nothing.
+    networkPolicy:
+      enabled: true
+      webapp:
+        from:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: flux-system
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: traefik
+      apiServer:
+        from: []
