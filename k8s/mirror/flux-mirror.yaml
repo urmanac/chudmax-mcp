@@ -42,11 +42,13 @@ charts:
     limit: 3
 
 # Third-party OCI ARTIFACTS (charts and images, OCI → OCI, whole multi-arch
-# lists byte-for-byte; destinations keep the upstream path for provenance).
+# lists byte-for-byte). Sources and destinations are bare references, with no
+# oci:// scheme: with one, the plugin takes "oci" for the registry host.
+# Destinations keep the upstream path for provenance.
 artifacts:
   # The kube-prometheus-stack OCI chart (the monitoring module's
   # OCIRepository source, semver 69.x).
-  - source: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
+  - source: ghcr.io/prometheus-community/charts/kube-prometheus-stack
     destination: ghcr.io/urmanac/charts/kube-prometheus-stack
     selector:
       semver: ">=69.0.0 <70.0.0"
@@ -87,7 +89,7 @@ artifacts:
   # chart's imageRegistry/imageNamespace point at ghcr.io/urmanac/jetstack, so
   # the image paths keep upstream's under the mirror's prefix. 1.x only; a 2.0
   # is a new decision.
-  - source: oci://quay.io/jetstack/charts/cert-manager
+  - source: quay.io/jetstack/charts/cert-manager
     destination: ghcr.io/urmanac/charts/cert-manager
     selector:
       semver: ">=1.21.0 <2.0.0"
