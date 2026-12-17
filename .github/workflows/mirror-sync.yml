@@ -82,7 +82,11 @@ jobs:
           flux plugin list | tee /tmp/plugins.txt
           flux mirror sync k8s/mirror/flux-mirror.yaml --dry-run 2>&1 | tee /tmp/dryrun.log
           # The plugin reports an entry it cannot plan with a ✗ and still exits 0.
-          if grep -q '✗' /tmp/dryrun.log; then echo 'FAIL: an entry did not plan'; grep '✗' /tmp/dryrun.log; exit 1; fi
+          # This dry run has no registry login, so a destination that does not
+          # exist yet shows a ✗ with DENIED on its digest; only an entry whose
+          # source cannot be planned at all fails here. The real sync, logged
+          # in, fails on any ✗.
+          if grep -q '✗.*plan failed' /tmp/dryrun.log; then echo 'FAIL: an entry did not plan'; grep '✗.*plan failed' /tmp/dryrun.log; exit 1; fi
 
   sync:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
