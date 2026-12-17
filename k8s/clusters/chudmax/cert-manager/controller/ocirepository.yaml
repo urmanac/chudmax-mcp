@@ -1,0 +1,23 @@
+# The cert-manager chart, mirrored from oci://quay.io/jetstack/charts/cert-manager
+# into ghcr.io/urmanac/charts (k8s/mirror/flux-mirror.yaml), like every other
+# add-on. Exact pin; the chart's appVersion is the image tag, so this one pin
+# decides the controller, webhook, cainjector, acmesolver and startupapicheck
+# images together. No `verify`, as with the other mirrored charts (#34).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: cert-manager
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+  annotations:
+    image-automation.fluxcd.io/automated: "false"
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/charts/cert-manager
+  ref:
+    tag: "v1.21.3"
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy

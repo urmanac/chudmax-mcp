@@ -1,0 +1,12 @@
+# cert-manager's namespace. It also holds the ACME account keys of the
+# ClusterIssuers (the cluster resource namespace), so prune is disabled:
+# deleting it would make every issuer register a new account.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled

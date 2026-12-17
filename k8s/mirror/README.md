@@ -21,6 +21,8 @@ schedule + dispatch; a human rerun is the same command):
 | flagger-loadtester (image) | `ghcr.io/fluxcd/flagger-loadtester` | `ghcr.io/urmanac/fluxcd/flagger-loadtester` | the loadtester pods' image |
 | traefik (image) | `docker.io/library/traefik` | `ghcr.io/urmanac/library/traefik` | the traefik chart's image |
 | hermes-agent (image) | `docker.io/nousresearch/hermes-agent` | `ghcr.io/urmanac/nousresearch/hermes-agent` | the hermes-agent chart's upstream image (phase-9 pin v0.23.4) |
+| cert-manager (chart) | `oci://quay.io/jetstack/charts/cert-manager` | `ghcr.io/urmanac/charts/cert-manager` | the Gateway's certificates (T-0050; chart pin v1.21.3) |
+| cert-manager images (controller, webhook, cainjector, acmesolver, startupapicheck) | `quay.io/jetstack/cert-manager-*` | `ghcr.io/urmanac/jetstack/cert-manager-*` | the cert-manager chart's images |
 
 Mirrored charts land under the `charts/` prefix (packages `charts/<name>`) —
 visibly third-party, distinct from the house charts (each house repo publishes
@@ -46,7 +48,7 @@ before anything else can reconcile, and pulling them from the vendor keeps
 their provenance and upgrade path (Renovate pull requests in
 `k8s/clusters/chudmax/`) exactly upstream's. Add-ons that run on top of the
 platform (Traefik, Flagger, the loadtester, kube-prometheus-stack, the Hermes
-image) are mirrored as listed above. Mirroring the operator chart later would
+image, cert-manager) are mirrored as listed above. Mirroring the operator chart later would
 still work with Renovate: only the `OCIRepository` URL would change.
 
 ## The house artifacts (NOT mirrored — published by their own repos)

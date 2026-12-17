@@ -1,0 +1,38 @@
+# cert-manager, installed by helm-controller from the start (nothing to adopt).
+#
+#   crds             - the chart installs its CRDs as templates and keeps them
+#                      on uninstall (`helm.sh/resource-policy: keep`), so an
+#                      uninstall never deletes every Certificate with them.
+#   imageRegistry,   - every image from the urmanac mirror:
+#   imageNamespace     ghcr.io/urmanac/jetstack/cert-manager-<component>, the
+#                      upstream path under the mirror's prefix.
+#   config           - Gateway API support on: the ClusterIssuers solve
+#                      HTTP-01 with an HTTPRoute on the Gateway's `web`
+#                      listener (../issuers/clusterissuers.yaml).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: cert-manager
+    namespace: flux-system
+  values:
+    crds:
+      enabled: true
+      keep: true
+    imageRegistry: ghcr.io
+    imageNamespace: urmanac/jetstack
+    config:
+      apiVersion: controller.config.cert-manager.io/v1alpha1
+      kind: ControllerConfiguration
+      gatewayAPI:
+        enabled: true

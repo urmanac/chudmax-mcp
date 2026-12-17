@@ -1,0 +1,27 @@
+# Lets Traefik reach cert-manager's HTTP-01 solver pods in flux-system.
+#
+# Flux's own policies in flux-system (FluxInstance `networkPolicy: true`) admit
+# ingress from pods in flux-system only. Traefik runs on the host network, so
+# its traffic does not come from a pod address and no pod selector matches it;
+# the challenge request would be dropped. The solver pods carry the label
+# below and serve one token on :8089, only while a challenge is open, so this
+# admits any source to that port on those pods and nothing else. The host's
+# address is not written here: no private address is kept in this repository.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: acme-http01-solver-ingress
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+spec:
+  podSelector:
+    matchLabels:
+      acme.cert-manager.io/http01-solver: "true"
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8089

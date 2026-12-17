@@ -1,0 +1,29 @@
+# The end-to-end check (T-0050, check 1): a certificate for hermes.urmanac.com
+# from Let's Encrypt staging. Staging certificates are not trusted by browsers
+# and do not count against the production rate limits, so this proves the
+# issuer, the solver route on `web`, the router's port 80 and the public DNS
+# record without spending anything. Nothing serves this Secret.
+#
+# Needs before it can be Ready: the public DNS record for hermes.urmanac.com,
+# and the cert-manager images and chart in the mirror. The production
+# certificate for the name comes with Hermes's HTTPS listener.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: hermes-staging-smoke-test
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+spec:
+  secretName: hermes-staging-smoke-test-tls
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: letsencrypt-staging
+  dnsNames:
+    - hermes.urmanac.com
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always

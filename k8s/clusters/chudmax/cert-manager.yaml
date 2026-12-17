@@ -1,0 +1,60 @@
+# The cert-manager layers (T-0050): the controller, then the Let's Encrypt
+# issuers and the certificates they issue. They stand beside the chain, as
+# flux-retro does: nothing depends on them, so a chart that has not reached
+# the mirror yet, or a certificate still waiting for its challenge, shows as
+# one of these layers not Ready and holds back no app, no image update and no
+# canary.
+#
+# Two layers, not one, so that `cert-manager` is Ready when the controller,
+# webhook and cainjector are, whatever ACME is doing (the split the reference
+# install uses). `cert-manager-issuers` also waits for `infra-configs`, which
+# holds the Gateway its HTTP-01 solver routes attach to.
+#
+# wait: true on both, like every layer: unlike the reference install, where
+# the issuers layer has wait: false, a certificate that is not issued here
+# shows as this layer not Ready, and since nothing depends on it, that stalls
+# nothing.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cert-manager
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  prune: false
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./k8s/clusters/chudmax/cert-manager/controller
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cert-manager-issuers
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  dependsOn:
+    - name: cert-manager
+    - name: infra-configs
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  prune: false
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./k8s/clusters/chudmax/cert-manager/issuers
