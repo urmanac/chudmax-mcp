@@ -287,6 +287,8 @@ New, created by the human running the cutover (step 0a):
 |---|---|---|
 | `chudmax-releases/chudmax-engine-values` | `values.yaml` (shape: `endpoint:` / `  host: <engine address>`) | HelmRelease `chudmax-engine` `valuesFrom` (not optional: a missing Secret fails the release and changes nothing) |
 | `chudmax-releases/chudmax-mcp-values` | `values.yaml` (shape: `networkPolicy:` / `  egress:` / `    apiServer:` / `      cidrs: [<service CIDR>]`) | HelmRelease `chudmax-mcp` `valuesFrom` (not optional, same reason) |
+| `chudmax-releases/hermes-oidc` | `HERMES_DASHBOARD_OIDC_ISSUER`, `HERMES_DASHBOARD_OIDC_CLIENT_ID` (both required); `HERMES_DASHBOARD_OIDC_CLIENT_SECRET`, `HERMES_DASHBOARD_OIDC_SCOPES` (optional: no secret = public client with PKCE) | HelmRelease `hermes`: the Webapp's sign-in through Pocket ID |
+| `chudmax-releases/hermes-webapp-proxy` | `HERMES_WEBAPP_TRUSTED_PROXY` (the node's address), `HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE` (the node's address on the pod network bridge: the first address of its pod CIDR); exact IPs, never a range | HelmRelease `hermes`: `dashboard.trusted_proxies` |
 | `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (Receiver `chudmax-repo`'s `status.webhookPath`), `FLUX_RETRO_WEBHOOK_PATH` (Receiver `flux-retro-images`'s; optional, added with [flux-retro's webhook](#a-webhook-for-new-builds)) | Kustomization `infra-configs` `postBuild.substituteFrom` (the Secret and `WEBHOOK_PATH` are not optional) |
 
 For the flux-retro layer, created by hand before or after the merge (the layer waits):

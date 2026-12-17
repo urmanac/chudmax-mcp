@@ -10,6 +10,10 @@
 # for now, with the certificate in the Secret flux-system/flux-retro-tls (type
 # kubernetes.io/tls, not kept in Git; docs/flux-retro-certificate.md).
 #
+# `hermes` is a second HTTPS listener on :443, also not forwarded, for hermes.urmanac.com
+# alone. It admits routes from chudmax-releases (Hermes's Webapp) and nothing else. Its
+# certificate is issued by cert-manager into flux-system/hermes-tls.
+#
 # Deployed copy of `k8s/placement/phase-13/gateway.yaml`; the kit there is the historical runbook and is not read by the cluster.
 # This copy has moved on from the kit: `web` no longer admits chudmax-releases, and `websecure`
 # admits the flux-retro namespace, whose HTTPRoute is rendered by the flux-retro chart
@@ -51,3 +55,24 @@ spec:
                 operator: In
                 values:
                   - flux-retro
+    # Hermes's Webapp, for the Hermes app on the human's phone. Same port as
+    # `websecure` (not forwarded from the WAN), told apart by hostname. The certificate is
+    # cert-manager's Certificate flux-system/hermes (Let's Encrypt production, HTTP-01 on
+    # `web`). Routes from chudmax-releases are admitted here and on no other listener.
+    - name: hermes
+      port: 443
+      protocol: HTTPS
+      hostname: hermes.urmanac.com
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: hermes-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - chudmax-releases
