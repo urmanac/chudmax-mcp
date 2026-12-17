@@ -9,7 +9,7 @@
 # challenge is open.
 #
 # HTTP-01, not DNS-01: no DNS provider credentials are held anywhere, and
-# hosts outside the cluster renew on their own the same way (T-0044). Each
+# hosts outside the cluster can renew on their own the same way. Each
 # name therefore needs a public DNS record pointing at the WAN; inside, the
 # split-horizon Pi-hole answers with the Gateway's LAN address.
 #

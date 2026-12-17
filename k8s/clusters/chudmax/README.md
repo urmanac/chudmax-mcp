@@ -380,8 +380,8 @@ without a commit. This tree pins exact versions instead (`2.10.1`, chart `0.64.1
 
 ## cert-manager
 
-cert-manager issues the Gateway's certificates from Let's Encrypt (T-0050 in the private
-ticket tracker). It is the upstream chart, mirrored like every other add-on
+cert-manager issues the Gateway's certificates from Let's Encrypt, starting with
+`hermes.urmanac.com` for Hermes's Webapp. It is the upstream chart, mirrored like every other add-on
 (`k8s/mirror/flux-mirror.yaml`), installed by helm-controller with its CRDs kept on
 uninstall and Gateway API support on.
 

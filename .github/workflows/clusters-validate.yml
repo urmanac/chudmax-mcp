@@ -283,7 +283,7 @@ jobs:
               ("flux-retro", "flux-retro"): (None, None, None),
               # The read-only second instance, also installed by helm-controller.
               ("flux-retro-view", "flux-retro-view"): (None, None, None),
-              # Installed by helm-controller from the start (T-0050).
+              # Installed by helm-controller from the start.
               ("cert-manager", "cert-manager"): (None, None, None),
           }
           bad = []

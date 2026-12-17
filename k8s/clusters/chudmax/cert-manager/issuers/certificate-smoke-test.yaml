@@ -1,4 +1,4 @@
-# The end-to-end check (T-0050, check 1): a certificate for hermes.urmanac.com
+# The end-to-end check: a certificate for hermes.urmanac.com
 # from Let's Encrypt staging. Staging certificates are not trusted by browsers
 # and do not count against the production rate limits, so this proves the
 # issuer, the solver route on `web`, the router's port 80 and the public DNS

@@ -83,7 +83,7 @@ artifacts:
       semver: ">=0.23.4 <2.0.0"
       limit: 3
     includeReferrers: true
-  # cert-manager (T-0050): the OCI chart and the five images it deploys. The
+  # cert-manager: the OCI chart and the five images it deploys. The
   # chart's imageRegistry/imageNamespace point at ghcr.io/urmanac/jetstack, so
   # the image paths keep upstream's under the mirror's prefix. 1.x only; a 2.0
   # is a new decision.

@@ -1,4 +1,4 @@
-# The cert-manager layers (T-0050): the controller, then the Let's Encrypt
+# The cert-manager layers: the controller, then the Let's Encrypt
 # issuers and the certificates they issue. They stand beside the chain, as
 # flux-retro does: nothing depends on them, so a chart that has not reached
 # the mirror yet, or a certificate still waiting for its challenge, shows as
