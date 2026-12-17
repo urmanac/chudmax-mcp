@@ -64,7 +64,8 @@ spec:
     # The image tag is the chart's own (chart 0.3.0 ships Hermes v1.0.6): Flux follows the
     # chart version, and the image moves with it. Only the registry is ours (the mirror).
     # v1.0.0 -> v1.0.6 migrates config.yaml on the PVC 57 -> 59 on first boot (state.db stays
-    # at 35). Take a `hermes backup` before the chart bump merges; roll back by restoring it.
+    # at 35), one way: going back to an older chart does not undo it. No backup was taken for
+    # this upgrade.
     image:
       repository: ghcr.io/urmanac/nousresearch/hermes-agent
     apiServer:

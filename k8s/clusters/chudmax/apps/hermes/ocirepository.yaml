@@ -18,7 +18,7 @@ spec:
   interval: 1h
   url: oci://ghcr.io/urmanac/hermes-agent
   ref:
-    tag: "0.3.0"  # DRAFT: not released yet
+    tag: "0.3.0"
   verify:
     provider: cosign
     matchOIDCIdentity:
