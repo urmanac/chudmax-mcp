@@ -81,6 +81,8 @@ jobs:
           flux plugin install mirror
           flux plugin list | tee /tmp/plugins.txt
           flux mirror sync k8s/mirror/flux-mirror.yaml --dry-run 2>&1 | tee /tmp/dryrun.log
+          # The plugin reports an entry it cannot plan with a ✗ and still exits 0.
+          if grep -q '✗' /tmp/dryrun.log; then echo 'FAIL: an entry did not plan'; grep '✗' /tmp/dryrun.log; exit 1; fi
 
   sync:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
@@ -106,6 +108,7 @@ jobs:
           flux plugin list | tee -a /tmp/sync.log
           flux mirror sync k8s/mirror/flux-mirror.yaml 2>&1 | tee -a /tmp/sync.log
           cat /tmp/sync.log >> "$GITHUB_STEP_SUMMARY"
+          if grep -q '✗' /tmp/sync.log; then echo 'FAIL: an entry did not sync'; grep '✗' /tmp/sync.log; exit 1; fi
       - name: pull-back receipt — the hermes-agent image at the phase-9 pin (digest equality = the byte-for-byte proof)
         run: |
           docker pull ghcr.io/urmanac/nousresearch/hermes-agent:v0.23.4
