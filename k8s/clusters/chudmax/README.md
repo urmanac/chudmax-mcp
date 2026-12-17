@@ -288,7 +288,7 @@ New, created by the human running the cutover (step 0a):
 | `chudmax-releases/chudmax-engine-values` | `values.yaml` (shape: `endpoint:` / `  host: <engine address>`) | HelmRelease `chudmax-engine` `valuesFrom` (not optional: a missing Secret fails the release and changes nothing) |
 | `chudmax-releases/chudmax-mcp-values` | `values.yaml` (shape: `networkPolicy:` / `  egress:` / `    apiServer:` / `      cidrs: [<service CIDR>]`) | HelmRelease `chudmax-mcp` `valuesFrom` (not optional, same reason) |
 | `chudmax-releases/hermes-oidc` | `HERMES_DASHBOARD_OIDC_ISSUER`, `HERMES_DASHBOARD_OIDC_CLIENT_ID` (both required); `HERMES_DASHBOARD_OIDC_CLIENT_SECRET`, `HERMES_DASHBOARD_OIDC_SCOPES` (optional: no secret = public client with PKCE) | HelmRelease `hermes`: the Webapp's sign-in through Pocket ID |
-| `chudmax-releases/hermes-webapp-proxy` | `HERMES_WEBAPP_TRUSTED_PROXY` (the node's address), `HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE` (the node's address on the pod network bridge: the first address of its pod CIDR); exact IPs, never a range | HelmRelease `hermes`: `dashboard.trusted_proxies` |
+| `chudmax-releases/hermes-webapp-proxy` | `HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE` (the node's address on the pod network bridge: the first address of its pod CIDR); an exact IP, never a range | HelmRelease `hermes`: `dashboard.trusted_proxies` |
 | `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (Receiver `chudmax-repo`'s `status.webhookPath`), `FLUX_RETRO_WEBHOOK_PATH` (Receiver `flux-retro-images`'s; optional, added with [flux-retro's webhook](#a-webhook-for-new-builds)) | Kustomization `infra-configs` `postBuild.substituteFrom` (the Secret and `WEBHOOK_PATH` are not optional) |
 
 For Hermes's Webapp, created by hand **before** the HelmRelease turns it on: the pod reads both
@@ -308,15 +308,16 @@ from starting.
      --from-literal=HERMES_DASHBOARD_OIDC_CLIENT_ID=<the Pocket ID client's id>
    ```
 
-3. The trusted-proxy Secret: the node's own address, and its address on the pod network bridge
-   (the first address of the node's pod CIDR). Read from the cluster, never printed or kept in Git:
+3. The trusted-proxy Secret: the node's address on the pod network bridge (the first address of
+   the node's pod CIDR). Traefik runs on the host network, and the node reaches a pod through the
+   bridge, so that is the source address Hermes sees; the node's own address is not. Read from the
+   cluster, never printed or kept in Git:
 
    ```bash
-   node_ip=$(kubectl get node chudmax -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
    cidr=$(kubectl get node chudmax -o jsonpath='{.spec.podCIDR}')
    bridge=$(python3 -c 'import ipaddress,sys; print(next(ipaddress.ip_network(sys.argv[1]).hosts()))' "$cidr")
    kubectl -n chudmax-releases create secret generic hermes-webapp-proxy \
-     --from-env-file=<(printf 'HERMES_WEBAPP_TRUSTED_PROXY=%s\nHERMES_WEBAPP_TRUSTED_PROXY_BRIDGE=%s\n' "$node_ip" "$bridge")
+     --from-literal=HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE="$bridge"
    ```
 
 4. Check, printing key names only:
@@ -326,9 +327,10 @@ from starting.
      -o go-template='{{range .items}}{{.metadata.name}}: {{range $k,$v := .data}}{{$k}} {{end}}{{"\n"}}{{end}}'
    ```
 
-Env from a Secret is read at pod start: after changing either, restart the pod. Once the Webapp
-has served a request, its log shows which of the two addresses Traefik's requests carry; the
-other key can then be dropped from the Secret and from `trustedProxies.existingSecretKeys`.
+Env from a Secret is read at pod start: after changing either, restart the pod. To confirm the
+bridge address is the one in use, look at the peers of the Webapp's open connections from inside
+the pod (`/proc/net/tcp`, local port 9120), or on the node run `ip route get <the Hermes pod's
+address>`, which names the bridge (`cni0`) and its address as the source.
 
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 
