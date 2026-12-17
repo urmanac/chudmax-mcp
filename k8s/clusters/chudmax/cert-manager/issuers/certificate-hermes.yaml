@@ -1,6 +1,3 @@
-# DRAFT: lands after urmanac/chudmax-mcp#82 adds the issuers layer, and is
-# then listed in that layer's kustomization.yaml.
-#
 # The production certificate for Hermes's Webapp. It lives in flux-system, next to the
 # Gateway whose `hermes` listener reads its Secret, because the HTTP-01 solver route is
 # made in the Certificate's namespace and `web` admits flux-system alone. The staging

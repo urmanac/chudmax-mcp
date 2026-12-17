@@ -1,12 +1,13 @@
-# Lets Traefik reach cert-manager's HTTP-01 solver pods in flux-system.
+# Lets Traefik reach cert-manager's HTTP-01 solver pods in flux-system: a backstop.
 #
 # Flux's own policies in flux-system (FluxInstance `networkPolicy: true`) admit
-# ingress from pods in flux-system only. Traefik runs on the host network, so
-# its traffic does not come from a pod address and no pod selector matches it;
-# the challenge request would be dropped. The solver pods carry the label
-# below and serve one token on :8089, only while a challenge is open, so this
-# admits any source to that port on those pods and nothing else. The host's
-# address is not written here: no private address is kept in this repository.
+# ingress from pods in flux-system, and Traefik (host network, in flux-system)
+# already gets through them: its webhook requests reach notification-controller,
+# whose policies admit pod peers only (checked on the cluster, read-only). So
+# the solver pods are reachable without this policy. It stays so that the
+# challenge keeps working if Flux's policies change. The solver pods carry the
+# label below and serve one token on :8089, only while a challenge is open, so
+# this admits any source to that port on those pods and nothing else.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
