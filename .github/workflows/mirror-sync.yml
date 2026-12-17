@@ -56,7 +56,7 @@ jobs:
           cfg = yaml.safe_load(open("k8s/mirror/flux-mirror.yaml"))
           assert cfg["apiVersion"] == "mirror.plugin.fluxcd.io/v1beta2", cfg["apiVersion"]
           assert cfg["kind"] == "Config"
-          assert len(cfg["charts"]) == 3 and len(cfg["artifacts"]) == 5
+          assert len(cfg["charts"]) == 3 and len(cfg["artifacts"]) == 11
           print("charts:", [c["name"] for c in cfg["charts"]])
           print("artifacts:", [a["destination"] for a in cfg["artifacts"]])
           EOF

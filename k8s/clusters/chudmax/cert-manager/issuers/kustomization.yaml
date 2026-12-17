@@ -1,0 +1,9 @@
+# The cert-manager issuers layer: the Let's Encrypt ClusterIssuers, the
+# ingress allowance for their HTTP-01 solver pods, and the certificates.
+# No `namespace:`; every object pins its own.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - clusterissuers.yaml
+  - networkpolicy-acme-solver.yaml
+  - certificate-smoke-test.yaml

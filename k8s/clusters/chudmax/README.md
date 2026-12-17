@@ -104,7 +104,8 @@ after the cutover equals the version before it.
 ```
 k8s/clusters/chudmax/
 ├── README.md                     # this file: the layout and the cutover runbook
-├── kustomization.yaml            # resources: flux-system, crds.yaml, infrastructure.yaml, apps.yaml
+├── kustomization.yaml            # resources: flux-system, crds.yaml, infrastructure.yaml, apps.yaml,
+│                                 #   flux-retro.yaml, cert-manager.yaml
 ├── flux-system/
 │   ├── kustomization.yaml
 │   ├── flux-operator.yaml        # OCIRepository + HelmRelease flux-system/flux-operator (chart 0.64.1)
@@ -114,6 +115,7 @@ k8s/clusters/chudmax/
 │                                 #   infra-configs, monitoring-configs
 ├── apps.yaml                     # Flux Kustomizations apps, apps-canary
 ├── flux-retro.yaml               # Flux Kustomization flux-retro
+├── cert-manager.yaml             # Flux Kustomizations cert-manager, cert-manager-issuers
 ├── crds/
 │   ├── kustomization.yaml
 │   ├── namespaces.yaml           # Namespace chudmax-releases
@@ -148,6 +150,17 @@ k8s/clusters/chudmax/
 │   ├── kustomization.yaml
 │   ├── canary-chudmax-web.yaml   # Canary chudmax-releases/chudmax-web
 │   └── networkpolicy-chudmax-web-canary-ingress.yaml
+├── cert-manager/                 # see "cert-manager"
+│   ├── controller/
+│   │   ├── kustomization.yaml
+│   │   ├── namespace.yaml        # Namespace cert-manager
+│   │   ├── ocirepository.yaml    # OCIRepository flux-system/cert-manager (mirrored chart)
+│   │   └── helmrelease.yaml      # HelmRelease cert-manager/cert-manager
+│   └── issuers/
+│       ├── kustomization.yaml
+│       ├── clusterissuers.yaml   # ClusterIssuers letsencrypt-staging, letsencrypt-production (HTTP-01 on `web`)
+│       ├── networkpolicy-acme-solver.yaml
+│       └── certificate-smoke-test.yaml   # Certificate flux-system/hermes-staging-smoke-test
 └── flux-retro/                   # see "flux-retro and the Podinfo fixture"
     ├── kustomization.yaml
     ├── namespaces.yaml           # Namespaces flux-retro, podinfo
@@ -165,16 +178,16 @@ k8s/clusters/chudmax/
         └── chart-release.yaml    # HelmRelease podinfo/podinfo-chart (runs as podinfo-deployer)
 ```
 
-Every directory under `crds/`, `infrastructure/`, `apps/`, `apps-canary/` and `flux-retro/` builds with
+Every directory under `crds/`, `infrastructure/`, `apps/`, `apps-canary/`, `flux-retro/` and `cert-manager/` builds with
 `kustomize build --load-restrictor LoadRestrictionsNone <dir>`; the `clusters-validate`
 workflow runs that and the Flux builds on every pull request that touches this tree.
 
 ## Layers
 
 The operator creates the root Flux Kustomization `flux-system/flux-system`, which applies
-this directory. That applies `flux-system/` (the operator and the FluxInstance) and eight
-layer Kustomizations, all in `flux-system`: the seven of the cutover, and `flux-retro`
-beside them.
+this directory. That applies `flux-system/` (the operator and the FluxInstance) and ten
+layer Kustomizations, all in `flux-system`: the seven of the cutover, and `flux-retro`,
+`cert-manager` and `cert-manager-issuers` beside them.
 
 | Kustomization | Path | dependsOn |
 |---|---|---|
@@ -186,6 +199,8 @@ beside them.
 | `apps` | `./k8s/clusters/chudmax/apps` | `infra-configs` |
 | `apps-canary` | `./k8s/clusters/chudmax/apps-canary` | `apps`, `monitoring-configs` |
 | `flux-retro` | `./k8s/clusters/chudmax/flux-retro` | — (and nothing depends on it) |
+| `cert-manager` | `./k8s/clusters/chudmax/cert-manager/controller` | — |
+| `cert-manager-issuers` | `./k8s/clusters/chudmax/cert-manager/issuers` | `cert-manager`, `infra-configs` (and nothing depends on it) |
 
 ```
 flux-system (root) ──► crds ──┬─► infra-controllers ──────► infra-configs ──► apps ──┐
@@ -197,7 +212,8 @@ Every layer has `wait: true`: a layer is Ready only when every object it applied
 healthy, and its dependants wait for that. A failed kube-prometheus-stack upgrade stalls
 only `monitoring-configs` and `apps-canary`; app delivery and image updates keep flowing.
 `flux-retro` is outside the chain for the same reason: while its release or its fixture is
-not healthy, only `flux-retro` is not Ready.
+not healthy, only `flux-retro` is not Ready. So is the cert-manager pair: a chart not yet in
+the mirror, or a certificate still waiting for its challenge, leaves only those two not Ready.
 
 Only `infra-configs` has a `postBuild` (`substituteFrom` Secret `chudmax-cluster-vars`, for
 `${WEBHOOK_PATH}` and `${FLUX_RETRO_WEBHOOK_PATH}`, one path per Receiver). `monitoring-configs` must **never** get one: its Grafana dashboards
@@ -212,7 +228,7 @@ the object on the cluster.
 
 The root Kustomization `flux-system/flux-system` is different: the operator generates it
 from `spec.sync` with `prune: true`. Everything the root applies today (the
-`FluxInstance`, the flux-operator `OCIRepository` and `HelmRelease`, and the eight layer
+`FluxInstance`, the flux-operator `OCIRepository` and `HelmRelease`, and the ten layer
 Kustomizations) carries the prune-disabled annotation, so removing any of them from Git
 orphans it. **Anything added at the root level later** (under `flux-system/` or in this
 directory's `kustomization.yaml`) must carry `kustomize.toolkit.fluxcd.io/prune: disabled`
@@ -222,11 +238,11 @@ These objects carry `kustomize.toolkit.fluxcd.io/prune: disabled` permanently, s
 collection can never delete them, even after pruning is switched on:
 
 - the FluxInstance `flux`, and the flux-operator OCIRepository and HelmRelease;
-- the Namespaces `chudmax-releases`, `monitoring`, `flux-retro` and `podinfo`;
-- all eight layer Kustomizations (removing a layer from Git orphans it instead of
+- the Namespaces `chudmax-releases`, `monitoring`, `flux-retro`, `podinfo` and `cert-manager`;
+- all ten layer Kustomizations (removing a layer from Git orphans it instead of
   collecting its inventory);
-- the HelmReleases `spire-crds`, `spire`, `traefik`, `kube-prometheus-stack`, `flagger` and
-  `hermes`;
+- the HelmReleases `spire-crds`, `spire`, `traefik`, `kube-prometheus-stack`, `flagger`,
+  `hermes` and `cert-manager`;
 - the Canary `chudmax-web`.
 
 After the soak a separate, reviewed pull request may switch `prune: true` on
@@ -361,6 +377,56 @@ without a commit. This tree pins exact versions instead (`2.10.1`, chart `0.64.1
   and CI checks it before merge.
 - The cost is one pull request per release, and patch fixes wait for a human merge.
 - Renovate cannot bump a range reliably, so pinning is also what makes the PR flow work.
+
+## cert-manager
+
+cert-manager issues the Gateway's certificates from Let's Encrypt, starting with
+`hermes.urmanac.com` for Hermes's Webapp. It is the upstream chart, mirrored like every other add-on
+(`k8s/mirror/flux-mirror.yaml`), installed by helm-controller with its CRDs kept on
+uninstall and Gateway API support on.
+
+The ClusterIssuers `letsencrypt-staging` and `letsencrypt-production` solve **HTTP-01
+through the Gateway**: for each challenge cert-manager makes a short-lived HTTPRoute on the
+`web` listener (:80, forwarded from the internet) for that one name and the path
+`/.well-known/acme-challenge/<token>`. Because `web` admits routes from `flux-system` alone,
+every Certificate lives in `flux-system`, next to the Gateway that reads its Secret, and no
+ReferenceGrant is needed. A name needs a public DNS record pointing at the WAN; inside, the
+split-horizon Pi-hole answers with the Gateway's address. HTTP-01 rather than DNS-01 because
+no DNS provider credentials are held anywhere.
+
+`networkpolicy-acme-solver.yaml` lets the challenge reach the solver pods: Flux's own
+policies in `flux-system` admit only pods of that namespace, and Traefik runs on the host
+network.
+
+flux-retro's certificate stays on certbot (`docs/flux-retro-certificate.md`). Its `acme`
+route answers only for `flux-retro.urmanac.com`, so the two share `web` without colliding.
+
+### Compared with the reference install
+
+The layout follows a cert-manager install on another cluster: CRDs, then the controller,
+then issuers and certificates as a separate layer, a staging and a production issuer, a
+smoke-test Certificate, and one Certificate per namespace instead of copied Secrets. Where
+this differs:
+
+| Here | There | Why |
+|---|---|---|
+| HelmRelease of the upstream chart, CRDs from the chart | rendered manifest, CRDs as their own layer | every controller here is a HelmRelease; the version is one pin |
+| HTTP-01 through the Gateway | DNS-01 on Route53 | no DNS API credentials here |
+| issuers layer `wait: true` | `wait: false` | every layer here waits; nothing depends on this one, so a pending certificate stalls nothing |
+| chart and images from the mirror | from the vendor | the mirror rule: add-ons are mirrored, the platform is not |
+| no ACME `email` | an address | Let's Encrypt no longer sends expiry mail, and this repository is public |
+
+### Bringing it up
+
+1. Merge; the mirror sync (`mirror-sync`, on dispatch or weekly) copies the chart and the
+   five images to `ghcr.io/urmanac`. New GHCR packages start private: make
+   `charts/cert-manager` and the five `jetstack/cert-manager-*` packages public. Until then
+   the `cert-manager` layer is not Ready, and nothing else is affected.
+2. The public DNS record for `hermes.urmanac.com` (WAN address) and the Pi-hole's local
+   record (the Gateway's address).
+3. The smoke test: `kubectl -n flux-system get certificate hermes-staging-smoke-test`
+   reaches `READY True`, from staging. `kubectl get challenges -A` shows any challenge still
+   open and why.
 
 ## flux-retro and the Podinfo fixture
 

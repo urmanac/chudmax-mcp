@@ -1,0 +1,61 @@
+# Let's Encrypt, staging and production, solving HTTP-01 through the Gateway.
+#
+# cert-manager makes a short-lived HTTPRoute for each challenge, in the
+# Certificate's namespace, attached to the `web` listener (:80, the one the
+# router forwards from the internet). `web` admits routes from flux-system
+# alone, so every Certificate these issue lives in flux-system, next to the
+# Gateway that reads its Secret. The route serves
+# /.well-known/acme-challenge/<token> for that one name, only while the
+# challenge is open.
+#
+# HTTP-01, not DNS-01: no DNS provider credentials are held anywhere, and
+# hosts outside the cluster can renew on their own the same way. Each
+# name therefore needs a public DNS record pointing at the WAN; inside, the
+# split-horizon Pi-hole answers with the Gateway's LAN address.
+#
+# No `email`: Let's Encrypt no longer sends expiry mail, and no personal
+# address belongs in this public repository. The account keys are kept in the
+# cert-manager namespace.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: chudmax-gateway
+                namespace: flux-system
+                sectionName: web
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-production
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-production-account-key
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: chudmax-gateway
+                namespace: flux-system
+                sectionName: web

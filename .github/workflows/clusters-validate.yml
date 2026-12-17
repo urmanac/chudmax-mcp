@@ -134,7 +134,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$OUT/ks" "$OUT/layers"
           : > "$OUT/layers.txt"
-          for f in "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml" "$ROOT/flux-retro.yaml"; do
+          for f in "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml" "$ROOT/flux-retro.yaml" "$ROOT/cert-manager.yaml"; do
             while read -r name path; do
               [ -n "$name" ] || continue
               yq "select(.kind == \"Kustomization\" and .metadata.name == \"$name\")" "$f" > "$OUT/ks/$name.yaml"
@@ -147,11 +147,12 @@ jobs:
             done < <(yq -N 'select(.kind == "Kustomization") | .metadata.name + " " + .spec.path' "$f")
           done
           # The layer contract shared with the runbook: the seven layers of the
-          # cutover, and flux-retro beside them. Exactly these eight.
-          expected="$(printf '%s\n' apps apps-canary crds flux-retro infra-configs infra-controllers monitoring-configs monitoring-controllers)"
+          # cutover, and flux-retro and the cert-manager pair beside them.
+          # Exactly these ten.
+          expected="$(printf '%s\n' apps apps-canary cert-manager cert-manager-issuers crds flux-retro infra-configs infra-controllers monitoring-configs monitoring-controllers)"
           got="$(sort "$OUT/layers.txt")"
           [ "$got" = "$expected" ] || { echo "layer set differs:"; diff <(echo "$expected") <(echo "$got"); exit 1; }
-          echo "the eight layers build"
+          echo "the ten layers build"
 
       - name: 3. the FluxInstance renders against the pinned operator's own Flux manifests
         run: |
@@ -282,6 +283,8 @@ jobs:
               ("flux-retro", "flux-retro"): (None, None, None),
               # The read-only second instance, also installed by helm-controller.
               ("flux-retro-view", "flux-retro-view"): (None, None, None),
+              # Installed by helm-controller from the start.
+              ("cert-manager", "cert-manager"): (None, None, None),
           }
           bad = []
           seen = {}
@@ -305,7 +308,8 @@ jobs:
           # Objects that are only ever orphaned, never garbage-collected.
           ann = "kustomize.toolkit.fluxcd.io/prune"
           layers = ["crds", "infra-controllers", "monitoring-controllers", "infra-configs",
-                    "monitoring-configs", "apps", "apps-canary", "flux-retro"]
+                    "monitoring-configs", "apps", "apps-canary", "flux-retro",
+                    "cert-manager", "cert-manager-issuers"]
           protected = (
               [("FluxInstance", "flux-system", "flux"),
                ("OCIRepository", "flux-system", "flux-operator"),
@@ -314,11 +318,14 @@ jobs:
                ("Namespace", None, "monitoring"),
                # podinfo holds a hand-made push Secret; flux-retro holds the release.
                ("Namespace", None, "flux-retro"),
-               ("Namespace", None, "podinfo")]
+               ("Namespace", None, "podinfo"),
+               # cert-manager holds the ClusterIssuers' ACME account keys.
+               ("Namespace", None, "cert-manager")]
               + [("Kustomization", "flux-system", n) for n in layers]
               + [("HelmRelease", "flux-system", n) for n in ("spire-crds", "spire", "traefik", "flagger")]
               + [("HelmRelease", "monitoring", "kube-prometheus-stack"),
                  ("HelmRelease", "chudmax-releases", "hermes"),
+                 ("HelmRelease", "cert-manager", "cert-manager"),
                  ("Canary", "chudmax-releases", "chudmax-web")]
           )
           index = {}

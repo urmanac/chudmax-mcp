@@ -83,3 +83,43 @@ artifacts:
       semver: ">=0.23.4 <2.0.0"
       limit: 3
     includeReferrers: true
+  # cert-manager: the OCI chart and the five images it deploys. The
+  # chart's imageRegistry/imageNamespace point at ghcr.io/urmanac/jetstack, so
+  # the image paths keep upstream's under the mirror's prefix. 1.x only; a 2.0
+  # is a new decision.
+  - source: oci://quay.io/jetstack/charts/cert-manager
+    destination: ghcr.io/urmanac/charts/cert-manager
+    selector:
+      semver: ">=1.21.0 <2.0.0"
+      limit: 3
+    includeReferrers: true
+  - source: quay.io/jetstack/cert-manager-controller
+    destination: ghcr.io/urmanac/jetstack/cert-manager-controller
+    selector:
+      semver: ">=1.21.0 <2.0.0"
+      limit: 3
+    includeReferrers: true
+  - source: quay.io/jetstack/cert-manager-webhook
+    destination: ghcr.io/urmanac/jetstack/cert-manager-webhook
+    selector:
+      semver: ">=1.21.0 <2.0.0"
+      limit: 3
+    includeReferrers: true
+  - source: quay.io/jetstack/cert-manager-cainjector
+    destination: ghcr.io/urmanac/jetstack/cert-manager-cainjector
+    selector:
+      semver: ">=1.21.0 <2.0.0"
+      limit: 3
+    includeReferrers: true
+  - source: quay.io/jetstack/cert-manager-acmesolver
+    destination: ghcr.io/urmanac/jetstack/cert-manager-acmesolver
+    selector:
+      semver: ">=1.21.0 <2.0.0"
+      limit: 3
+    includeReferrers: true
+  - source: quay.io/jetstack/cert-manager-startupapicheck
+    destination: ghcr.io/urmanac/jetstack/cert-manager-startupapicheck
+    selector:
+      semver: ">=1.21.0 <2.0.0"
+      limit: 3
+    includeReferrers: true
