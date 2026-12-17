@@ -3,3 +3,6 @@ kind: Kustomization
 resources:
   - ocirepository.yaml
   - helmrelease.yaml
+  # The API server's ingress fence (default-deny; see networkpolicy.yaml's
+  # header for what keeps working through it).
+  - networkpolicy.yaml
