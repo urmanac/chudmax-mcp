@@ -19,14 +19,14 @@
 #     HERMES_DASHBOARD_OIDC_CLIENT_ID      required; the Pocket ID client's id
 #     HERMES_DASHBOARD_OIDC_CLIENT_SECRET  optional; absent = public client (PKCE alone)
 #     HERMES_DASHBOARD_OIDC_SCOPES         optional; default "openid profile email"
-#   hermes-webapp-proxy     the addresses Traefik's requests can reach Hermes from, created by hand
-#                           (dashboard.trusted_proxies; exact IPs, never a CIDR: a range wide
+#   hermes-webapp-proxy     the address Traefik's requests reach Hermes from, created by hand
+#                           (dashboard.trusted_proxies; an exact IP, never a CIDR: a range wide
 #                           enough would also trust pods, which could then forge X-Forwarded-*):
-#     HERMES_WEBAPP_TRUSTED_PROXY          the node's address (Traefik runs on the host network)
 #     HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE   the node's address on the pod network bridge (the first
-#                                          address of the node's pod CIDR); host-to-pod traffic
-#                                          may carry this one instead. Both are the node itself.
-#                                          Private addresses, so not in this repo.
+#                                          address of the node's pod CIDR). Traefik runs on the
+#                                          host network, and the node reaches a pod through the
+#                                          bridge with this as the source; the node's own address
+#                                          is never seen. A private address, so not in this repo.
 # The allowed-user ids are personal, not secret, and kept out of this public
 # repo for that reason. Env read from a Secret is fixed at pod start: after
 # changing hermes-telegram, restart the pod.
@@ -119,7 +119,6 @@ spec:
       trustedProxies:
         existingSecret: hermes-webapp-proxy
         existingSecretKeys:
-          - HERMES_WEBAPP_TRUSTED_PROXY
           - HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE
     # Ingress to the Hermes pod: the Webapp from Traefik alone, and nothing to the API
     # server (no route or pod in the cluster calls :8642; port-forward still works).
