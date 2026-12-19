@@ -14,6 +14,12 @@
 #       PodMonitor pins; phase 7's install must match),
 #     - Flagger pods (canary analysis reaches the app directly),
 #     - same-namespace pods (helm test hooks, in-ns callers).
+#   The selector matches BOTH Flagger pod generations — app.kubernetes.io/name
+#   In [chudmax-web, chudmax-web-primary]: the canary pods during a rollout,
+#   and the primary pods at rest, when Flagger has the canary Deployment
+#   scaled to 0 and the primary is the only web pod running. The 2026-12-09
+#   cluster audit caught the old name-only selector matching ZERO pods at
+#   rest and leaving the primary unpoliced on :8080.
 #   The Gateway->chudmax-web ingress allowance is INCLUDED here on purpose —
 #   without it, this overlay would flip chudmax-web to default-deny and sever
 #   the Gateway route until phase 7/12 ship their own admission.
@@ -38,8 +44,12 @@ metadata:
     app.kubernetes.io/component: monitoring
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: chudmax-web
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - chudmax-web
+          - chudmax-web-primary
   policyTypes:
     - Ingress
   ingress:
