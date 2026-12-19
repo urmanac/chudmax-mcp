@@ -24,7 +24,9 @@ spec:
     - "-(amd64|arm64)(-desktop)?$"
 ---
 # Stable releases: plain vX.Y.Z. No upper bound: a 2.0 is news too, even
-# though the mirror and the review policy stop at 1.x.
+# though the mirror and the review policy stop at 1.x. Upstream also tags each
+# release by date (v2026.9.24 is v1.0.7), which has the same shape and sorts
+# above every real version, so the major is held to three digits.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImagePolicy
 metadata:
@@ -33,7 +35,7 @@ spec:
   imageRepositoryRef:
     name: hermes-upstream
   filterTags:
-    pattern: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+    pattern: '^v[0-9]{1,3}\.[0-9]+\.[0-9]+$'
   policy:
     semver:
       range: '>=1.0.0'
