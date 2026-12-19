@@ -1,5 +1,7 @@
-# Automatically open or update a Pull Request whenever Flux ImageUpdateAutomation
-# pushes commits to `review/image-updates`.
+# Automatically open or update a Pull Request whenever a Flux
+# ImageUpdateAutomation pushes commits to a `review/` branch: one pull request
+# per branch (`review/image-updates` for our own images, `review/hermes-image`
+# for the Hermes Agent image).
 #
 # Uses only the built-in `GITHUB_TOKEN` (no extra PATs or secrets):
 #   - `contents: read` + `pull-requests: write` (minimal permissions)
@@ -13,7 +15,7 @@ name: image-update-pr
 on:
   push:
     branches:
-      - 'review/image-updates'
+      - 'review/**'
   workflow_dispatch:
 
 env:
@@ -24,7 +26,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: image-update-pr
+  group: image-update-pr-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -32,10 +34,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Checkout review/image-updates
+      # A push runs for the branch pushed. A manual run from any other branch
+      # (main, by default) means the original branch, review/image-updates.
+      - name: Pick the review branch
+        id: branch
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case "$REF_NAME" in
+            review/*) echo "head=$REF_NAME" >> "$GITHUB_OUTPUT" ;;
+            *) echo "head=review/image-updates" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Checkout the review branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: review/image-updates
+          ref: ${{ steps.branch.outputs.head }}
           fetch-depth: 0
 
       - name: Fetch main for diff comparison
@@ -44,14 +58,14 @@ jobs:
       - name: Open or update review PR
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_BRANCH: review/image-updates
+          HEAD_BRANCH: ${{ steps.branch.outputs.head }}
           BASE_BRANCH: main
         run: |
           set -euo pipefail
 
           ahead="$(git rev-list --count "origin/${BASE_BRANCH}..HEAD")"
           if [ "$ahead" -eq 0 ]; then
-            echo "review/image-updates has no commits ahead of ${BASE_BRANCH}; nothing to open."
+            echo "${HEAD_BRANCH} has no commits ahead of ${BASE_BRANCH}; nothing to open."
             exit 0
           fi
 
@@ -60,13 +74,22 @@ jobs:
           diff_stat="$(git diff --stat "origin/${BASE_BRANCH}..HEAD")"
           # The ImageUpdateAutomation's update.path: every setter file under it
           # gets its own diff block; anything changed outside it is listed.
-          values_dir="k8s/image-automation/values"
+          case "$HEAD_BRANCH" in
+            review/hermes-image)
+              values_dir="k8s/clusters/chudmax/apps/hermes"
+              automation="hermes-image-updates"
+              title="chore(hermes): Hermes Agent image update" ;;
+            *)
+              values_dir="k8s/image-automation/values"
+              automation="chudmax-image-updates"
+              title="chore(images): automated Flux image update" ;;
+          esac
           values_files="$(git diff --name-only "origin/${BASE_BRANCH}..HEAD" -- "${values_dir}/" || true)"
           extra_files="$(git diff --name-only "origin/${BASE_BRANCH}..HEAD" | grep -v "^${values_dir//./\\.}/" || true)"
 
           body_file="$(mktemp)"
           {
-            printf 'Automated image update proposed by Flux `ImageUpdateAutomation` (`chudmax-image-updates`) on branch `%s` (latest commit `%s`).\n\n' "$HEAD_BRANCH" "$head_sha"
+            printf 'Automated image update proposed by Flux `ImageUpdateAutomation` (`%s`) on branch `%s` (latest commit `%s`).\n\n' "$automation" "$HEAD_BRANCH" "$head_sha"
             printf '### Latest Flux bot commit\n\n```text\n%s\n```\n\n' "$commit_msg"
             printf '### Diff summary vs `%s`\n\n```text\n%s\n```\n\n' "$BASE_BRANCH" "$diff_stat"
             while IFS= read -r vf; do
@@ -96,6 +119,6 @@ jobs:
             gh pr create \
               --base "$BASE_BRANCH" \
               --head "$HEAD_BRANCH" \
-              --title "chore(images): automated Flux image update" \
+              --title "$title" \
               --body-file "$body_file"
           fi
