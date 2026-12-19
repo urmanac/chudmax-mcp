@@ -1,0 +1,87 @@
+# News of upstream Hermes Agent releases, read from Docker Hub and sent to
+# Hermes's own webhook.
+#
+# This is the one place the cluster reads an outside registry, and it reads the
+# tag list only: nothing is pulled from it, and no workload's image depends on
+# it. What runs comes from our mirror (hermes-image.yaml). The mirror cannot
+# bring news, because it holds a release only after a sync, so the question
+# "has upstream released?" is asked of upstream.
+#
+# Upstream's tag list is crowded (canary.<timestamp>-vX.Y.Z, -desktop,
+# -amd64/-arm64, main, stable, latest). The exclusion list drops the
+# per-platform and desktop variants at scan time; each policy then names the
+# one shape it wants.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: hermes-upstream
+spec:
+  interval: 30m
+  image: docker.io/nousresearch/hermes-agent
+  exclusionList:
+    - "^.*\\.sig$"
+    - "-desktop$"
+    - "-(amd64|arm64)(-desktop)?$"
+---
+# Stable releases: plain vX.Y.Z. No upper bound: a 2.0 is news too, even
+# though the mirror and the review policy stop at 1.x.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: hermes-upstream-stable
+spec:
+  imageRepositoryRef:
+    name: hermes-upstream
+  filterTags:
+    pattern: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+  policy:
+    semver:
+      range: '>=1.0.0'
+---
+# The newest canary, by its build timestamp. Nothing reads this yet and no
+# alert carries it (canaries are built daily): it is here for a later
+# environment that runs the canary on purpose.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: hermes-upstream-canary
+spec:
+  imageRepositoryRef:
+    name: hermes-upstream
+  filterTags:
+    pattern: '^canary\.(?P<ts>[0-9]{8}T[0-9]{6}Z)-v[0-9]+\.[0-9]+\.[0-9]+$'
+    extract: '$ts'
+  policy:
+    alphabetical:
+      order: asc
+---
+# Hermes's webhook listener, route flux-image-news. Hermes accepts a shared
+# token in X-Gitlab-Token (its `gitlab` signature scheme); Flux's own HMAC
+# header (generic-hmac's X-Signature) is not a scheme Hermes knows. The Secret
+# is made by hand and holds that one header (README, "Secrets").
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Provider
+metadata:
+  name: hermes-webhook
+spec:
+  type: generic
+  address: http://hermes-webhook.chudmax-releases.svc.cluster.local:8644/webhooks/flux-image-news
+  secretRef:
+    name: hermes-webhook-flux
+---
+# image-reflector-controller emits one event when a policy's latest tag
+# changes ("Latest image tag for ... resolved to vX.Y.Z"). That event, for the
+# stable policy alone, goes to Hermes.
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Alert
+metadata:
+  name: hermes-upstream-release
+spec:
+  providerRef:
+    name: hermes-webhook
+  eventSeverity: info
+  eventSources:
+    - kind: ImagePolicy
+      name: hermes-upstream-stable
+  inclusionList:
+    - "Latest image tag"
