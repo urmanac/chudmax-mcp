@@ -1,0 +1,48 @@
+# Hermes's webhook listener (port 8644, switched on by WEBHOOK_ENABLED in the
+# HelmRelease), for Flux alone. It is not behind the Webapp's sign-in: each
+# route checks its own secret. No HTTPRoute points at it, so it is not served
+# through the Gateway, and the policy below admits one caller.
+apiVersion: v1
+kind: Service
+metadata:
+  name: hermes-webhook
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+spec:
+  selector:
+    app.kubernetes.io/name: hermes-agent
+    app.kubernetes.io/instance: hermes
+  ports:
+    - name: webhook
+      port: 8644
+      targetPort: 8644
+      protocol: TCP
+---
+# NetworkPolicies add up: the chart's policy admits Traefik to the Webapp, and
+# this one admits Flux's notification-controller to the webhook port. Every
+# other pod is still refused on both.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hermes-webhook-from-flux
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes-agent
+      app.kubernetes.io/instance: hermes
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+          podSelector:
+            matchLabels:
+              app: notification-controller
+      ports:
+        - port: 8644
+          protocol: TCP

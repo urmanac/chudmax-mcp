@@ -289,6 +289,7 @@ New, created by the human running the cutover (step 0a):
 | `chudmax-releases/chudmax-mcp-values` | `values.yaml` (shape: `networkPolicy:` / `  egress:` / `    apiServer:` / `      cidrs: [<service CIDR>]`) | HelmRelease `chudmax-mcp` `valuesFrom` (not optional, same reason) |
 | `chudmax-releases/hermes-oidc` | `HERMES_DASHBOARD_OIDC_ISSUER`, `HERMES_DASHBOARD_OIDC_CLIENT_ID` (both required); `HERMES_DASHBOARD_OIDC_CLIENT_SECRET`, `HERMES_DASHBOARD_OIDC_SCOPES` (optional: no secret = public client with PKCE) | HelmRelease `hermes`: the Webapp's sign-in through Pocket ID |
 | `chudmax-releases/hermes-webapp-proxy` | `HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE` (the node's address on the pod network bridge: the first address of its pod CIDR); an exact IP, never a range | HelmRelease `hermes`: `dashboard.trusted_proxies` |
+| `flux-system/hermes-webhook-flux` | `headers` (one line of YAML: `X-Gitlab-Token: <the route's secret>`) | Provider `hermes-webhook`: the token Hermes's webhook route `flux-image-news` checks |
 | `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (Receiver `chudmax-repo`'s `status.webhookPath`), `FLUX_RETRO_WEBHOOK_PATH` (Receiver `flux-retro-images`'s; optional, added with [flux-retro's webhook](#a-webhook-for-new-builds)) | Kustomization `infra-configs` `postBuild.substituteFrom` (the Secret and `WEBHOOK_PATH` are not optional) |
 
 For Hermes's Webapp, created by hand **before** the HelmRelease turns it on: the pod reads both
@@ -332,6 +333,25 @@ bridge address is the one in use, look at the peers of the Webapp's open connect
 the pod (`/proc/net/tcp`, local port 9120), or on the node run `ip route get <the Hermes pod's
 address>`, which names the bridge (`cni0`) and its address as the source.
 
+For Flux's news of upstream Hermes releases, created by hand after the Hermes pod runs with
+`WEBHOOK_ENABLED` (until then the Provider is not ready, and nothing else is affected). One
+random token goes to both ends and is never printed: the Provider's Secret, and Hermes's
+route, whose `gitlab` scheme compares the `X-Gitlab-Token` header with the route's secret:
+
+```bash
+T=$(openssl rand -hex 32)
+kubectl -n flux-system create secret generic hermes-webhook-flux \
+  --from-literal=headers="X-Gitlab-Token: $T"
+printf '%s' "$T" | kubectl -n chudmax-releases exec -i deploy/hermes -c hermes -- \
+  /command/s6-setuidgid hermes sh -c 'HOME=/opt/data/home hermes webhook subscribe flux-image-news \
+    --signature gitlab --secret "$(cat)" --script upstream_event.py --deliver telegram \
+    --description "Flux: a new upstream Hermes Agent release" --prompt "<the route prompt>"'
+unset T
+```
+
+The route then shows in Hermes's own webhook list (`hermes webhook list`, and the Webapp).
+The route's script is not in this repository.
+
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 
 | Namespace / Secret | Keys | Used by |
@@ -367,6 +387,15 @@ The engine address, the cluster's service CIDR and the webhook paths stay out of
   `apps/hermes/helmrelease.yaml`, on the branch `review/hermes-image`; `image-update-pr`
   opens the pull request. Merging it is the upgrade. Because the tag is set in the values,
   a chart release with another `appVersion` does not move the image.
+- **News of a new upstream Hermes release: an ImagePolicy on Docker Hub, an Alert, and
+  Hermes's webhook.** `ImageRepository hermes-upstream` reads the tag list of
+  `docker.io/nousresearch/hermes-agent` (the one outside registry the cluster reads; nothing
+  is pulled from it). `ImagePolicy hermes-upstream-stable` selects the newest `vX.Y.Z`, and
+  when it changes, `Alert hermes-upstream-release` posts the event through `Provider
+  hermes-webhook` to Hermes's webhook listener (`apps/hermes/webhook.yaml`: a Service on 8644
+  and a NetworkPolicy admitting notification-controller alone). Hermes holds no Kubernetes
+  credential: the news is delivered to it. `hermes-upstream-canary` selects the newest canary
+  build and is read by nothing yet.
 - **GitHub Actions pins** in `clusters-validate.yml` (full commit SHAs with a `# vX`
   comment): Renovate's `github-actions` manager, limited by a package rule to that one
   workflow. The tool versions in its `env:` block (kustomize, kubeconform, renovate) carry
