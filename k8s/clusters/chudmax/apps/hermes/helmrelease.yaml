@@ -115,7 +115,7 @@ spec:
             port: 8644
       model:
         provider: custom
-        default: qwen4-35b-a3b-ud-q8_k_xl
+        default: qwen4-35b-a3b-compact
         base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
         context_length: 262144
     # The Webapp: Hermes Desktop in a browser, and what the Hermes app on the
