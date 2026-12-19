@@ -145,6 +145,34 @@ kustomization-level namespace transformer.
    `apps/hermes/`. CI (`clusters-validate.yml`, `monitoring-validate.yml`)
    re-runs all of this on the PR.
 
+## Outcome (2026-12-19): both gaps closed on `main`, PR #48 closed as superseded
+
+PR #48 (this branch) passed CI but was closed unmerged — `main` had already
+resolved both gaps through parallel PRs:
+
+- **Gap 1 landed via PR #93** (`fix/fence-chudmax-web-primary`, commits
+  `44cce73` + `176340a`): the same selector shape this task specced —
+  `app.kubernetes.io/name In [chudmax-web, chudmax-web-primary]` in BOTH
+  policies, with the corrected four-peer-types header. `git diff origin/main
+  feature/...` on the two files shows them **byte-identical** to this branch's
+  versions — the spec was implemented verbatim, just from a parallel branch.
+- **Gap 2 resolved by the parallel hermes Webapp/webhook work** (chart 0.3.0,
+  `httproute.yaml` + `webhook.yaml` on `main`). The deployed HelmRelease now
+  sets `networkPolicy.enabled: true` with `webapp.from` = [Traefik in
+  flux-system] and **`apiServer.from: []`** — the chart 0.3.0 NetworkPolicy
+  template gives a port with no peers NO rule, so **nothing reaches :8642
+  from another pod**; Traefik → Webapp :9120 and notification-controller →
+  webhook :8644 are the only admissions (the latter via
+  `hermes-webhook-from-flux` in webhook.yaml). The audit's default-deny goal
+  is met, with the Webapp/webhook paths this fence must now keep open.
+
+Lesson for clones: when the audit era and the implementation era differ,
+**re-check `main` for parallel landings before proposing** — the same fix can
+arrive from a sibling PR while the target system itself evolves (here: hermes
+gained intended ingress paths, which a strict empty-ingress policy would have
+fought). Verified no residual gap: :8642 pod-to-pod denied, :9120 Traefik
+only, :8644 notification-controller only.
+
 ## Gotchas / Learnings
 
 - **Never write a ticket id in comments under `k8s/clusters/`** — the CI
