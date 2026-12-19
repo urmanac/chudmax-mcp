@@ -72,7 +72,7 @@ spec:
     # this upgrade.
     image:
       repository: ghcr.io/urmanac/nousresearch/hermes-agent
-      tag: v1.0.6 # {"$imagepolicy": "flux-system:hermes-agent-image:tag"}
+      tag: v1.0.7 # {"$imagepolicy": "flux-system:hermes-agent-image:tag"}
     apiServer:
       existingSecret: hermes-api-key
     extraEnv:
