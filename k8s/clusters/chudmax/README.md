@@ -334,7 +334,7 @@ the pod (`/proc/net/tcp`, local port 9120), or on the node run `ip route get <th
 address>`, which names the bridge (`cni0`) and its address as the source.
 
 For Flux's news of upstream Hermes releases, created by hand after the Hermes pod runs with
-`platforms.webhook.enabled` (until then the Provider is not ready, and nothing else is affected). One
+`WEBHOOK_ENABLED` (until then the Provider is not ready, and nothing else is affected). One
 random token goes to both ends and is never printed: the Provider's Secret, and Hermes's
 route, whose `gitlab` scheme compares the `X-Gitlab-Token` header with the route's secret:
 

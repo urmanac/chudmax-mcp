@@ -76,6 +76,13 @@ spec:
     apiServer:
       existingSecret: hermes-api-key
     extraEnv:
+      # Hermes's webhook listener, for Flux's news of upstream releases (webhook.yaml beside
+      # this file). Routes are made with `hermes webhook subscribe` and kept on the volume;
+      # each checks its own secret.
+      - name: WEBHOOK_ENABLED
+        value: "true"
+      - name: WEBHOOK_PORT
+        value: "8644"
       - name: CHUDMAX_TICKETS_TOKEN
         valueFrom:
           secretKeyRef:
@@ -103,16 +110,6 @@ spec:
     # /etc/hermes-managed). These keys are pinned: `hermes config set` refuses them.
     # Our private cluster's choice; the public chart default is {}.
     config:
-      # Hermes's webhook listener, for Flux's news of upstream releases (webhook.yaml beside
-      # this file). Set here and not by WEBHOOK_ENABLED: the gateway honours either, but
-      # `hermes webhook` reads the config alone and otherwise calls the platform disabled.
-      # Routes are made with `hermes webhook subscribe` and kept on the volume; each checks
-      # its own secret.
-      platforms:
-        webhook:
-          enabled: true
-          extra:
-            port: 8644
       model:
         provider: custom
         default: qwen4-35b-a3b-ud-q8_k_xl
