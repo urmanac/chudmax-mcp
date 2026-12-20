@@ -115,9 +115,17 @@ spec:
             port: 8644
       model:
         provider: custom
-        default: inkling-2-mini-gsq-rco-iq3_s
+        default: nemochonk-ultra
         base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
-        context_length: 262144
+        context_length: 131072
+      # Compress well before the window fills, so a long conversation does not reach the part of
+      # the context the engine keeps off the card. Values from the engine's own setup notes.
+      compression:
+        enabled: true
+        threshold_tokens: 66428
+      auxiliary:
+        compression:
+          context_length: 65536
     # The Webapp: Hermes Desktop in a browser, and what the Hermes app on the
     # human's phone talks to. Listens on 0.0.0.0:9120 in the pod, reached only through the
     # Gateway's `hermes` listener (HTTPRoute hermes). Upstream refuses a non-loopback bind
