@@ -114,6 +114,7 @@ spec:
           extra:
             port: 8644
       model:
+<<<<<<< HEAD
         provider: custom
         default: qwen4-35b-a3b-compact
         base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
@@ -123,6 +124,23 @@ spec:
       compression:
         enabled: true
         threshold_tokens: 98304
+=======
+        provider: lmstudio
+        default: cascade3-q4g32
+        base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
+        context_length: 131072
+      compression:
+        enabled: true
+        threshold_tokens: 66428
+      auxiliary:
+        compression:
+          context_length: 65536
+      # Good to know
+      # - Hermes refuses a window under 64,000 tokens unless the provider is lmstudio with an explicit context_length: the config uses that, and auxiliary.compression.context_length 65536 for its summariser (the same floor).
+      # - Its system prompt and 20 tools take about 12.9K tokens (40% of a 32K window): about 19K is left for the conversation.
+      # - Its own 64K minimum floors the compaction threshold, so it compacts later than the value above (around 20K on a 32K window); it still fits 32K.
+
+>>>>>>> 7e31093 (set model to cascade 3)
     # The Webapp: Hermes Desktop in a browser, and what the Hermes app on the
     # human's phone talks to. Listens on 0.0.0.0:9120 in the pod, reached only through the
     # Gateway's `hermes` listener (HTTPRoute hermes). Upstream refuses a non-loopback bind
