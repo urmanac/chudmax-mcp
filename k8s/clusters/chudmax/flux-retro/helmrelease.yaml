@@ -49,12 +49,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: chudmax
     app.kubernetes.io/component: flux-retro
-  annotations:
     # Follow the newest build of flux-retro's main branch (the canary).
-    image-automation.fluxcd.io/automated: "true"
-    image-automation.fluxcd.io/policy: numerical:asc
-    image-automation.fluxcd.io/filter: '^main-[a-f0-9]+-(?P<ts>[0-9]+)'
-    image-automation.fluxcd.io/extract: '$ts'
 spec:
   interval: 1h
   chartRef:
@@ -77,7 +72,6 @@ spec:
   values:
     image:
       repository: ghcr.io/kingdonb/flux-retro
-      tag: main-fba5d583-1797468165 # {"$imagepolicy": "flux-retro:flux-retro-manager:tag"}
     httpRoute:
       enabled: true
       parentRefs:
