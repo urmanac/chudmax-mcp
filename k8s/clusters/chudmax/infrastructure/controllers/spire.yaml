@@ -25,7 +25,7 @@ spec:
   interval: 1h
   url: oci://ghcr.io/spiffe/helm-charts/spire
   ref:
-    tag: "0.30.3"
+    tag: "0.31.2"
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
