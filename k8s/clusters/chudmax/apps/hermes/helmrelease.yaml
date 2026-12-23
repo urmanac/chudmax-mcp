@@ -115,7 +115,7 @@ spec:
             port: 8644
       model:
         provider: lmstudio
-        default: cascade3-q4g32
+        default: nemochonk-compact
         base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
         context_length: 131072
       compression:
