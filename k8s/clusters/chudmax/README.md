@@ -393,14 +393,14 @@ The engine address, the cluster's service CIDR and the webhook paths stay out of
   `image-update-pr` workflow opens the review pull request. At cutover no release reads
   those values yet; wiring them into the chudmax-mcp and chudmax-web HelmReleases is a
   follow-up pull request. Renovate is configured to ignore `ghcr.io/urmanac/chudmax/*`.
-- **The Hermes Agent image: mirror, then a review pull request.** The chart
+- **The Hermes Agent image: mirror, then flux-retro.** The chart
   (`urmanac/hermes-agent`) is released only when its own logic changes, so the image moves
   separately. `mirror-sync` copies a new upstream 1.x release into
-  `ghcr.io/urmanac/nousresearch/hermes-agent` (weekly, or on dispatch). `ImagePolicy
-  hermes-agent-image` selects the newest 1.x there, and `ImageUpdateAutomation
-  hermes-image-updates` writes it to the one marker, `image.tag` in
-  `apps/hermes/helmrelease.yaml`, on the branch `review/hermes-image`; `image-update-pr`
-  opens the pull request. Merging it is the upgrade. Because the tag is set in the values,
+  `ghcr.io/urmanac/nousresearch/hermes-agent` (when Hermes hears of a
+  release, weekly, or on dispatch). flux-retro tracks the mirror and shows the new version on
+  Hermes's row; a person releases it there, which is one commit to `image.tag` in
+  `apps/hermes/helmrelease.yaml` in their name. Hold other changes to Hermes until the release
+  is Ready: Flux abandons a rollout when a newer revision arrives. Because the tag is set in the values,
   a chart release with another `appVersion` does not move the image.
 - **News of a new upstream Hermes release: an ImagePolicy on Docker Hub, an Alert, and
   Hermes's webhook.** `ImageRepository hermes-upstream` reads the tag list of

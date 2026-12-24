@@ -54,8 +54,7 @@ def main():
         json.dump(state, f)
 
     lines, _ = brief.upgrade_check(force_wake=True)
-    pending = any("there is no pull request for the Hermes upgrade yet" in l
-                  or "the Hermes upgrade is this pull request" in l for l in lines)
+    pending = any(l.startswith(brief.UPGRADE) for l in lines)
     if not pending:
         return 0                      # the release already runs: nothing to tell
     print(json.dumps({"facts": "Flux reports a new upstream Hermes Agent release: " + tag + ".\n\n"
