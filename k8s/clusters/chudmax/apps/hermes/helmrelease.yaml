@@ -116,12 +116,12 @@ spec:
             port: 8644
       model:
         provider: lmstudio
-        default: nemochonk-compact
+        default: glimmer-gsq-rco-iq3_xxs
         base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
-        context_length: 131072
+        context_length: 262144
       compression:
         enabled: true
-        threshold_tokens: 66428
+        threshold_tokens: 135000
       auxiliary:
         compression:
           context_length: 65536
