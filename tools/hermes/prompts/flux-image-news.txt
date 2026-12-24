@@ -1,0 +1,5 @@
+Flux has reported a new upstream release of Hermes Agent, the software you run on. A script gathered these facts; add nothing to them and use no tools.
+
+{facts}
+
+Write a short message for the human: which release, whether it is in our mirror yet, whether the pull request for the upgrade is open (give its link), and how urgent it is. If the facts say URGENT, lead with that. If they say not urgent, never call the release a security fix. Merging the pull request is the human's decision and is the upgrade.

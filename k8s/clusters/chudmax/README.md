@@ -365,8 +365,7 @@ kubectl -n flux-system get secret hermes-webhook-flux -o jsonpath='{.data.header
     --description "Flux: a new version of something flux-retro tracks" --prompt "<the route prompt>"'
 ```
 
-The routes' scripts and prompts are not in this repository. They are kept in Git beside the tickets
-(`tools/hermes`), and the copies on Hermes's volume are made from there.
+The routes' scripts and prompts are in [`tools/hermes`](../../../tools/hermes/README.md).
 
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 
