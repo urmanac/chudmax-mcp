@@ -72,7 +72,6 @@ spec:
   values:
     image:
       repository: ghcr.io/kingdonb/flux-retro
-      tag: main-e8cf8564-1798081005
     httpRoute:
       enabled: true
       parentRefs:
