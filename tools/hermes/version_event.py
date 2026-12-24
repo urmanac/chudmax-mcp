@@ -11,6 +11,11 @@ webhook without calling a model. Nothing is printed for:
 - an image and tag already told: a row can have two policies, its own and `<name>.newest`, and two
   rows can run one image, so one release can arrive several times.
 
+When a row's two policies choose the same version, their events arrive together and in any order. The
+version is then inside the range, and only the event of the row's own policy says so. So an event from
+`<name>.newest` waits VERSION_WAIT seconds and is told only if no other event told that version meanwhile.
+Keep the wait well under Hermes's limit for a script (30 seconds) and the Provider's `timeout`.
+
 It asks nothing of any registry or of the cluster. State: VERSION_STATE, the last tag told per image.
 """
 import fcntl
@@ -18,8 +23,10 @@ import json
 import os
 import re
 import sys
+import time
 
 STATE = os.environ.get("VERSION_STATE", "/opt/data/repo-read/version-state.json")
+WAIT = float(os.environ.get("VERSION_WAIT", "5"))
 MESSAGE = re.compile(r"^Latest image tag for (\S+) resolved to (\S+) \(previously (\S+):([^:/\s)]+)\)")
 VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
@@ -30,7 +37,7 @@ def ver(tag):
 
 
 def facts(event):
-    """(image, tag, text), or None when the event is not news."""
+    """(image, tag, text, newest), or None when the event is not news."""
     if not isinstance(event, dict):
         return None
     obj = event.get("involvedObject") or {}
@@ -42,7 +49,8 @@ def facts(event):
     if tag == old or (new_v and old_v and new_v < old_v):
         return None
     name = obj.get("name") or ""
-    if name.endswith(".newest"):
+    newest = name.endswith(".newest")
+    if newest:
         why = "the newest version there is; it may be outside the range this row follows"
     else:
         why = "inside the range this row follows; if the row is automated, Flux commits it by itself"
@@ -52,7 +60,7 @@ def facts(event):
     if new_v and old_v:
         step = "major" if new_v[0] != old_v[0] else "minor" if new_v[1] != old_v[1] else "patch"
         lines.append(f"- by its number this is a {step} version")
-    return image, tag, "\n".join(lines)
+    return image, tag, "\n".join(lines), newest
 
 
 def first_time(image, tag):
@@ -78,8 +86,13 @@ def main():
         news = facts(json.load(sys.stdin))
     except ValueError:
         return 0
-    if news and first_time(news[0], news[1]):
-        print(json.dumps({"facts": news[2]}))
+    if not news:
+        return 0
+    image, tag, text, newest = news
+    if newest:
+        time.sleep(WAIT)
+    if first_time(image, tag):
+        print(json.dumps({"facts": text}))
     return 0
 
 

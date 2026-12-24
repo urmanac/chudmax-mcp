@@ -16,6 +16,10 @@ the model to write them up and add nothing. A script that prints nothing wakes n
 make the routes are in [the cluster's README](../../k8s/clusters/chudmax/README.md). Their secrets, the read
 key and the Actions token are on the volume and never here.
 
+A row can have two policies: its own, for the range it follows, and `<name>.newest`, for the newest version of
+all. When both choose the same version, `version_event.py` lets the row's own policy tell it: news from
+`.newest` waits five seconds, and is dropped if the version was told meanwhile.
+
 `daily_brief.py` also reads our ticket repository, which is private: set `BRIEF_REMOTE` to your own.
 
 Tests: `python3 -m unittest discover -s tools/hermes`
