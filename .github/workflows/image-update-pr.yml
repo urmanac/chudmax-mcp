@@ -1,6 +1,14 @@
 # Automatically open or update a Pull Request whenever a Flux
 # ImageUpdateAutomation pushes commits to a `review/` branch: one pull request
-# per branch (`review/image-updates` for our own images).
+# per branch (`review/image-updates` for our own images, `review/hermes-image`
+# for the Hermes Agent image).
+#
+# A proposal can be accepted in two ways: merge the pull request, or make the
+# same change on main another way (releasing the version from flux-retro). After
+# the second the pull request has nothing left to say, so a push to main closes
+# every review pull request whose merge would change nothing. The branch stays:
+# Flux force-pushes it for the next version, and deleting it would take
+# `contents: write`.
 #
 # Uses only the built-in `GITHUB_TOKEN` (no extra PATs or secrets):
 #   - `contents: read` + `pull-requests: write` (minimal permissions)
@@ -15,6 +23,7 @@ on:
   push:
     branches:
       - 'review/**'
+      - main
   workflow_dispatch:
 
 env:
@@ -29,7 +38,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  close-settled-prs:
+    if: github.event_name == 'push' && github.ref_name == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Close review PRs that main already contains
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin '+refs/heads/review/*:refs/remotes/origin/review/*'
+          main_tree="$(git rev-parse 'HEAD^{tree}')"
+          gh pr list --base main --state open --limit 100 --json number,headRefName,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository | not) | select(.headRefName | startswith("review/")) | "\(.number) \(.headRefName)"' |
+          while read -r number head; do
+            # The tree a merge would make. A conflict is a person's to look at.
+            if ! merged="$(git merge-tree --write-tree HEAD "origin/${head}")"; then
+              echo "#${number} (${head}) conflicts with main; left open"
+            elif [ "$merged" = "$main_tree" ]; then
+              gh pr close "$number" --comment "As of $(git rev-parse HEAD), \`main\` has everything this proposes, so merging it would change nothing."
+            else
+              echo "#${number} (${head}) still proposes a change"
+            fi
+          done
+
   open-or-update-pr:
+    if: github.event_name != 'push' || github.ref_name != 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -67,6 +107,11 @@ jobs:
             echo "${HEAD_BRANCH} has no commits ahead of ${BASE_BRANCH}; nothing to open."
             exit 0
           fi
+          if merged="$(git merge-tree --write-tree "origin/${BASE_BRANCH}" HEAD)" &&
+             [ "$merged" = "$(git rev-parse "origin/${BASE_BRANCH}^{tree}")" ]; then
+            echo "${BASE_BRANCH} already has everything ${HEAD_BRANCH} proposes; nothing to open."
+            exit 0
+          fi
 
           head_sha="$(git rev-parse --short HEAD)"
           commit_msg="$(git log -1 --format=%B)"
@@ -74,6 +119,10 @@ jobs:
           # The ImageUpdateAutomation's update.path: every setter file under it
           # gets its own diff block; anything changed outside it is listed.
           case "$HEAD_BRANCH" in
+            review/hermes-image)
+              values_dir="k8s/clusters/chudmax/apps/hermes"
+              automation="hermes-image-updates"
+              title="chore(hermes): Hermes Agent image update" ;;
             *)
               values_dir="k8s/image-automation/values"
               automation="chudmax-image-updates"

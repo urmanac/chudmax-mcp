@@ -1,0 +1,60 @@
+# The Hermes Agent image, moved by review instead of by a chart release.
+#
+# The chart is released only when its own logic changes, so the image has its
+# own path: the mirror brings a new upstream release in (k8s/mirror), this
+# policy selects it, and the automation below proposes it on the branch
+# `review/hermes-image`. The image-update-pr workflow opens the pull request.
+# Nothing here writes `main`: merging that pull request is the upgrade.
+#
+# The policy reads our mirror, not Docker Hub: a tag the mirror does not hold
+# cannot be proposed, and upstream's canary and per-platform tags are never in
+# the mirror. 1.x only; a 2.0 is a new decision, here and in the mirror's range.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: hermes-agent-image
+spec:
+  interval: 5m
+  image: ghcr.io/urmanac/nousresearch/hermes-agent
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: hermes-agent-image
+  labels:
+    image-automation.chudmax/review: hermes-image
+spec:
+  imageRepositoryRef:
+    name: hermes-agent-image
+  policy:
+    semver:
+      range: '>=1.0.0 <2.0.0'
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: hermes-image-updates
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: chudmax-mcp-push
+  git:
+    commit:
+      author:
+        name: chudmax-flux-bot
+        email: flux-bot@chudmax.invalid
+      messageTemplate: |
+        Hermes Agent image update
+
+        {{ .Changed.Summary }}
+    push:
+      branch: review/hermes-image
+  # This policy alone, and the Hermes app's directory alone: the one marker is
+  # on image.tag in its HelmRelease.
+  policySelector:
+    matchLabels:
+      image-automation.chudmax/review: hermes-image
+  update:
+    strategy: Setters
+    path: ./k8s/clusters/chudmax/apps/hermes

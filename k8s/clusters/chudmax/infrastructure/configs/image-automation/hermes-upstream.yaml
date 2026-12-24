@@ -3,7 +3,7 @@
 #
 # This is the one place the cluster reads an outside registry, and it reads the
 # tag list only: nothing is pulled from it, and no workload's image depends on
-# it. What runs comes from our mirror (k8s/mirror). The mirror cannot
+# it. What runs comes from our mirror (hermes-image.yaml). The mirror cannot
 # bring news, because it holds a release only after a sync, so the question
 # "has upstream released?" is asked of upstream.
 #

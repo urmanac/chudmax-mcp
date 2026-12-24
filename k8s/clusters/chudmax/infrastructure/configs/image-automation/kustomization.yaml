@@ -11,5 +11,6 @@ resources:
   - ../../../../../image-automation/imagepolicy.yaml
   - ../../../../../image-automation/imageupdateautomation.yaml
   - ../../../../../image-automation/networkpolicy-allow-image-controllers-egress.yaml
+  - hermes-image.yaml
   - hermes-upstream.yaml
   - tracked-versions.yaml

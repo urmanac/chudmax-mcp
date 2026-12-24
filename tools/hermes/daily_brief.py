@@ -260,15 +260,22 @@ def _upgrade_check():
                 lines += [f"    {l}" for l in notes.splitlines()]
             else:
                 lines.append(f"- upstream has published no release notes for {latest} yet.")
-        if pending:
-            lines.append(UPGRADE + (f"release {latest} on Hermes's row in flux-retro. That is the "
-                                    "human's decision and commits one line to main." if mirrored else
-                                    "not possible yet. When the release is in our mirror it can be "
-                                    "released on Hermes's row in flux-retro."))
-        if review:
+        hermes_prs = [r for r in review if r[1] == "review/hermes-image"]
+        others = [r for r in review if r[1] != "review/hermes-image"]
+        if pending and not mirrored:
+            lines.append(UPGRADE + "not possible yet. When the release is in our mirror a pull request "
+                         "opens by itself, and the version can also be released from flux-retro.")
+        elif pending:
+            lines.append(UPGRADE + f"{latest} is ready for the human to accept, in either of two ways "
+                         "that make the same change: merge the pull request, or release it on Hermes's "
+                         "row in flux-retro (the pull request then closes by itself).")
+            lines += [f"    - #{n}, open {age} day(s): {title} {url}" for n, _, title, age, url in hermes_prs]
+            if not hermes_prs:
+                lines.append("    - the pull request has not opened yet; it follows the mirror by minutes")
+        if others:
             lines.append(f"- open image-update pull requests on {DEPLOY_REPO}, NOT the Hermes "
                          "upgrade (our own images), waiting for a merge or a close:")
-            lines += [f"    - #{n} {ref}, open {age} day(s): {title} {url}" for n, ref, title, age, url in review]
+            lines += [f"    - #{n} {ref}, open {age} day(s): {title} {url}" for n, ref, title, age, url in others]
 
     if wake or lines:
         state["seen_upgrade"] = latest if pending else state.get("seen_upgrade")

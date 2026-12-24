@@ -363,9 +363,16 @@ jobs:
           p="$(yq -N 'select(.kind == "ImageUpdateAutomation" and .metadata.name == "chudmax-image-updates") | .spec.update.path' "$OUT/layers/infra-configs.yaml")"
           [ "$p" = "./k8s/image-automation/values" ] || { echo "IUA update.path is '$p'"; exit 1; }
 
+          # The Hermes image: one marker, on image.tag in its HelmRelease, and an
+          # automation that writes only that directory and never pushes main.
+          hf=k8s/clusters/chudmax/apps/hermes/helmrelease.yaml
+          n="$(grep -cF '# {"$imagepolicy": "flux-system:hermes-agent-image:tag"}' "$hf" || true)"
+          [ "$n" = 1 ] || { echo "$hf: marker flux-system:hermes-agent-image:tag appears $n times, want 1"; exit 1; }
+          hp="$(yq -N 'select(.kind == "ImageUpdateAutomation" and .metadata.name == "hermes-image-updates") | .spec.update.path + " " + .spec.git.push.branch' "$OUT/layers/infra-configs.yaml")"
+          [ "$hp" = "./k8s/clusters/chudmax/apps/hermes review/hermes-image" ] || { echo "hermes-image-updates path and branch are '$hp'"; exit 1; }
           # A push branch equal to the checkout branch is a push to main.
           nb="$(yq -N 'select(.kind == "ImageUpdateAutomation") | .spec.git.push.branch' "$OUT/layers/infra-configs.yaml" | grep -c '^review/' || true)"
-          [ "$nb" = 1 ] || { echo "want 1 ImageUpdateAutomation pushing review/ branches, found $nb"; exit 1; }
+          [ "$nb" = 2 ] || { echo "want 2 ImageUpdateAutomations pushing review/ branches, found $nb"; exit 1; }
 
           # The web release's key shape, proven against the published chart:
           # the standalone chudmax-web chart consumes TOP-LEVEL image.* — the

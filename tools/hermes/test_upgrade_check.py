@@ -11,14 +11,14 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 
 
 class UpgradeCheck(unittest.TestCase):
-    def check(self, latest, mirrored):
+    def check(self, latest, mirrored, pulls=()):
         with open(os.path.join(ROOT, brief.HELMRELEASE)) as f:
             hr = f.read()
 
         def http(url, token=None, data=None):
             for part, answer in (("raw.githubusercontent", hr), ("releases/", {"tag_name": latest}),
                                  ("hub.docker", {}), ("/token?", {"token": "t"}),
-                                 ("/tags/list", {"tags": mirrored}), ("/pulls", []), ("advisories", [])):
+                                 ("/tags/list", {"tags": mirrored}), ("/pulls", list(pulls)), ("advisories", [])):
                 if part in url:
                     return 200, answer
             raise AssertionError(url)
@@ -32,7 +32,15 @@ class UpgradeCheck(unittest.TestCase):
     def test_in_the_mirror(self):
         lines = self.check("v999.0.0", ["v999.0.0"])
         self.assertIn("the tag on chudmax-mcp main", "\n".join(lines))
-        self.assertIn("release v999.0.0 on Hermes's row in flux-retro", self.upgrade(lines)[0])
+        self.assertIn("v999.0.0 is ready", self.upgrade(lines)[0])
+        self.assertIn("has not opened yet", "\n".join(lines))
+
+    def test_the_pull_request_is_linked(self):
+        pr = {"number": 7, "head": {"ref": "review/hermes-image"}, "title": "t", "html_url": "https://x/7",
+              "created_at": "2026-12-23T00:00:00Z"}
+        text = "\n".join(self.check("v999.0.0", ["v999.0.0"], [pr]))
+        self.assertIn("https://x/7", text)
+        self.assertNotIn("NOT the Hermes upgrade", text)
 
     def test_not_in_the_mirror(self):
         self.assertIn("not possible yet", self.upgrade(self.check("v999.0.0", []))[0])

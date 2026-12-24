@@ -2,4 +2,4 @@ Flux has reported a new upstream release of Hermes Agent, the software you run o
 
 {facts}
 
-Write a short message for the human: which release, whether it is in our mirror yet, and how urgent it is. If the facts say URGENT, lead with that. If they say not urgent, never call the release a security fix. The upgrade is releasing that version on Hermes's row in flux-retro, once the mirror has it, and that is the human's decision.
+Write a short message for the human: which release, whether it is in our mirror yet, and how urgent it is. If the facts say URGENT, lead with that. If they say not urgent, never call the release a security fix. If it can be accepted now, say so and give the pull request's link if there is one; merging it and releasing the version in flux-retro are the same upgrade. That is the human's decision.
