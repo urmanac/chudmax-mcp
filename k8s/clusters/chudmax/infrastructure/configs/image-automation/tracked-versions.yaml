@@ -1,0 +1,44 @@
+# News of every version flux-retro tracks, sent to Hermes's webhook.
+#
+# flux-retro makes an ImagePolicy for each row it tracks and labels it. Flux
+# emits an event each time one of them selects a new tag, automated or not.
+# This Alert sends those events to a second route on Hermes, flux-version-news.
+# hermes-upstream.yaml stays as it is: its policy reads upstream, is not made
+# by flux-retro, and its route also starts the mirror sync.
+#
+# The Secret is the first route's: one caller, one token, and both routes check
+# the same header. The NetworkPolicy in apps/hermes/webhook.yaml already admits
+# notification-controller to the port.
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Provider
+metadata:
+  name: hermes-webhook-versions
+spec:
+  type: generic
+  address: http://hermes-webhook.chudmax-releases.svc.cluster.local:8644/webhooks/flux-version-news
+  secretRef:
+    name: hermes-webhook-flux
+---
+# One entry for each namespace: an Alert has no "every namespace". podinfo is
+# left out on purpose; it is flux-retro's test fixture and not news.
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Alert
+metadata:
+  name: tracked-versions
+spec:
+  providerRef:
+    name: hermes-webhook-versions
+  eventSeverity: info
+  eventSources:
+    - kind: ImagePolicy
+      name: "*"
+      namespace: flux-system
+      matchLabels:
+        app.kubernetes.io/managed-by: flux-retro
+    - kind: ImagePolicy
+      name: "*"
+      namespace: chudmax-releases
+      matchLabels:
+        app.kubernetes.io/managed-by: flux-retro
+  inclusionList:
+    - "Latest image tag"
