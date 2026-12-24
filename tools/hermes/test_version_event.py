@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "version_event.py")
@@ -19,7 +20,8 @@ def event(new="43.3.1", old="43.1.0", name="traefik.chart", kind="ImagePolicy", 
 class VersionEvent(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        self.env = dict(os.environ, VERSION_STATE=os.path.join(self.dir.name, "state.json"))
+        self.env = dict(os.environ, VERSION_STATE=os.path.join(self.dir.name, "state.json"),
+                        VERSION_WAIT="0")
 
     def tearDown(self):
         self.dir.cleanup()
@@ -43,6 +45,28 @@ class VersionEvent(unittest.TestCase):
 
     def test_newest_says_it_may_be_out_of_range(self):
         self.assertIn("may be outside the range", self.run_script(event(name="traefik.chart.newest")))
+
+    def start(self, payload):
+        p = subprocess.Popen([sys.executable, SCRIPT], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             env=dict(self.env, VERSION_WAIT="2"), text=True)
+        p.stdin.write(json.dumps(payload))
+        p.stdin.close()
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.wait)
+        return p
+
+    def test_the_range_speaks_first_when_both_policies_choose_a_version(self):
+        # flux-retro 0.3.3, December 24: the .newest event came first and was the one told.
+        newest = self.start(event(name="flux-retro.chart.newest"))
+        time.sleep(0.5)
+        ranged = self.start(event(name="flux-retro.chart"))
+        self.assertIn("inside the range", ranged.stdout.read())
+        self.assertEqual("", newest.stdout.read())
+        self.assertEqual((0, 0), (ranged.wait(), newest.wait()))
+
+    def test_newest_alone_is_told_after_the_wait(self):
+        newest = self.start(event(new="44.0.0", name="traefik.chart.newest"))
+        self.assertIn("may be outside the range", newest.stdout.read())
 
     def test_major(self):
         self.assertIn("major version", self.run_script(event(new="v44.0.0", old="v43.3.1")))
