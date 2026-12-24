@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""version_event.py - Flux's news of a new version of anything flux-retro tracks (T-0053).
+
+The script of Hermes's webhook route `flux-version-news`. Flux's Alert `tracked-versions` posts one
+event each time an ImagePolicy made by flux-retro selects another tag; the event arrives as JSON on
+stdin. This prints {"facts": "..."} for the route's prompt, or nothing, and then Hermes ignores the
+webhook without calling a model. Nothing is printed for:
+
+- another kind of object, or a message with no previous tag (a row that was just tracked);
+- a tag that is not newer than the previous one (somebody narrowed a range);
+- an image and tag already told: a row can have two policies, its own and `<name>.newest`, and two
+  rows can run one image, so one release can arrive several times.
+
+It asks nothing of any registry or of the cluster. State: VERSION_STATE, the last tag told per image.
+"""
+import fcntl
+import json
+import os
+import re
+import sys
+
+STATE = os.environ.get("VERSION_STATE", "/opt/data/repo-read/version-state.json")
+MESSAGE = re.compile(r"^Latest image tag for (\S+) resolved to (\S+) \(previously (\S+):([^:/\s)]+)\)")
+VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+
+
+def ver(tag):
+    m = VERSION.match(tag)
+    return tuple(map(int, m.groups())) if m else None
+
+
+def facts(event):
+    """(image, tag, text), or None when the event is not news."""
+    if not isinstance(event, dict):
+        return None
+    obj = event.get("involvedObject") or {}
+    m = MESSAGE.match(event.get("message") or "")
+    if obj.get("kind") != "ImagePolicy" or not m:
+        return None
+    image, tag, _, old = m.groups()
+    new_v, old_v = ver(tag), ver(old)
+    if tag == old or (new_v and old_v and new_v < old_v):
+        return None
+    name = obj.get("name") or ""
+    if name.endswith(".newest"):
+        why = "the newest version there is; it may be outside the range this row follows"
+    else:
+        why = "inside the range this row follows; if the row is automated, Flux commits it by itself"
+    lines = [f"Flux found a new version of {image}: {old} -> {tag}.",
+             f"- tracked by: {obj.get('namespace')}/{name}",
+             f"- this is {why}"]
+    if new_v and old_v:
+        step = "major" if new_v[0] != old_v[0] else "minor" if new_v[1] != old_v[1] else "patch"
+        lines.append(f"- by its number this is a {step} version")
+    return image, tag, "\n".join(lines)
+
+
+def first_time(image, tag):
+    """Records image:tag; False when it was the last one told. Two events can arrive at once."""
+    with open(STATE, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        try:
+            state = json.load(f)
+        except ValueError:
+            state = {}
+        if state.get(image) == tag:
+            return False
+        state[image] = tag
+        f.seek(0)
+        f.truncate()
+        json.dump(state, f)
+    return True
+
+
+def main():
+    try:
+        news = facts(json.load(sys.stdin))
+    except ValueError:
+        return 0
+    if news and first_time(news[0], news[1]):
+        print(json.dumps({"facts": news[2]}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

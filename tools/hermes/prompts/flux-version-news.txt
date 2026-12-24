@@ -1,0 +1,5 @@
+Flux has found a new version of something that runs on the cluster. A script gathered these facts; add nothing to them and use no tools.
+
+{facts}
+
+Write one or two sentences for the human: what has a new version, from which to which, and whether it is a patch, minor or major version. If the facts say it may be outside the range, say so. Never call it a security fix: the facts do not say. Do not say it is installed.

@@ -289,7 +289,7 @@ New, created by the human running the cutover (step 0a):
 | `chudmax-releases/chudmax-mcp-values` | `values.yaml` (shape: `networkPolicy:` / `  egress:` / `    apiServer:` / `      cidrs: [<service CIDR>]`) | HelmRelease `chudmax-mcp` `valuesFrom` (not optional, same reason) |
 | `chudmax-releases/hermes-oidc` | `HERMES_DASHBOARD_OIDC_ISSUER`, `HERMES_DASHBOARD_OIDC_CLIENT_ID` (both required); `HERMES_DASHBOARD_OIDC_CLIENT_SECRET`, `HERMES_DASHBOARD_OIDC_SCOPES` (optional: no secret = public client with PKCE) | HelmRelease `hermes`: the Webapp's sign-in through Pocket ID |
 | `chudmax-releases/hermes-webapp-proxy` | `HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE` (the node's address on the pod network bridge: the first address of its pod CIDR); an exact IP, never a range | HelmRelease `hermes`: `dashboard.trusted_proxies` |
-| `flux-system/hermes-webhook-flux` | `headers` (one line of YAML: `X-Gitlab-Token: <the route's secret>`) | Provider `hermes-webhook`: the token Hermes's webhook route `flux-image-news` checks |
+| `flux-system/hermes-webhook-flux` | `headers` (one line of YAML: `X-Gitlab-Token: <the route's secret>`) | Providers `hermes-webhook` and `hermes-webhook-versions`: the token Hermes's webhook routes `flux-image-news` and `flux-version-news` check |
 | `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (Receiver `chudmax-repo`'s `status.webhookPath`), `FLUX_RETRO_WEBHOOK_PATH` (Receiver `flux-retro-images`'s; optional, added with [flux-retro's webhook](#a-webhook-for-new-builds)) | Kustomization `infra-configs` `postBuild.substituteFrom` (the Secret and `WEBHOOK_PATH` are not optional) |
 
 For Hermes's Webapp, created by hand **before** the HelmRelease turns it on: the pod reads both
@@ -350,7 +350,22 @@ unset T
 ```
 
 The route then shows in Hermes's own webhook list (`hermes webhook list`, and the Webapp).
-The route's script is not in this repository.
+
+The second route, `flux-version-news`, hears of every version flux-retro tracks (Alert
+`tracked-versions`). Make it before that Alert is merged, with the token the first one has; until it
+exists Hermes answers the Provider with an error and the event is lost. Copy `version_event.py` to
+`/opt/data/scripts` first, then:
+
+```bash
+kubectl -n flux-system get secret hermes-webhook-flux -o jsonpath='{.data.headers}' | base64 -d \
+  | sed -n 's/^X-Gitlab-Token: *//p' | tr -d '\n' \
+  | kubectl -n chudmax-releases exec -i deploy/hermes -c hermes -- \
+  /command/s6-setuidgid hermes sh -c 'HOME=/opt/data/home hermes webhook subscribe flux-version-news \
+    --signature gitlab --secret "$(cat)" --script version_event.py --deliver telegram \
+    --description "Flux: a new version of something flux-retro tracks" --prompt "<the route prompt>"'
+```
+
+The routes' scripts and prompts are in [`tools/hermes`](../../../tools/hermes/README.md).
 
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 
@@ -396,6 +411,9 @@ The engine address, the cluster's service CIDR and the webhook paths stay out of
   and a NetworkPolicy admitting notification-controller alone). Hermes holds no Kubernetes
   credential: the news is delivered to it. `hermes-upstream-canary` selects the newest canary
   build and is read by nothing yet.
+- **News of everything else: one Alert on the policies flux-retro makes.** `Alert
+  tracked-versions` selects them by label in `flux-system` and `chudmax-releases` and posts to
+  Hermes's second route, `flux-version-news`. A row in another namespace needs an entry there.
 - **GitHub Actions pins** in `clusters-validate.yml` (full commit SHAs with a `# vX`
   comment): Renovate's `github-actions` manager, limited by a package rule to that one
   workflow. The tool versions in its `env:` block (kustomize, kubeconform, renovate) carry
