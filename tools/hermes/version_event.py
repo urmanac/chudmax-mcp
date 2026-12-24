@@ -83,17 +83,23 @@ def first_time(image, tag):
     return True
 
 
-def main():
+def news(stream):
+    """The facts of the event on stream, or None when there is nothing to tell."""
     try:
-        news = facts(json.load(sys.stdin))
+        found = facts(json.load(stream))
     except ValueError:
-        return 0
-    if not news:
-        return 0
-    image, tag, text, newest = news
+        return None
+    if not found:
+        return None
+    image, tag, text, newest = found
     if newest:
         time.sleep(WAIT)
-    if first_time(image, tag):
+    return text if first_time(image, tag) else None
+
+
+def main():
+    text = news(sys.stdin)
+    if text:
         print(json.dumps({"facts": text}))
     return 0
 

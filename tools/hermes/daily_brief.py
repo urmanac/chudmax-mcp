@@ -22,7 +22,11 @@ The newer of the two wins. A release the
 mirror lacks starts the mirror-sync workflow, if a token for that is on the volume. An upgrade is
 URGENT when a published advisory covers the version that runs.
 
-Nothing landed, no status moved, no branch moved and nothing new about upgrades: the last line
+It also tells the new versions Flux found since the last brief, which version_note.py wrote down as
+they came. They wake the brief by themselves, also when nothing happened in the repo. Once printed they
+move to a second file, `<name>.told`, so each is told once and none is lost if the brief is not delivered.
+
+Nothing landed, no status moved, no branch moved, no version news and nothing new about upgrades: the last line
 printed is {"wakeAgent": false}, and the scheduler skips the model entirely. Otherwise it prints the
 facts for the model to write up. A pending upgrade wakes the model by itself only the first time it
 is seen (or a new review pull request is), and every day while it is urgent; on other days it rides
@@ -33,11 +37,13 @@ Paths, all on Hermes's volume:
   /opt/data/repo-read/id_ed25519, known_hosts   the key (made in the pod) and gitlab.com's host keys
   /opt/data/repos/chudmax.git                   the bare clone
   /opt/data/repo-read/brief-state.json          what the upgrade check has already told the human
+  /opt/data/repo-read/version-news.jsonl        new versions not told yet; .told has the older ones
   /opt/data/repo-read/actions-token             optional: a fine-grained GitHub token, Actions write
                                                 on urmanac/chudmax-mcp only, to start mirror-sync
-Override with BRIEF_KEY_DIR, BRIEF_REPO, BRIEF_REMOTE, BRIEF_HOURS, BRIEF_STATE (tests use a local
-repo); BRIEF_NO_UPGRADE=1 skips the upgrade check, BRIEF_NO_DISPATCH=1 never starts a workflow.
+Override with BRIEF_KEY_DIR, BRIEF_REPO, BRIEF_REMOTE, BRIEF_HOURS, BRIEF_STATE, VERSION_NEWS (tests
+use a local repo); with BRIEF_STATE=/dev/null, a trial run, the version news stays for the next brief; BRIEF_NO_UPGRADE=1 skips the upgrade check, BRIEF_NO_DISPATCH=1 never starts a workflow.
 """
+import fcntl
 import json
 import os
 import re
@@ -53,6 +59,7 @@ REMOTE = os.environ.get("BRIEF_REMOTE", "git@gitlab.com:kingdonb/chudmax.git")
 HOURS = int(os.environ.get("BRIEF_HOURS", "24"))
 
 STATE = os.environ.get("BRIEF_STATE", os.path.join(KEY_DIR, "brief-state.json"))
+NEWS = os.environ.get("VERSION_NEWS", os.path.join(KEY_DIR, "version-news.jsonl"))
 TOKEN_FILE = os.path.join(KEY_DIR, "actions-token")
 DEPLOY_REPO = "urmanac/chudmax-mcp"
 UPSTREAM_REPO = "NousResearch/hermes-agent"
@@ -289,6 +296,23 @@ def _upgrade_check():
     return lines, wake
 
 
+def version_news():
+    """The facts version_note.py wrote since the last brief, oldest first; moves them to NEWS.told."""
+    try:
+        f = open(NEWS, "r+")
+    except FileNotFoundError:
+        return []
+    with f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        text = f.read()
+        if text and os.environ.get("BRIEF_STATE") != "/dev/null":
+            with open(NEWS + ".told", "a") as told:
+                told.write(text)
+            f.seek(0)
+            f.truncate()
+    return [json.loads(line)["facts"] for line in text.splitlines()]
+
+
 def main():
     if not os.path.isdir(REPO):
         os.makedirs(os.path.dirname(REPO), exist_ok=True)
@@ -336,7 +360,9 @@ def main():
     if os.environ.get("BRIEF_NO_UPGRADE") != "1":
         upgrade, upgrade_wakes = upgrade_check()
 
-    if not commits and not moved and not branches and not upgrade_wakes:
+    versions = version_news()
+
+    if not commits and not moved and not branches and not upgrade_wakes and not versions:
         print(json.dumps({"wakeAgent": False}))
         return 0
 
@@ -362,6 +388,10 @@ def main():
     if upgrade:
         print()
         print("\n".join(upgrade))
+    if versions:
+        print()
+        print(f"New versions Flux found since the last brief ({len(versions)}):")
+        print("\n".join(versions))
     return 0
 
 
