@@ -353,15 +353,16 @@ The route then shows in Hermes's own webhook list (`hermes webhook list`, and th
 
 The second route, `flux-version-news`, hears of every version flux-retro tracks (Alert
 `tracked-versions`). Make it before that Alert is merged, with the token the first one has; until it
-exists Hermes answers the Provider with an error and the event is lost. Copy `version_event.py` to
-`/opt/data/scripts` first, then:
+exists Hermes answers the Provider with an error and the event is lost. Copy `version_event.py` and
+`version_note.py` to `/opt/data/scripts` first. This route sends nothing itself: the news waits for the
+morning brief (with `--script version_event.py` each version is a message at once). Then:
 
 ```bash
 kubectl -n flux-system get secret hermes-webhook-flux -o jsonpath='{.data.headers}' | base64 -d \
   | sed -n 's/^X-Gitlab-Token: *//p' | tr -d '\n' \
   | kubectl -n chudmax-releases exec -i deploy/hermes -c hermes -- \
   /command/s6-setuidgid hermes sh -c 'HOME=/opt/data/home hermes webhook subscribe flux-version-news \
-    --signature gitlab --secret "$(cat)" --script version_event.py --deliver telegram \
+    --signature gitlab --secret "$(cat)" --script version_note.py --deliver telegram \
     --description "Flux: a new version of something flux-retro tracks" --prompt "<the route prompt>"'
 ```
 
