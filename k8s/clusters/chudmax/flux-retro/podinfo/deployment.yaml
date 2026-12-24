@@ -10,8 +10,8 @@ metadata:
   labels:
     app.kubernetes.io/name: podinfo
   annotations:
-    image-automation.fluxcd.io/automated: "true"
-    image-automation.fluxcd.io/policy: "semver:^6.0.0"
+    image-automation.fluxcd.io/automated: "false"
+    image-automation.fluxcd.io/policy: "semver:>=6.0.0"
 spec:
   replicas: 1
   selector:
@@ -24,7 +24,7 @@ spec:
     spec:
       containers:
         - name: podinfod
-          image: ghcr.io/stefanprodan/podinfo:6.17.0 # {"$imagepolicy": "podinfo:podinfo-podinfod"}
+          image: ghcr.io/stefanprodan/podinfo:6.17.0
           command:
             - ./podinfo
             - --port=9898
