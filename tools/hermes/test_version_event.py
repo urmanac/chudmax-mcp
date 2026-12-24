@@ -68,6 +68,11 @@ class VersionEvent(unittest.TestCase):
         newest = self.start(event(new="44.0.0", name="traefik.chart.newest"))
         self.assertIn("may be outside the range", newest.stdout.read())
 
+    def test_makes_the_folder_of_its_state(self):
+        self.env["VERSION_STATE"] = os.path.join(self.dir.name, "not", "there", "state.json")
+        self.assertIn("43.1.0 -> 43.3.1", self.run_script(event()))
+        self.assertIsNone(self.run_script(event()))
+
     def test_major(self):
         self.assertIn("major version", self.run_script(event(new="v44.0.0", old="v43.3.1")))
 

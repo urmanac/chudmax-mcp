@@ -16,7 +16,8 @@ version is then inside the range, and only the event of the row's own policy say
 `<name>.newest` waits VERSION_WAIT seconds and is told only if no other event told that version meanwhile.
 Keep the wait well under Hermes's limit for a script (30 seconds) and the Provider's `timeout`.
 
-It asks nothing of any registry or of the cluster. State: VERSION_STATE, the last tag told per image.
+It asks nothing of any registry or of the cluster. State: VERSION_STATE, the last tag told per image;
+its folder is made if it is missing.
 """
 import fcntl
 import json
@@ -65,6 +66,7 @@ def facts(event):
 
 def first_time(image, tag):
     """Records image:tag; False when it was the last one told. Two events can arrive at once."""
+    os.makedirs(os.path.dirname(os.path.abspath(STATE)), exist_ok=True)
     with open(STATE, "a+") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
