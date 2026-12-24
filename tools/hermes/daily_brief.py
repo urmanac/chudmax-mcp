@@ -59,6 +59,7 @@ UPSTREAM_REPO = "NousResearch/hermes-agent"
 UPSTREAM_IMAGE = "nousresearch/hermes-agent"
 MIRROR_IMAGE = "urmanac/nousresearch/hermes-agent"
 HELMRELEASE = "k8s/clusters/chudmax/apps/hermes/helmrelease.yaml"
+UPGRADE = "- the upgrade: "        # upstream_event.py looks for the line that starts like this
 VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
 TICKET = re.compile(r"^## (T-\d{4}) - (.+?)\s*$")
@@ -158,7 +159,8 @@ def _upgrade_check():
 
     # What runs: the tag chudmax-mcp's main sets. Before that tag existed, Hermes's own version.
     _, hr = http(f"https://raw.githubusercontent.com/{DEPLOY_REPO}/main/{HELMRELEASE}")
-    m = re.search(r"^\s*tag:\s*(v\d+\.\d+\.\d+)\s*#.*hermes-agent-image", hr, re.M)
+    m = re.search(r"^\s*repository:\s*ghcr\.io/" + re.escape(MIRROR_IMAGE)
+                  + r"\s*\n\s*tag:\s*(v\d+\.\d+\.\d+)\b", hr, re.M)
     if m:
         running, how = m.group(1), "the tag on chudmax-mcp main"
     else:
@@ -260,14 +262,18 @@ def _upgrade_check():
                 lines.append(f"- upstream has published no release notes for {latest} yet.")
         hermes_prs = [r for r in review if r[1] == "review/hermes-image"]
         others = [r for r in review if r[1] != "review/hermes-image"]
-        if hermes_prs:
-            lines.append("- the Hermes upgrade is this pull request; merging it is the upgrade:")
-            lines += [f"    - #{n}, open {age} day(s): {title} {url}" for n, _, title, age, url in hermes_prs]
+        if pending and not mirrored:
+            lines.append(UPGRADE + "not possible yet. When the release is in our mirror a pull request "
+                         "opens by itself, and the version can also be released from flux-retro.")
         elif pending:
-            lines.append("- there is no pull request for the Hermes upgrade yet: one opens by itself "
-                         "(branch review/hermes-image) after the release reaches our mirror.")
+            lines.append(UPGRADE + f"{latest} is ready for the human to accept, in either of two ways "
+                         "that make the same change: merge the pull request, or release it on Hermes's "
+                         "row in flux-retro (the pull request then closes by itself).")
+            lines += [f"    - #{n}, open {age} day(s): {title} {url}" for n, _, title, age, url in hermes_prs]
+            if not hermes_prs:
+                lines.append("    - the pull request has not opened yet; it follows the mirror by minutes")
         if others:
-            lines.append(f"- other open image-update pull requests on {DEPLOY_REPO}, NOT the Hermes "
+            lines.append(f"- open image-update pull requests on {DEPLOY_REPO}, NOT the Hermes "
                          "upgrade (our own images), waiting for a merge or a close:")
             lines += [f"    - #{n} {ref}, open {age} day(s): {title} {url}" for n, ref, title, age, url in others]
 

@@ -400,8 +400,12 @@ The engine address, the cluster's service CIDR and the webhook paths stay out of
   hermes-agent-image` selects the newest 1.x there, and `ImageUpdateAutomation
   hermes-image-updates` writes it to the one marker, `image.tag` in
   `apps/hermes/helmrelease.yaml`, on the branch `review/hermes-image`; `image-update-pr`
-  opens the pull request. Merging it is the upgrade. Because the tag is set in the values,
-  a chart release with another `appVersion` does not move the image.
+  opens the pull request. That is the proposal, and there are two ways to accept it: merge it,
+  or release the same version from Hermes's row in flux-retro, which commits the same line to
+  `main` in the person's name; the workflow then closes the pull request. Either way a person
+  decides and is there to watch the rollout. Hold other changes to Hermes until the release is
+  Ready: Flux abandons a rollout when a newer revision arrives. Because the tag is set in the
+  values, a chart release with another `appVersion` does not move the image.
 - **News of a new upstream Hermes release: an ImagePolicy on Docker Hub, an Alert, and
   Hermes's webhook.** `ImageRepository hermes-upstream` reads the tag list of
   `docker.io/nousresearch/hermes-agent` (the one outside registry the cluster reads; nothing
@@ -418,8 +422,15 @@ The engine address, the cluster's service CIDR and the webhook paths stay out of
   comment): Renovate's `github-actions` manager, limited by a package rule to that one
   workflow. The tool versions in its `env:` block (kustomize, kubeconform, renovate) carry
   sha256 sums next to them and are bumped by hand.
-- **Merging is the deploy.** Nothing changes the cluster until a human merges to `main`.
-  The one exception is the Podinfo fixture, which deploys from its own branch: see
+- **What reaches `main` is the deploy**, and it gets there in three ways:
+
+  | Way | Who decides, and when | For |
+  |---|---|---|
+  | A pull request | a person, each time, by merging | every change that is not a version, and versions somebody wants discussed or checked first |
+  | A release in flux-retro | a person, each time, in the dashboard; one commit in their name | versions a person wants to attend |
+  | Automated in flux-retro (`image-automation.fluxcd.io/automated: "true"`) | a person, once, by automating the row; afterwards nobody | our own charts, flux-retro, Flux and its operator |
+
+  The Podinfo fixture deploys from its own branch: see
   [flux-retro and the Podinfo fixture](#flux-retro-and-the-podinfo-fixture).
 
 ### Renovate is configured, not yet running
