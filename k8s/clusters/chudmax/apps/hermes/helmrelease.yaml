@@ -122,11 +122,10 @@ spec:
       compression:
         enabled: true
         threshold_tokens: 135000
-      auxiliary:
-        compression:
-          context_length: 65536
       # Good to know
-      # - Hermes refuses a window under 64,000 tokens unless the provider is lmstudio with an explicit context_length: the config uses that, and auxiliary.compression.context_length 65536 for its summariser (the same floor).
+      # - Do not set auxiliary.compression.context_length. Hermes lowers threshold_tokens to it when it is smaller: 65536 made
+      #   a 262144 window compact at 65K. Without it, the summariser uses model.context_length, which is right here (same model).
+      # - Hermes refuses a window under 64,000 tokens unless the provider is lmstudio with an explicit context_length: the config uses that.
       # - Its system prompt and 20 tools take about 12.9K tokens (40% of a 32K window): about 19K is left for the conversation.
       # - Its own 64K minimum floors the compaction threshold, so it compacts later than the value above (around 20K on a 32K window); it still fits 32K.
     # The Webapp: Hermes Desktop in a browser, and what the Hermes app on the
