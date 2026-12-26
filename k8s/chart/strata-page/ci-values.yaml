@@ -1,0 +1,22 @@
+# Every option on, with made-up names: what CI renders and validates.
+auth:
+  pageKey: {existingSecret: page-keys}
+engine:
+  url: http://engine.example.svc.cluster.local:8080
+  apiKey: {existingSecret: engine-key}
+toolServers: {existingSecret: tool-servers}
+skills:
+  which-service: |
+    ---
+    description: Which service answers what
+    ---
+    Ask the ticket server about tickets.
+existingSkills:
+  - {name: private-skill, configMap: my-skill}
+httpRoute:
+  enabled: true
+  hostname: chat.example.com
+  parentRef: {name: gateway, namespace: gateway-system, sectionName: chat}
+networkPolicy:
+  from:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: gateway-system}}

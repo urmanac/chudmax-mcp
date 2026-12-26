@@ -38,6 +38,7 @@ jobs:
       - name: the LICENSE and NOTICE copies inside the chart and the image build contexts match the root
         run: |
           cmp LICENSE k8s/chart/chudmax-mcp/LICENSE
+          cmp LICENSE k8s/chart/strata-page/LICENSE
           for ctx in k8s k8s/tickets-mcp; do
             cmp LICENSE "$ctx/LICENSE"
             cmp NOTICE "$ctx/NOTICE"
@@ -97,6 +98,82 @@ jobs:
             exit 1
           fi
           echo 'OK: the default render is CNP-free (the ipBlock fallback)'
+
+  strata-page-chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: lint and template (every option on)
+        run: |
+          helm lint k8s/chart/strata-page -f k8s/chart/strata-page/ci-values.yaml
+          helm template rel k8s/chart/strata-page -f k8s/chart/strata-page/ci-values.yaml > /tmp/strata-page.yaml
+      - name: kubeconform (the HTTPRoute against the CRDs-catalog)
+        run: |
+          curl -fsSL -o /tmp/kubeconform.tgz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xf /tmp/kubeconform.tgz -C /tmp kubeconform
+          /tmp/kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            /tmp/strata-page.yaml
+      - name: the chart refuses to render without its keys, its engine, or a sign-in mode it knows
+        run: bash k8s/chart/strata-page/test-refusals.sh
+
+  strata-page-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build (amd64 only, as the Strata package is; no push)
+        run: podman build --platform linux/amd64 -t ci-strata-page k8s/strata-page
+      - name: it stops without its keys, and answers as the chart runs it
+        run: |
+          code=0; podman run --rm ci-strata-page || code=$?
+          [ "$code" = 2 ] || { echo "without settings: exit $code (want 2)"; exit 1; }
+          podman run -d --name page --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --tmpfs /tmp -p 127.0.0.1:18080:8080 -e STRATA_ENGINE_URL=http://engine.invalid:8080 \
+            -e STRATA_API_KEY=ci-page-key -e STRATA_ENGINE_API_KEY=ci-engine-key ci-strata-page
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:18080/health && break; sleep 1; done
+          want() { got=$(curl -s -o /dev/null -w '%{http_code}' "${@:2}"); [ "$got" = "$1" ] || { echo "${*:2}: $got (want $1)"; podman logs page; exit 1; }; }
+          want 200 http://127.0.0.1:18080/health
+          want 401 http://127.0.0.1:18080/mcp
+          want 401 http://127.0.0.1:18080/metrics
+          want 200 http://127.0.0.1:18080/mcp -H 'Authorization: Bearer ci-page-key'
+          # With an engine elsewhere, Strata's own tools may only look: the others
+          # install, start and remove models.
+          for i in $(seq 1 20); do
+            own=$(curl -s http://127.0.0.1:18080/mcp -H 'Authorization: Bearer ci-page-key' \
+              | jq -r '.servers[] | select(.name == "strata") | [.tools[].tool] | join(",")')
+            [ -n "$own" ] && break; sleep 1
+          done
+          [ "$own" = strata_status ] || { echo "Strata's own tools: '$own' (want strata_status alone)"; exit 1; }
+          podman rm -f page
+
+  mecris-house-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build (amd64, no push)
+        run: podman build --platform linux/amd64 -t ci-mecris-house k8s/mecris-house
+      - name: it stops without its settings, and offers its five readings and nothing else
+        run: |
+          code=0; podman run --rm ci-mecris-house || code=$?
+          [ "$code" = 2 ] || { echo "without settings: exit $code (want 2)"; exit 1; }
+          podman run -d --name mecris --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --tmpfs /tmp -p 127.0.0.1:18765:8765 -e NEON_DB_URL=postgresql://nobody@127.0.0.1:9/none \
+            -e DEFAULT_USER_ID=ci ci-mecris-house
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:18765/mcp -H 'Content-Type: application/json' \
+              -H 'Accept: application/json, text/event-stream' \
+              -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' > /tmp/tools.json && break
+            sleep 1
+          done
+          n=$(jq '.result.tools | length' /tmp/tools.json)
+          [ "$n" = 5 ] || { echo "tools: $n (want 5)"; cat /tmp/tools.json; podman logs mecris; exit 1; }
+          jq -r '.result.tools[].name' /tmp/tools.json
+          podman rm -f mecris
 
   image:
     runs-on: ubuntu-latest
