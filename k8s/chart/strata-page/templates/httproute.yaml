@@ -1,0 +1,18 @@
+{{- if .Values.httpRoute.enabled }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "strata-page.fullname" . }}
+  labels:
+    {{- include "strata-page.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - {{- toYaml (required "httpRoute.parentRef is required when the route is on" .Values.httpRoute.parentRef) | nindent 6 }}
+  hostnames:
+    - {{ required "httpRoute.hostname is required when the route is on" .Values.httpRoute.hostname | quote }}
+  rules:
+    # No timeout here: an answer can stream for minutes.
+    - backendRefs:
+        - name: {{ include "strata-page.fullname" . }}
+          port: {{ .Values.service.port }}
+{{- end }}

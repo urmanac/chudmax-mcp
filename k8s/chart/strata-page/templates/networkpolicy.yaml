@@ -1,0 +1,27 @@
+{{- if .Values.networkPolicy.enabled }}
+# A second fence. The first is the page's key: many CNIs do not hold back
+# connections from the node itself, so a program there, or a gateway on the host
+# network, may reach the pod whatever this says.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "strata-page.fullname" . }}
+  labels:
+    {{- include "strata-page.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "strata-page.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  {{- with .Values.networkPolicy.from }}
+  ingress:
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: http
+  {{- else }}
+  ingress: []
+  {{- end }}
+{{- end }}

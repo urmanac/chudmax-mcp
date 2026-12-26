@@ -1,0 +1,131 @@
+{{- if ne .Values.auth.mode "key" }}
+{{- fail (printf "auth.mode %q does not exist yet: only \"key\" does" .Values.auth.mode) }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "strata-page.fullname" . }}
+  labels:
+    {{- include "strata-page.labels" . | nindent 4 }}
+spec:
+  # One: the server keeps its tool sessions in memory. Chats live in the browser.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "strata-page.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "strata-page.selectorLabels" . | nindent 8 }}
+      {{- if .Values.skills }}
+      annotations:
+        # Skills are read from a mounted ConfigMap; a change starts a new pod.
+        checksum/skills: {{ toJson .Values.skills | sha256sum }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # Makes the tool servers' file readable for the page. Strata prints one
+        # warning about its mode at the start; it is harmless here.
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: page
+          image: {{ include "strata-page.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: STRATA_ENGINE_URL
+              value: {{ required "engine.url is required: the engine's base URL" .Values.engine.url | quote }}
+            - name: STRATA_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "auth.pageKey.existingSecret is required: the page never runs without a key" .Values.auth.pageKey.existingSecret | quote }}
+                  key: {{ .Values.auth.pageKey.key | quote }}
+            - name: STRATA_ENGINE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "engine.apiKey.existingSecret is required" .Values.engine.apiKey.existingSecret | quote }}
+                  key: {{ .Values.engine.apiKey.key | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          # /health answers without a key, and also while the engine is away: the
+          # page can then still say what is wrong. Never probe a chat route.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.toolServers.existingSecret }}
+            - name: tool-servers
+              mountPath: /config/strata
+              readOnly: true
+            {{- end }}
+            {{- if or .Values.skills .Values.existingSkills }}
+            - name: skills
+              mountPath: /skills
+              readOnly: true
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        {{- with .Values.toolServers.existingSecret }}
+        - name: tool-servers
+          secret:
+            secretName: {{ . | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ $.Values.toolServers.key | quote }}
+                path: mcp.json
+        {{- end }}
+        {{- if or .Values.skills .Values.existingSkills }}
+        - name: skills
+          projected:
+            sources:
+              {{- if .Values.skills }}
+              - configMap:
+                  name: {{ include "strata-page.fullname" . }}-skills
+                  items:
+                    {{- range $name, $_ := .Values.skills }}
+                    - key: {{ $name | quote }}
+                      path: {{ printf "%s/SKILL.md" $name | quote }}
+                    {{- end }}
+              {{- end }}
+              {{- range .Values.existingSkills }}
+              - configMap:
+                  name: {{ required "existingSkills: each needs a configMap" .configMap | quote }}
+                  optional: true
+                  items:
+                    - key: SKILL.md
+                      path: {{ printf "%s/SKILL.md" (required "existingSkills: each needs a name" .name) | quote }}
+              {{- end }}
+        {{- end }}

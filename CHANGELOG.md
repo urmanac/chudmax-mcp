@@ -7,6 +7,13 @@ promotion, and minor-release blog policy.
 ## [Unreleased]
 
 ### Added
+- **The `strata-page` chart (`k8s/chart/strata-page`):** the Strata web chat as a front-end without a GPU, in
+  front of an engine that runs elsewhere. People sign in with a key (`auth.mode: key`); the chart does not render
+  without a reference to it. Runs as uid 65532 with a read-only root, takes its tool servers from a Secret and its
+  skills from the values, and can render an HTTPRoute and an ingress NetworkPolicy.
+- **The `strata-page` and `mecris-house` images (amd64):** the first is made from the signed Linux package of a Strata
+  fork release, pinned by checksum, and stops when a key is missing. The second is Mecris's five read-only readings
+  over MCP, from one Mecris commit with a checksum per file. It has no sign-in, so it holds only harmless readings.
 - **License: Apache License 2.0.** `LICENSE`, a `NOTICE`, and `THIRD_PARTY_NOTICES.md`
   (the third-party material the repository contains and its published artifacts
   redistribute, with the MIT notice texts). The charts carry
