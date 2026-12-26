@@ -1,0 +1,19 @@
+# Inside the cluster only: http://mecris-house.chudmax-releases.svc.cluster.local:8765/mcp
+apiVersion: v1
+kind: Service
+metadata:
+  name: mecris-house
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/name: mecris-house
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mecris-house
+  ports:
+    - name: mcp
+      port: 8765
+      targetPort: mcp
+      protocol: TCP
