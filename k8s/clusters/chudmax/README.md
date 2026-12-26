@@ -303,19 +303,28 @@ New, created by the human running the cutover (step 0a):
 For the Strata chat page, created by hand **before** its HelmRelease is merged; without them the pod
 does not start, and the `apps` layer waits for it. Nothing below prints a key:
 
-```bash
-# 1. The page's key: a new one, not the engine's. Read it back once, for the browser.
-openssl rand -hex 32 | tr -d '\n' | kubectl -n chudmax-releases create secret generic strata-page-keys \
-  --from-file=STRATA_API_KEY=/dev/stdin
-# 2. The engine's key: paste it at the prompt.
-read -rs K && printf '%s' "$K" | kubectl -n chudmax-releases create secret generic strata-page-engine \
-  --from-file=STRATA_ENGINE_API_KEY=/dev/stdin; unset K
-# 3. The tool servers, with the ticket server's token from its own Secret.
-kubectl -n chudmax-releases get secret chudmax-mcp-auth -o json | jq '{mcpServers: {"chudmax-tickets": {
-    url: "http://chudmax-mcp-chudmax-mcp.chudmax-releases.svc.cluster.local:8080/mcp",
-    headers: {Authorization: ("Bearer " + (.data.token | @base64d | rtrimstr("\n")))}}}}' \
-  | kubectl -n chudmax-releases create secret generic strata-page-tools --from-file=mcp.json=/dev/stdin
-```
+1. The page's key: a new one, not the engine's. Read it back once, for the browser.
+
+   ```bash
+   openssl rand -hex 32 | tr -d '\n' | kubectl -n chudmax-releases create secret generic strata-page-keys \
+     --from-file=STRATA_API_KEY=/dev/stdin
+   ```
+
+2. The engine's key: run this, then paste the key and press Enter. Nothing is shown.
+
+   ```bash
+   read -rs K && printf '%s' "$K" | kubectl -n chudmax-releases create secret generic strata-page-engine \
+     --from-file=STRATA_ENGINE_API_KEY=/dev/stdin; unset K
+   ```
+
+3. The tool servers, with the ticket server's token from its own Secret.
+
+   ```bash
+   kubectl -n chudmax-releases get secret chudmax-mcp-auth -o json | jq '{mcpServers: {"chudmax-tickets": {
+       url: "http://chudmax-mcp-chudmax-mcp.chudmax-releases.svc.cluster.local:8080/mcp",
+       headers: {Authorization: ("Bearer " + (.data.token | @base64d | rtrimstr("\n")))}}}}' \
+     | kubectl -n chudmax-releases create secret generic strata-page-tools --from-file=mcp.json=/dev/stdin
+   ```
 
 For Mecris's readings in the chat page, the first step **before** its manifests are merged; without
 the Secret the pod does not start, and the `apps` layer waits for it. A login that can only read is
@@ -329,16 +338,22 @@ GRANT SELECT ON usage_sessions, groq_odometer_readings, groq_monthly_summaries,
 GRANT SELECT (pocket_id_sub, familiar_id) ON users TO mecris_house;
 ```
 
-```bash
-# 1. Before the merge. Paste the database address, Enter, then the user, Enter. Nothing is shown.
-read -rs U; read -rs I; kubectl -n chudmax-releases create secret generic mecris-house \
-  --from-file=NEON_DB_URL=<(printf '%s' "$U") --from-file=DEFAULT_USER_ID=<(printf '%s' "$I"); unset U I
-# 2. After the merge, when the pod is ready: add it to the page's tool servers, and restart the page.
-kubectl -n chudmax-releases get secret strata-page-tools -o json \
-  | jq '.data["mcp.json"] |= (@base64d | fromjson | .mcpServers["mecris-house"] =
-      {url: "http://mecris-house.chudmax-releases.svc.cluster.local:8765/mcp"} | tojson | @base64)' \
-  | kubectl replace -f - && kubectl -n chudmax-releases rollout restart deployment/strata-page
-```
+1. Before the merge: run this, then paste the database address, Enter, then the user, Enter.
+   Nothing is shown.
+
+   ```bash
+   read -rs U; read -rs I; kubectl -n chudmax-releases create secret generic mecris-house \
+     --from-file=NEON_DB_URL=<(printf '%s' "$U") --from-file=DEFAULT_USER_ID=<(printf '%s' "$I"); unset U I
+   ```
+
+2. After the merge, when the pod is ready: add it to the page's tool servers, and restart the page.
+
+   ```bash
+   kubectl -n chudmax-releases get secret strata-page-tools -o json \
+     | jq '.data["mcp.json"] |= (@base64d | fromjson | .mcpServers["mecris-house"] =
+         {url: "http://mecris-house.chudmax-releases.svc.cluster.local:8765/mcp"} | tojson | @base64)' \
+     | kubectl replace -f - && kubectl -n chudmax-releases rollout restart deployment/strata-page
+   ```
 
 For Hermes's Webapp, created by hand **before** the HelmRelease turns it on: the pod reads both
 Secrets at start, and the required keys are not optional, so a missing Secret keeps the new pod
