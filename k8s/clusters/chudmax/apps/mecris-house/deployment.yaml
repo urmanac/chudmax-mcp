@@ -1,0 +1,88 @@
+# Mecris for the house: five readings over MCP, every database session read-only.
+#
+# It has no sign-in, so it only ever offers harmless readings. Anything in Mecris that is
+# sensitive or can write goes behind OIDC, never in here. No HTTPRoute points at it, and
+# networkpolicy.yaml admits the chat page alone.
+#
+# Its settings come from the Secret mecris-house, made by hand before this is merged
+# (../../README.md, "Secrets"). They are read at the start: restart the pod after a change.
+#
+# The image is released with this repository's tags, for amd64 only. An exact pin, moved by hand.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mecris-house
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/name: mecris-house
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mecris-house
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mecris-house
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mecris-house
+          image: ghcr.io/urmanac/chudmax/mecris-house:0.3.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: NEON_DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: mecris-house
+                  key: NEON_DB_URL
+            - name: DEFAULT_USER_ID
+              valueFrom:
+                secretKeyRef:
+                  name: mecris-house
+                  key: DEFAULT_USER_ID
+          ports:
+            - name: mcp
+              containerPort: 8765
+          # The port alone: a probe that asked for a reading would wake the database.
+          startupProbe:
+            tcpSocket:
+              port: mcp
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: mcp
+          livenessProbe:
+            tcpSocket:
+              port: mcp
+            periodSeconds: 30
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 32Mi
