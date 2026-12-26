@@ -25,17 +25,17 @@ asserting HTTP 200 (GET alone is a 405) — sending the mounted bearer token
 when `server.auth.enabled` — so the pod is Ready only when the MCP surface
 actually answers.
 
-Both default image tags (`ghcr.io/urmanac/chudmax/fetcher:0.2.0`,
-`ghcr.io/urmanac/chudmax/tickets-mcp:0.1.1`) are published by this repo's CI:
+Both default image tags (`ghcr.io/urmanac/chudmax/fetcher:0.3.0`,
+`ghcr.io/urmanac/chudmax/tickets-mcp:0.3.0`) are published by this repo's CI:
 on a `v<semver>` tag, the `publish` workflow builds the amd64+arm64 manifest
 lists, pushes them to ghcr.io and cosign-signs them keylessly. Until the first
 tag lands — or for a local run — build and load them yourself:
 
 ```
 podman build --platform linux/amd64,linux/arm64 \
-  --manifest ghcr.io/urmanac/chudmax/fetcher:0.2.0 -f k8s/image/Dockerfile k8s
+  --manifest ghcr.io/urmanac/chudmax/fetcher:0.3.0 -f k8s/image/Dockerfile k8s
 podman build --platform linux/amd64,linux/arm64 \
-  --manifest ghcr.io/urmanac/chudmax/tickets-mcp:0.1.1 \
+  --manifest ghcr.io/urmanac/chudmax/tickets-mcp:0.3.0 \
   -f k8s/tickets-mcp/Dockerfile k8s/tickets-mcp
 ```
 ## Bring your own server

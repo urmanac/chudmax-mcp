@@ -6,6 +6,8 @@ promotion, and minor-release blog policy.
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-26
+
 ### Added
 - **The `strata-page` chart (`k8s/chart/strata-page`):** the Strata web chat as a front-end without a GPU, in
   front of an engine that runs elsewhere. People sign in with a key (`auth.mode: key`); the chart does not render
@@ -60,6 +62,8 @@ promotion, and minor-release blog policy.
   knows the eighth layer, its release and its namespaces.
 
 ### Changed
+- **`chudmax-mcp` chart 0.3.0:** the default `fetcher` and `tickets-mcp` image tags are both `0.3.0`
+  (`tickets-mcp` was still `0.1.1`). The templates are the same as in 0.2.0.
 - **flux-retro can commit to `main`** (0.1.0-rc.8). It pushes with the `GitRepository`
   `flux-system/chudmax-mcp-push`, and may read that one Secret in `flux-system` by name
   (`gitSecrets`) and no other there. `main` no longer requires pull requests. The dashboard
