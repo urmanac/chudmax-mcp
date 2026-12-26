@@ -1,0 +1,57 @@
+# The Strata chat page at https://strata.urmanac.com, on the home network only: the
+# page and its tool servers. The model runs on the engine's host, behind the Service
+# the chudmax-engine release makes. Not chudmax-web: that release is the canary's.
+#
+# No credential in this manifest. Three Secrets, created by hand before this is merged
+# (../../README.md, "Secrets"):
+#   strata-page-keys     what the page asks people for
+#   strata-page-engine   what the page sends to the engine; it follows the engine's key
+#   strata-page-tools    mcp.json: the tool servers and their tokens
+# The pod reads them at its start: restart it after a change.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: strata-page
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: strata-page
+    namespace: flux-system
+  values:
+    auth:
+      mode: key
+      pageKey:
+        existingSecret: strata-page-keys
+    engine:
+      url: http://chudmax-engine-chudmax-engine.chudmax-releases.svc.cluster.local:8080
+      apiKey:
+        existingSecret: strata-page-engine
+    toolServers:
+      existingSecret: strata-page-tools
+    # From skills/ beside this file (kustomization.yaml makes the ConfigMap).
+    existingSkills:
+      - name: which-service
+        configMap: strata-page-which-service
+    httpRoute:
+      enabled: true
+      hostname: strata.urmanac.com
+      # The Gateway's `strata` listener only: never `web`, which the router forwards.
+      parentRef:
+        name: chudmax-gateway
+        namespace: flux-system
+        sectionName: strata
+    # Traefik alone. It runs on the host network, where a NetworkPolicy does not hold
+    # connections back: the page's key is what protects it.
+    networkPolicy:
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik

@@ -144,6 +144,7 @@ k8s/clusters/chudmax/
 │   ├── chudmax-mcp/              # OCIRepository + HelmRelease chudmax-releases/chudmax-mcp
 │   ├── chudmax-web/              # OCIRepository + HelmRelease chudmax-releases/chudmax-web
 │   ├── hermes/                   # OCIRepository hermes-agent + HelmRelease chudmax-releases/hermes
+│   ├── strata-page/              # OCIRepository + HelmRelease chudmax-releases/strata-page, and its skills/
 │   └── repo-sync/
 │       └── kustomization.yaml    # applies k8s/repo-sync/ files by path (see "What this tree does not manage")
 ├── apps-canary/
@@ -160,6 +161,8 @@ k8s/clusters/chudmax/
 │       ├── kustomization.yaml
 │       ├── clusterissuers.yaml   # ClusterIssuers letsencrypt-staging, letsencrypt-production (HTTP-01 on `web`)
 │       ├── networkpolicy-acme-solver.yaml
+│       ├── certificate-hermes.yaml       # Certificate flux-system/hermes
+│       ├── certificate-strata.yaml       # Certificate flux-system/strata
 │       └── certificate-smoke-test.yaml   # Certificate flux-system/hermes-staging-smoke-test
 └── flux-retro/                   # see "flux-retro and the Podinfo fixture"
     ├── kustomization.yaml
@@ -291,6 +294,26 @@ New, created by the human running the cutover (step 0a):
 | `chudmax-releases/hermes-webapp-proxy` | `HERMES_WEBAPP_TRUSTED_PROXY_BRIDGE` (the node's address on the pod network bridge: the first address of its pod CIDR); an exact IP, never a range | HelmRelease `hermes`: `dashboard.trusted_proxies` |
 | `flux-system/hermes-webhook-flux` | `headers` (one line of YAML: `X-Gitlab-Token: <the route's secret>`) | Providers `hermes-webhook` and `hermes-webhook-versions`: the token Hermes's webhook routes `flux-image-news` and `flux-version-news` check |
 | `flux-system/chudmax-cluster-vars` | `WEBHOOK_PATH` (Receiver `chudmax-repo`'s `status.webhookPath`), `FLUX_RETRO_WEBHOOK_PATH` (Receiver `flux-retro-images`'s; optional, added with [flux-retro's webhook](#a-webhook-for-new-builds)) | Kustomization `infra-configs` `postBuild.substituteFrom` (the Secret and `WEBHOOK_PATH` are not optional) |
+| `chudmax-releases/strata-page-keys` | `STRATA_API_KEY` (one key, or several separated by commas: one per person) | HelmRelease `strata-page`: what the page asks people for |
+| `chudmax-releases/strata-page-engine` | `STRATA_ENGINE_API_KEY` | HelmRelease `strata-page`: the engine's key; when the engine's changes, this one follows |
+| `chudmax-releases/strata-page-tools` | `mcp.json` | HelmRelease `strata-page`: the tool servers and their tokens |
+
+For the Strata chat page, created by hand **before** its HelmRelease is merged; without them the pod
+does not start, and the `apps` layer waits for it. Nothing below prints a key:
+
+```bash
+# 1. The page's key: a new one, not the engine's. Read it back once, for the browser.
+openssl rand -hex 32 | tr -d '\n' | kubectl -n chudmax-releases create secret generic strata-page-keys \
+  --from-file=STRATA_API_KEY=/dev/stdin
+# 2. The engine's key: paste it at the prompt.
+read -rs K && printf '%s' "$K" | kubectl -n chudmax-releases create secret generic strata-page-engine \
+  --from-file=STRATA_ENGINE_API_KEY=/dev/stdin; unset K
+# 3. The tool servers, with the ticket server's token from its own Secret.
+kubectl -n chudmax-releases get secret chudmax-mcp-auth -o json | jq '{mcpServers: {"chudmax-tickets": {
+    url: "http://chudmax-mcp-chudmax-mcp.chudmax-releases.svc.cluster.local:8080/mcp",
+    headers: {Authorization: ("Bearer " + (.data.token | @base64d | rtrimstr("\n")))}}}}' \
+  | kubectl -n chudmax-releases create secret generic strata-page-tools --from-file=mcp.json=/dev/stdin
+```
 
 For Hermes's Webapp, created by hand **before** the HelmRelease turns it on: the pod reads both
 Secrets at start, and the required keys are not optional, so a missing Secret keeps the new pod

@@ -14,6 +14,8 @@
 # alone. It admits routes from chudmax-releases (Hermes's Webapp) and nothing else. Its
 # certificate is issued by cert-manager into flux-system/hermes-tls.
 #
+# `strata` is a third, the same way, for strata.urmanac.com: the Strata chat page.
+#
 # Deployed copy of `k8s/placement/phase-13/gateway.yaml`; the kit there is the historical runbook and is not read by the cluster.
 # This copy has moved on from the kit: `web` no longer admits chudmax-releases, and `websecure`
 # admits the flux-retro namespace, whose HTTPRoute is rendered by the flux-retro chart
@@ -67,6 +69,24 @@ spec:
         mode: Terminate
         certificateRefs:
           - name: hermes-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - chudmax-releases
+    # The Strata chat page. Not forwarded from the WAN; the page asks for its own key.
+    - name: strata
+      port: 443
+      protocol: HTTPS
+      hostname: strata.urmanac.com
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: strata-tls
       allowedRoutes:
         namespaces:
           from: Selector

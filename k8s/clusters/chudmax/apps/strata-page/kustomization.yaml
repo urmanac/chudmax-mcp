@@ -1,0 +1,18 @@
+# The page's release, and the skills people can pick in it. A skill's ConfigMap keeps
+# its name when the text changes: Strata reads the file for each question, so a merged
+# change arrives without a restart, once the kubelet has updated the mounted file.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ocirepository.yaml
+  - helmrelease.yaml
+configMapGenerator:
+  - name: strata-page-which-service
+    namespace: chudmax-releases
+    files:
+      - skills/which-service/SKILL.md
+    options:
+      disableNameSuffixHash: true
+      labels:
+        app.kubernetes.io/part-of: chudmax
+        app.kubernetes.io/component: placement
