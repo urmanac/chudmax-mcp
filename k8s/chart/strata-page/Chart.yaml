@@ -1,0 +1,14 @@
+apiVersion: v2
+name: strata-page
+description: >-
+  The Strata web chat as a front-end without a GPU: it serves the page and its
+  tool servers, and sends every question to an engine that runs elsewhere.
+type: application
+version: 0.3.0
+appVersion: "0.3.0"
+
+# GHCR links the published chart package to this repo via this annotation.
+annotations:
+  org.opencontainers.image.source: https://github.com/urmanac/chudmax-mcp
+  org.opencontainers.image.licenses: Apache-2.0
+  artifacthub.io/license: Apache-2.0

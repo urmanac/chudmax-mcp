@@ -1,0 +1,25 @@
+# The strata-page chart (k8s/chart/strata-page in this repo). Exact-version pin; the
+# page's image has the same version, released by the same run.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: strata-page
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+  annotations:
+    image-automation.fluxcd.io/automated: "false"
+spec:
+  interval: 1h
+  url: oci://ghcr.io/urmanac/strata-page
+  ref:
+    tag: "0.3.0"
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: '^https://token\.actions\.githubusercontent\.com$'
+        subject: '^https://github.com/urmanac/chudmax-mcp/\.github/workflows/publish\.yml@refs/(tags/v|heads/main)'
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy

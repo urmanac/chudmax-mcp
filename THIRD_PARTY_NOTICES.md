@@ -476,3 +476,12 @@ Gemini access unless it is approved by Google. The MIT License above applies to
 the software source code and does not grant permission to reuse Nous Research's
 registered client credentials.
 ```
+
+## 6. Strata and Mecris in the published images
+
+| Image | Contains | License | Where its text is in the image |
+|---|---|---|---|
+| `ghcr.io/urmanac/chudmax/strata-page` | the Linux package of a `github.com/kingdonb/Strata` release, with the Python runtime and libraries it bundles | Strata: MIT; the bundled parts keep their own | `/opt/strata/LICENSE` |
+| `ghcr.io/urmanac/chudmax/mecris-house` | seven files of `github.com/kingdonb/mecris`, and the Python packages in `k8s/mecris-house/requirements.txt` | Mecris: MIT; the packages keep their own | `/app/LICENSE.md`; each package's `dist-info` |
+
+Both also carry their base image (Debian 13), whose parts keep their own licenses.

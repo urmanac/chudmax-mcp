@@ -8,4 +8,6 @@ resources:
   - chudmax-mcp
   - chudmax-web
   - hermes
+  - mecris-house
   - repo-sync
+  - strata-page

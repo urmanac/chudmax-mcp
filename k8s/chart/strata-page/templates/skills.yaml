@@ -1,0 +1,10 @@
+{{- if .Values.skills }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "strata-page.fullname" . }}-skills
+  labels:
+    {{- include "strata-page.labels" . | nindent 4 }}
+data:
+  {{- toYaml .Values.skills | nindent 2 }}
+{{- end }}

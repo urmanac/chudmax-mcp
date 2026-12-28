@@ -8,3 +8,4 @@ resources:
   - networkpolicy-acme-solver.yaml
   - certificate-smoke-test.yaml
   - certificate-hermes.yaml
+  - certificate-strata.yaml

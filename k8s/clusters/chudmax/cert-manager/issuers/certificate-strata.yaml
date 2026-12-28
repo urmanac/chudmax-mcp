@@ -1,0 +1,23 @@
+# The certificate for the Strata chat page. In flux-system for the same reason as
+# Hermes's (certificate-hermes.yaml): the Gateway's `strata` listener reads its Secret
+# there, and the HTTP-01 route is made there.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: strata
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: cert-manager
+spec:
+  secretName: strata-tls
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: letsencrypt-production
+  dnsNames:
+    - strata.urmanac.com
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always

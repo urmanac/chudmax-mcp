@@ -1,0 +1,80 @@
+image:
+  repository: ghcr.io/urmanac/chudmax/strata-page
+  # Empty: the chart's appVersion (image and chart are released together).
+  tag: ""
+  # Set to pin the image by digest (sha256:...); it wins over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+# How people sign in.
+#   key   everybody types a Strata API key once per browser.
+# Only `key` exists today. A second mode, `oidc` (a login proxy in front of the
+# page), is planned; the page keeps its key in that mode too, so nothing under
+# `pageKey` changes then.
+auth:
+  mode: key
+  # Required. The key the page asks people for. Strata itself only warns when it
+  # has none, so the chart refuses to render without this. The value may hold
+  # several keys separated by commas: one per person, so that one can be withdrawn.
+  pageKey:
+    existingSecret: ""
+    key: STRATA_API_KEY
+
+# The engine that answers. Both are required.
+engine:
+  # Base URL without a path, for example http://my-engine.my-namespace.svc.cluster.local:8080
+  url: ""
+  # The key the page sends to the engine. Not the page's own key.
+  apiKey:
+    existingSecret: ""
+    key: STRATA_ENGINE_API_KEY
+
+# The tool servers: a Secret with one mcp.json ({"mcpServers": {...}}). A Secret,
+# because the file holds their tokens. Empty: no tool servers of your own.
+toolServers:
+  existingSecret: ""
+  key: mcp.json
+
+# Skills people can pick in the chat: name -> the text of its SKILL.md.
+skills: {}
+#  which-service: |
+#    ---
+#    description: Which service answers what
+#    ---
+#    ...
+
+# Skills whose text is kept out of the values: each from a ConfigMap you make, with
+# the text under the key SKILL.md. The page starts without one that is missing.
+# Strata reads the text for each question, so a change needs no restart.
+existingSkills: []
+#  - name: which-service
+#    configMap: my-skill
+
+service:
+  port: 8080
+
+# An HTTPRoute to the page. The listener it names should end TLS: the key travels
+# in a header.
+httpRoute:
+  enabled: false
+  hostname: ""
+  parentRef: {}
+  #  name: my-gateway
+  #  namespace: my-gateway-namespace
+  #  sectionName: my-https-listener
+
+# Ingress to the page's pods. `from` is a list of NetworkPolicy peers; empty
+# admits nobody (the kubelet's probes come from the node and still work).
+networkPolicy:
+  enabled: true
+  from: []
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 1Gi

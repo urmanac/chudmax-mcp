@@ -1,0 +1,26 @@
+# The chat page's pods and nobody else, not even others in this namespace: the server has
+# no sign-in. Programs on the node itself are not held back by a NetworkPolicy here; that is
+# accepted, because the readings are harmless.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mecris-house
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/name: mecris-house
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: placement
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mecris-house
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: strata-page
+              app.kubernetes.io/instance: strata-page
+      ports:
+        - port: mcp
+          protocol: TCP
