@@ -2,8 +2,8 @@
 # flux-system Kustomization builds exactly this list. flux-system/ keeps the
 # operator and the FluxInstance under Git; the files below define the layer
 # Kustomizations (crds -> infrastructure + monitoring -> apps -> canary, and
-# flux-retro and the cert-manager pair beside them: no layer of the chain
-# depends on them).
+# flux-retro, the cert-manager pair and apps-test beside them: no layer of
+# the chain depends on them).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -11,5 +11,6 @@ resources:
   - crds.yaml
   - infrastructure.yaml
   - apps.yaml
+  - apps-test.yaml
   - flux-retro.yaml
   - cert-manager.yaml

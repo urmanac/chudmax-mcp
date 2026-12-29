@@ -6,6 +6,11 @@ promotion, and minor-release blog policy.
 
 ## [Unreleased]
 
+### Added
+- **A second Hermes for tests (`k8s/clusters/chudmax/apps-test/`):** in a Flux layer and a namespace of its own, so it can fail
+  without holding up anything else. No Telegram, webhook, Webapp or route. Its engine key comes from a Secret through the
+  managed config, and a NetworkPolicy limits what it can reach.
+
 ## [v0.3.0] - 2026-12-26
 
 ### Added

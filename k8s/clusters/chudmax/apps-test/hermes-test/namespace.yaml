@@ -1,0 +1,11 @@
+# A namespace of its own, so the test Hermes cannot use the Secrets of the real
+# one in chudmax-releases. Prune disabled: it holds a Secret made by hand.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hermes-test
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: test
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
