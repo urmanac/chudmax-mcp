@@ -1,0 +1,59 @@
+# A second Hermes, for tests. It may be broken, restarted and emptied at any
+# time; the one people use is ../../apps/hermes. README.md here says how to use it.
+#
+# What it does not have, on purpose: Telegram (two gateways on one bot token
+# fight over it), the webhook listener, the Webapp, a route, and the ticket and
+# readings tools.
+#
+# One Secret, made by hand: hermes-test/hermes-test, with two keys:
+#   API_SERVER_KEY   the bearer key of this instance's own API server
+#   ENGINE_API_KEY   the engine's key; the managed config below reads it, so
+#                    nothing has to be typed into a fresh volume
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hermes-test
+  namespace: hermes-test
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: test
+  annotations:
+    image-automation.fluxcd.io/automated: "false"
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: hermes-agent
+    namespace: flux-system
+  values:
+    fullnameOverride: hermes-test
+    # Moved by hand, with no image policy marker: this instance can run a
+    # version before the real one does, or stay behind.
+    image:
+      repository: ghcr.io/urmanac/nousresearch/hermes-agent
+      tag: v1.1.2
+    apiServer:
+      existingSecret: hermes-test
+    extraEnv:
+      - name: ENGINE_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: hermes-test
+            key: ENGINE_API_KEY
+    storage:
+      size: 10Gi
+    # The same model, window and compaction as ../../apps/hermes, so that a
+    # result here says something about the real one. Change them together.
+    config:
+      model:
+        provider: lmstudio
+        default: glimmer-gsq-rco-iq3_xxs
+        base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
+        api_key: ${ENGINE_API_KEY}
+        context_length: 262144
+      compression:
+        enabled: true
+        threshold_tokens: 135000
+    # No peers: no pod may connect to it. kubectl exec and port-forward work.
+    networkPolicy:
+      enabled: true

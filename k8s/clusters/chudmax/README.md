@@ -105,7 +105,7 @@ after the cutover equals the version before it.
 k8s/clusters/chudmax/
 ├── README.md                     # this file: the layout and the cutover runbook
 ├── kustomization.yaml            # resources: flux-system, crds.yaml, infrastructure.yaml, apps.yaml,
-│                                 #   flux-retro.yaml, cert-manager.yaml
+│                                 #   apps-test.yaml, flux-retro.yaml, cert-manager.yaml
 ├── flux-system/
 │   ├── kustomization.yaml
 │   ├── flux-operator.yaml        # OCIRepository + HelmRelease flux-system/flux-operator (chart 0.64.1)
@@ -114,6 +114,7 @@ k8s/clusters/chudmax/
 ├── infrastructure.yaml           # Flux Kustomizations infra-controllers, monitoring-controllers,
 │                                 #   infra-configs, monitoring-configs
 ├── apps.yaml                     # Flux Kustomizations apps, apps-canary
+├── apps-test.yaml                # Flux Kustomization apps-test (test instances; nothing depends on it)
 ├── flux-retro.yaml               # Flux Kustomization flux-retro
 ├── cert-manager.yaml             # Flux Kustomizations cert-manager, cert-manager-issuers
 ├── crds/
@@ -152,6 +153,9 @@ k8s/clusters/chudmax/
 │   ├── kustomization.yaml
 │   ├── canary-chudmax-web.yaml   # Canary chudmax-releases/chudmax-web
 │   └── networkpolicy-chudmax-web-canary-ingress.yaml
+├── apps-test/
+│   ├── kustomization.yaml
+│   └── hermes-test/              # Namespace, HelmRelease hermes-test/hermes-test, egress NetworkPolicy, README.md
 ├── cert-manager/                 # see "cert-manager"
 │   ├── controller/
 │   │   ├── kustomization.yaml
@@ -182,7 +186,7 @@ k8s/clusters/chudmax/
         └── chart-release.yaml    # HelmRelease podinfo/podinfo-chart (runs as podinfo-deployer)
 ```
 
-Every directory under `crds/`, `infrastructure/`, `apps/`, `apps-canary/`, `flux-retro/` and `cert-manager/` builds with
+Every directory under `crds/`, `infrastructure/`, `apps/`, `apps-canary/`, `apps-test/`, `flux-retro/` and `cert-manager/` builds with
 `kustomize build --load-restrictor LoadRestrictionsNone <dir>`; the `clusters-validate`
 workflow runs that and the Flux builds on every pull request that touches this tree.
 

@@ -1,0 +1,30 @@
+# The apps-test layer: instances that may break. It holds a second Hermes for
+# tests. It is not part of `apps` on purpose: that layer waits for everything in
+# it and apps-canary waits for that layer, so a broken test instance there would
+# hold up the canary. Nothing depends on this layer; when a test instance fails,
+# this layer shows as not Ready and that is all.
+#
+# It waits for `apps` only because the engine's Service comes from there.
+# No postBuild: the ${...} in Hermes's config is for Hermes, not for Flux.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps-test
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: test
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  dependsOn:
+    - name: apps
+  interval: 10m
+  retryInterval: 2m
+  timeout: 10m
+  prune: false
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./k8s/clusters/chudmax/apps-test
