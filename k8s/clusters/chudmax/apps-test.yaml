@@ -5,7 +5,7 @@
 # this layer shows as not Ready and that is all.
 #
 # It waits for `apps` only because the engine's Service comes from there.
-# No postBuild: the ${...} in Hermes's config is for Hermes, not for Flux.
+# No postBuild.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:

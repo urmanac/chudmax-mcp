@@ -7,8 +7,8 @@
 #
 # One Secret, made by hand: hermes-test/hermes-test, with two keys:
 #   API_SERVER_KEY   the bearer key of this instance's own API server
-#   ENGINE_API_KEY   the engine's key; the managed config below reads it, so
-#                    nothing has to be typed into a fresh volume
+#   ENGINE_API_KEY   the engine's key, given to Hermes as LM_API_KEY, so nothing
+#                    has to be typed into a fresh volume
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -35,11 +35,18 @@ spec:
     apiServer:
       existingSecret: hermes-test
     extraEnv:
-      - name: ENGINE_API_KEY
+      # The lmstudio provider reads its key from LM_API_KEY. It ignores
+      # model.api_key in the managed config and sends a placeholder instead, which
+      # the engine answers with a 401 (seen with v1.1.2).
+      - name: LM_API_KEY
         valueFrom:
           secretKeyRef:
             name: hermes-test
             key: ENGINE_API_KEY
+      # A fresh local-path volume is mode 0777, and Hermes then refuses to chat
+      # (unsafe_control_permissions). In a container it sets the mode only when told.
+      - name: HERMES_HOME_MODE
+        value: "0700"
     storage:
       size: 10Gi
     # The same model, window and compaction as ../../apps/hermes, so that a
@@ -49,7 +56,6 @@ spec:
         provider: lmstudio
         default: glimmer-gsq-rco-iq3_xxs
         base_url: http://chudmax-engine-chudmax-engine.chudmax-releases:8080/v1
-        api_key: ${ENGINE_API_KEY}
         context_length: 262144
       compression:
         enabled: true
