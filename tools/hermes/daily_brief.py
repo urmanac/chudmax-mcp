@@ -314,8 +314,10 @@ def check_advisories(rv):
 
 def script_drift():
     """The scripts beside this one that are not the copies on DEPLOY_REPO's main, where the tests
-    run: ['name (differs)', 'name (not here)']. Nothing deploys these scripts, so without this
-    line a fix can be merged and tested and still not be what runs."""
+    run: ['name (differs)', 'name (not here)']. Hermes installs them from main himself
+    (follow_main.py), and that job can be stopped, be held back by the tests, or leave alone a
+    copy that was changed here. This line is the check on it: without it a fix can be merged and
+    tested and still not be what runs."""
     _, listing = http(f"https://api.github.com/repos/{DEPLOY_REPO}/contents/{SCRIPTS_PATH}?ref=main")
     names = {i["name"]: i["sha"] for i in listing
              if i["name"].endswith(".py") and not i["name"].startswith("test_")}

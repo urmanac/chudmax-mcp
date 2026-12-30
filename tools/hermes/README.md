@@ -7,6 +7,7 @@ The scripts and prompts we wrote for the Hermes on this cluster, published so th
 | `daily-brief` (schedule) | 08:00 New York | `daily_brief.py` | `prompts/daily-brief.txt` |
 | `flux-image-news` (webhook) | Flux sees a new upstream Hermes release | `upstream_event.py` | `prompts/flux-image-news.txt` |
 | `flux-version-news` (webhook) | Flux sees a new version of anything flux-retro tracks | `version_note.py` | none used: it only takes notes for `daily-brief` |
+| `follow-main` (schedule) | 07:45 New York | `follow_main.py` | none: no model is called, and what the script prints is the message |
 
 What is saved in Hermes is what counts: a script or a prompt that has not reached his volume does not run,
 whatever this directory says. How it gets there, and what that means for a change here, is in
@@ -41,9 +42,10 @@ Decided on 2026-12-30. What exists of it is under [Where this stands](#where-thi
 
 ### The scripts and prompts: `main` is the source
 
-Hermes fetches `tools/hermes` from `main` of this repository himself, on his own schedule: a scheduled job
-that runs a script and calls no model, before the morning brief. This repository is public, so he needs
-no key for it. No tag and no release are involved.
+Hermes fetches `tools/hermes` from `main` of this repository himself, on his own schedule: the job
+`follow-main` runs `follow_main.py` and calls no model, a quarter of an hour before the morning brief. This
+repository is public, so he needs no key for it. No tag and no release are involved.
+[How the job decides](#the-job-follow_mainpy) is below.
 
 What follows from that:
 
@@ -57,17 +59,62 @@ What follows from that:
   (2026-12-30). Review a change here as a change to something that runs.
 - **Everything here is public.** No address, name or key that is private goes into a script or a prompt;
   those stay on the volume.
-- **The tests here are the only gate.** The `hermes-scripts-test` workflow runs them on every pull request
-  and on `main`. A script that is wrong on `main` is wrong in the next morning's brief.
-- **A script Hermes changed in place is not overwritten.** The job leaves it and the brief names it. For
-  his change to reach `main` it has to come by pull request, which he cannot open: he has no write
-  access here. His own repository is where he shows it.
+- **The tests here are the only gate, and the job is what makes them one.** The `hermes-scripts-test`
+  workflow runs them on every pull request and on every commit of `main`. `main` does not require pull
+  requests, so a commit can be on `main` before its tests ran, or with tests that failed. The job installs
+  from a commit only when that workflow passed on it. A script that is wrong and passes the tests is
+  wrong in the next morning's brief.
+- **A script Hermes changed in place is not overwritten.** The job leaves it and names it once, and so does
+  the brief. For his change to reach `main` it has to come by pull request, which he cannot open: he has
+  no write access here. His own repository is where he shows it.
 - **Following `main` is an agreement, not a lock.** Hermes can keep his own version of a script, or stop
-  the job and take nothing more from here. That is intended: it is his volume. The brief then says that
-  the volume is not in step, and that is all it does.
+  the job (`hermes cron pause follow-main`) and take nothing more from here. That is intended: it is his
+  volume. The brief then says that the volume is not in step, and that is all it does.
+- **Prompts are not delivered.** A prompt is part of a job or a route, which Hermes keeps in his own
+  files together with the routes' secrets. The job installs scripts only. A prompt changed here is still
+  saved in Hermes's own interface by hand, and nothing yet says when the two differ.
 - **The brief says whether the volume is in step.** `daily_brief.py` compares the scripts beside it with
   the ones on `main` and names those that differ or are absent.
 - **These files need no backup.** `main` is it.
+
+### The job: `follow_main.py`
+
+Each run fetches the newest commit of `main` with git, reads this directory's scripts from that one commit
+(`*.py` whose name does not start with `test_`), and compares each with the copy on the volume. It keeps a
+record of what it installed (`/opt/data/repo-read/follow-state.json`). That record is how it tells a copy
+of ours from a copy somebody changed:
+
+| The copy on the volume | What the job does |
+|---|---|
+| is `main`'s | nothing |
+| is the one the job installed, and `main` has a newer one | installs `main`'s, if the tests passed on that commit |
+| is absent, and the job never installed it | installs it, if the tests passed on that commit |
+| is neither `main`'s nor one the job installed | leaves it alone, and names it once |
+| was installed by the job and has been removed | does not put it back, and names it once |
+| is of a script that `main` no longer has | leaves it where it is, and names it once |
+
+- **"The tests passed"** means: GitHub lists a run of `hermes-scripts-test` for that very commit, pushed to
+  `main`, and every such run finished with success. Failed, cancelled, still running after three minutes,
+  no run, or no answer from GitHub all mean "not installed today". The copies on the volume stay, and the
+  next run asks again.
+- **All scripts of one run come from one commit**, and all of them wait together when the tests did not pass.
+- **It says each thing once**, and nothing on a day when nothing changed. A message goes out when it
+  installed something, left a file alone, held a commit back, or could not fetch `main`. Hermes sends what
+  the script prints as it is. If the script fails with an error it did not expect, Hermes reports that himself.
+- **To take `main`'s copy over a changed or removed one**, by decision: `python3 follow_main.py --take NAME.py`
+  in `/opt/data/scripts`, as the user `hermes`. The tests still have to have passed.
+- **It deletes nothing**, installs no tests and no prompts, and follows itself: a new `follow_main.py` on
+  `main` replaces the one that fetched it.
+- **Without its record** every copy that differs from `main`'s counts as changed here and is left alone. That
+  is the safe side. The one thing it cannot tell then is a script that was removed from one that is new:
+  it installs it.
+- **The brief is the check on the job.** If the job stops or is paused, the volume falls behind `main`, and
+  `daily_brief.py` names the scripts that differ, by its own road (GitHub's listing, no git).
+
+To start on a volume, copy `follow_main.py` into `/opt/data/scripts`, run it once, and make the job (the
+command is in [the cluster's README](../../k8s/clusters/chudmax/README.md)). On an empty volume that one
+run installs every script. On a volume with older copies it leaves each one alone and names it; take them
+with `--take`. That first copy is the only one made by hand.
 
 ### What Hermes writes: a repository of his own
 
@@ -90,22 +137,36 @@ Hermes also writes files of his own on the volume, and nobody else edits them. T
 |---|---|
 | The brief names scripts that are not `main`'s copies | live |
 | `hermes-scripts-test` runs the tests | live |
-| The job that fetches `main` | not built: until it is, a script is copied to `/opt/data/scripts/` by hand after the merge, and a prompt is saved in Hermes's own interface |
+| The job that fetches `main` (`follow_main.py`, job `follow-main`) | live for scripts |
+| Prompts | not delivered: saved in Hermes's own interface by hand after a merge that changes one |
 | The brief compares prompts and the routes' scripts | not built |
-| `urmanac/chudmax-brain` | exists, empty; Hermes has no key for it yet |
+| `urmanac/chudmax-brain` | exists, empty; Hermes has a write key for it, made in his pod, and has not used it |
 | Hermes commits and pushes his own changes | not started |
 
 ## Tests
 
 `python3 -m unittest discover -s tools/hermes`, also run by the `hermes-scripts-test` workflow on every pull
-request and on `main`. There are two kinds for the upgrade check, and they are not the same thing:
+request and on every commit of `main`. The tests are of three kinds, and they are not the same thing:
 
-| File | Kind | What it is for |
+| Kind | Files | What it is for |
 |---|---|---|
-| `test_incident_2026_12_30.py` | point in time | Replays upstream's advisory list of one day (`fixtures/`), the day a range in date-style versions stopped the check. It shows that failure is repaired. It says nothing about the next shape upstream publishes. |
-| `test_upgrade_contract.py` | recurrence | Four promises, tried against answers of every wrong shape, by hand and at random: any text gets one of three answers and never an error; what could not be read is never "not covered"; each part fails by itself; what runs is what was tested. These keep the kind of failure away. |
-| `test_upgrade_check.py` | ordinary day | What the brief says when every source answers as expected, with the HelmRelease as it is in this repo. |
+| point in time | `test_incident_2026_12_30.py` | Replays upstream's advisory list of one day (`fixtures/`), the day a range in date-style versions stopped the check. It shows that failure is repaired. It says nothing about the next shape upstream publishes. |
+| ordinary day | `test_upgrade_check.py`, `test_follow_main.py`, `test_upstream_event.py`, `test_version_event.py`, `test_version_brief.py` | What a script does in each case it was designed for, with every source answering as expected. Examples chosen by hand: they show today's design works, and nothing about a case nobody thought of. |
+| recurrence | `test_upgrade_contract.py`, `test_follow_contract.py`, `test_event_contract.py` | Promises, tried against answers of every wrong shape, by hand and at random. These keep a kind of failure away. |
+
+The promises:
+
+- **The upgrade check** (`test_upgrade_contract.py`): any text gets one of three answers and never an error;
+  what could not be read is never "not covered"; each part fails by itself; what runs is what was tested.
+- **The job that follows `main`** (`test_follow_contract.py`): what was changed or removed on the volume is
+  never overwritten and never put back; nothing is installed from a commit whose tests did not pass, and no
+  answer of GitHub's but one counts as a pass; nothing outside the job stops it; left to itself the volume
+  becomes `main`'s and a thing is said once; the gate is real (the workflow runs on every commit of `main`,
+  and every script has a test). The first two are checked after every run in thousands of random
+  histories of `main` moving, files changing on the volume and GitHub answering anything.
+- **The routes' scripts** (`test_event_contract.py`): an event of any shape, with a state file of any shape,
+  ends the script with 0 and prints nothing or one `{"facts": ...}`.
 
 A test of known answers cannot catch a failure that new data causes, and the failure of 2026-12-30 was one. So a
 new source in `daily_brief.py` goes into `test_world.SOURCES`, where the recurrence tests feed it every wrong answer;
-a test fails until it is there.
+a test fails until it is there. A new script without a test fails `test_follow_contract.py`.

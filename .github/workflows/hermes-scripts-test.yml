@@ -1,6 +1,7 @@
-# The scripts Hermes runs for us (tools/hermes), and their tests. Nothing deploys these scripts: the
-# copies on Hermes's volume are put there by hand, and daily_brief.py says in the brief when they are
-# not the ones on main. So this run is what "tested" means for them.
+# The scripts Hermes runs for us (tools/hermes), and their tests. This run is the gate for them: Hermes
+# installs the scripts from main himself (follow_main.py), and only from a commit on which this
+# workflow passed. So it has to run on every commit of main: no paths filter here, or commits that
+# do not touch the folder have no run and Hermes holds them back for good. A test says so.
 #
 # Python 3.14 is what the Hermes Agent image has (v1.1.2: 3.14.9); follow the image when it moves.
 name: hermes-scripts-test
