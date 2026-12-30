@@ -27,7 +27,7 @@ image:
 server:
   image:
     repository: ghcr.io/urmanac/chudmax/tickets-mcp # {"$imagepolicy": "flux-system:chudmax-tickets-mcp:name"}
-    tag: "0.3.0" # {"$imagepolicy": "flux-system:chudmax-tickets-mcp:tag"}
+    tag: "0.3.1" # {"$imagepolicy": "flux-system:chudmax-tickets-mcp:tag"}
 web:
   image:
     repository: ghcr.io/urmanac/chudmax/web # {"$imagepolicy": "flux-system:chudmax-web:name"}
