@@ -23,6 +23,8 @@ promotion, and minor-release blog policy.
   York, no model called). It installs from a commit only when `hermes-scripts-test` passed on it, never overwrites or
   puts back a script that was changed or removed on the volume, and says each thing once. Nobody copies a script after
   a merge any more; a prompt is still saved by hand (`tools/hermes/README.md`, "The job: `follow_main.py`").
+- **The brief names a prompt on `main` that is not the one saved in Hermes** (`prompts/NAME.txt` against his job or
+  route called `NAME`). Nothing installs a prompt, and one was a commit behind on 2026-12-30 with nothing to say so.
 - **Tests for `upstream_event.py`**, which had none, and recurrence tests for the job and for the routes' scripts
   (`tools/hermes/README.md`, "Tests"). A script without a test now fails the suite.
 - **Where Hermes's files come from, written down** (`tools/hermes/README.md`, "Two kinds of files on Hermes's volume").

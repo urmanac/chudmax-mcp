@@ -28,7 +28,7 @@ def send(world, payload):
     """One event to the script in this world: (exit code, what it printed, parsed when it is JSON)."""
     text = payload if isinstance(payload, str) else json.dumps(payload)
     out = io.StringIO()
-    with mock.patch.multiple(brief, http=world.http, STATE=world.state), \
+    with mock.patch.multiple(brief, **world.places()), \
             mock.patch.dict(os.environ, {"BRIEF_NO_DISPATCH": "1"}), \
             mock.patch.object(sys, "stdin", io.StringIO(text)), contextlib.redirect_stdout(out):
         code = upstream_event.main()

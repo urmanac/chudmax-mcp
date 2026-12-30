@@ -451,7 +451,8 @@ kubectl -n chudmax-releases exec deploy/hermes -c hermes -- \
 ```
 
 What the job installs, what it leaves alone and what it says are in
-[`tools/hermes`](../../../tools/hermes/README.md#the-job-follow_mainpy). A prompt is still saved by hand.
+[`tools/hermes`](../../../tools/hermes/README.md#the-job-follow_mainpy). A prompt is still saved by hand;
+the morning brief names a prompt on `main` that is not the one saved in Hermes.
 
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 
