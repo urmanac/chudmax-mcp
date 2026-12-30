@@ -6,6 +6,10 @@ promotion, and minor-release blog policy.
 
 ## [Unreleased]
 
+### Changed
+- **The chat page runs `strata-page` 0.3.1** (chart and image; it was 0.3.0), so its Monitor shows cached tokens, prefill speed
+  and writing speed. The page's pod restarts once; nothing else in the cluster changes.
+
 ## [v0.3.1] - 2026-12-29
 
 ### Added
