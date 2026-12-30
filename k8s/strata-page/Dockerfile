@@ -9,9 +9,9 @@
 # x86_64 only, as the package is. Settings are described in start.py.
 
 FROM --platform=linux/amd64 docker.io/library/debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS unpack
-ARG STRATA_TAG=v0.2.44-mbp.rtx.1
-ARG STRATA_CONTROL=0.1.96
-ARG STRATA_SHA256=6561343e87c66e87e8da2b3e8e48d4a44b7feb1e33985290a451425307783abf
+ARG STRATA_TAG=v0.2.46-wolf.1
+ARG STRATA_CONTROL=0.1.98
+ARG STRATA_SHA256=f16a9a15bd5eca0312a1d0296a283ef0c03809bc236b3533d3d4dd517cdd912f
 ADD https://github.com/kingdonb/Strata/releases/download/${STRATA_TAG}/strata-control-${STRATA_CONTROL}-linux-x86_64.tar.gz /control.tar.gz
 RUN echo "${STRATA_SHA256}  /control.tar.gz" | sha256sum --check --strict \
  && mkdir -p /opt/strata && tar -xzf /control.tar.gz -C /opt/strata --no-same-owner \

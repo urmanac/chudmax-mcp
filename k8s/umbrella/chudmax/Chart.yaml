@@ -34,6 +34,6 @@ dependencies:
     condition: web.enabled
   - name: chudmax-mcp
     alias: mcp
-    version: 0.3.0
+    version: 0.3.1
     repository: file://../../chart/chudmax-mcp
     condition: mcp.enabled
