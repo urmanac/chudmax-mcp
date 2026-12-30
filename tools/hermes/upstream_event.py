@@ -28,14 +28,16 @@ TAG = re.compile(r"resolved to (v\d+\.\d+\.\d+)\b")
 
 
 def main():
+    # What arrives is somebody else's JSON: any of it can be another kind of thing than expected.
     try:
         event = json.load(sys.stdin)
-    except ValueError:
+    except (ValueError, RecursionError):
         return 0
-    obj = event.get("involvedObject") or {}
-    if obj.get("kind") != "ImagePolicy" or obj.get("name") != POLICY:
+    obj = event.get("involvedObject") if isinstance(event, dict) else None
+    if not isinstance(obj, dict) or obj.get("kind") != "ImagePolicy" or obj.get("name") != POLICY:
         return 0
-    m = TAG.search(event.get("message") or "")
+    message = event.get("message")
+    m = TAG.search(message) if isinstance(message, str) else None
     if not m:
         return 0
     tag = m.group(1)
@@ -46,8 +48,12 @@ def main():
         state = json.load(open(brief.STATE))
     except (OSError, ValueError):
         state = {}
+    if not isinstance(state, dict):
+        state = {}
     known = state.get("upstream_latest")
-    if known and not brief.rv_newer(tag, known) and tag != known:
+    # Only a version that can be read makes this one old. Anything else kept there (a number, a
+    # date-style tag) would otherwise turn every later release into "not news", for good.
+    if brief.ver(known) and not brief.rv_newer(tag, known) and tag != known:
         return 0                      # older than what is already known: not news
     state["upstream_latest"] = tag
     with open(brief.STATE, "w") as f:
