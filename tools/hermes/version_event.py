@@ -41,15 +41,16 @@ def facts(event):
     """(image, tag, text, newest), or None when the event is not news."""
     if not isinstance(event, dict):
         return None
-    obj = event.get("involvedObject") or {}
-    m = MESSAGE.match(event.get("message") or "")
-    if obj.get("kind") != "ImagePolicy" or not m:
+    # What arrives is somebody else's JSON: any field can be another kind of thing than expected.
+    obj, message = event.get("involvedObject"), event.get("message")
+    m = MESSAGE.match(message) if isinstance(message, str) else None
+    if not isinstance(obj, dict) or obj.get("kind") != "ImagePolicy" or not m:
         return None
     image, tag, _, old = m.groups()
     new_v, old_v = ver(tag), ver(old)
     if tag == old or (new_v and old_v and new_v < old_v):
         return None
-    name = obj.get("name") or ""
+    name = obj.get("name") if isinstance(obj.get("name"), str) else ""
     newest = name.endswith(".newest")
     if newest:
         why = "the newest version there is; it may be outside the range this row follows"
@@ -74,6 +75,8 @@ def first_time(image, tag):
             state = json.load(f)
         except ValueError:
             state = {}
+        if not isinstance(state, dict):
+            state = {}
         if state.get(image) == tag:
             return False
         state[image] = tag
@@ -87,7 +90,7 @@ def news(stream):
     """The facts of the event on stream, or None when there is nothing to tell."""
     try:
         found = facts(json.load(stream))
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not found:
         return None

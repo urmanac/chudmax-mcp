@@ -420,8 +420,9 @@ The route then shows in Hermes's own webhook list (`hermes webhook list`, and th
 
 The second route, `flux-version-news`, hears of every version flux-retro tracks (Alert
 `tracked-versions`). Make it before that Alert is merged, with the token the first one has; until it
-exists Hermes answers the Provider with an error and the event is lost. Copy `version_event.py` and
-`version_note.py` to `/opt/data/scripts` first. This route sends nothing itself: the news waits for the
+exists Hermes answers the Provider with an error and the event is lost. Its scripts,
+`version_event.py` and `version_note.py`, are in `/opt/data/scripts` already when Hermes follows `main`
+(below). This route sends nothing itself: the news waits for the
 morning brief (with `--script version_event.py` each version is a message at once). Then:
 
 ```bash
@@ -434,6 +435,23 @@ kubectl -n flux-system get secret hermes-webhook-flux -o jsonpath='{.data.header
 ```
 
 The routes' scripts and prompts are in [`tools/hermes`](../../../tools/hermes/README.md).
+
+Hermes installs those scripts from `main` himself: the job `follow-main` runs `follow_main.py` every
+morning before the brief and calls no model. Nobody copies a script after a merge. On a new volume, copy
+that one script by hand, run it once, and make the job:
+
+```bash
+kubectl -n chudmax-releases exec -i deploy/hermes -c hermes -- \
+  /command/s6-setuidgid hermes sh -c 'cat > /opt/data/scripts/follow_main.py' < tools/hermes/follow_main.py
+kubectl -n chudmax-releases exec deploy/hermes -c hermes -- \
+  /command/s6-setuidgid hermes sh -c 'HOME=/opt/data/home python3 /opt/data/scripts/follow_main.py'
+kubectl -n chudmax-releases exec deploy/hermes -c hermes -- \
+  /command/s6-setuidgid hermes sh -c 'HOME=/opt/data/home hermes cron create --name follow-main \
+    --no-agent --script follow_main.py --deliver telegram --timezone America/New_York "45 7 * * *"'
+```
+
+What the job installs, what it leaves alone and what it says are in
+[`tools/hermes`](../../../tools/hermes/README.md#the-job-follow_mainpy). A prompt is still saved by hand.
 
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 

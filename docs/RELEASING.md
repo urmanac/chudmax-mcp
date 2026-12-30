@@ -82,7 +82,9 @@ follows different rules from the charts and images above:
     these images alone.
 - **Hermes's scripts and prompts (`tools/hermes/`) follow `main` as well,**
   by another road: Hermes fetches them himself, and Flux has no part in it.
-  A merge to `main` that touches that directory is a deploy to Hermes. See
+  A merge to `main` that touches that directory is a deploy to Hermes: his
+  job installs the scripts the next morning, if the tests passed on that
+  commit. Prompts are still saved by hand. See
   [tools/hermes/README.md](../tools/hermes/README.md), "Two kinds of files on
   Hermes's volume", for what that means and for what is built of it.
 - **Promotion to `Latest` follows the cluster.** A fresh release stays a

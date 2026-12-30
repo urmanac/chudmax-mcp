@@ -13,14 +13,24 @@ promotion, and minor-release blog policy.
   brief says "not urgent" only when every advisory was judged, and names the ones that were not. Each source the check
   asks fails by itself and is told as not checked; the check reads every page of advisories; a mirror that did not answer
   no longer counts as a mirror without the release, which starts a workflow.
+- **The scripts of Hermes's two webhook routes no longer fail on an event of an unexpected shape**
+  (`tools/hermes/upstream_event.py`, `version_event.py`). A list where an object is expected, or a number where text is,
+  ended them with an error; now such an event is not news. And a value in the brief's state file that is not a version
+  no longer makes `upstream_event.py` drop every later release as "older than what is known".
 
 ### Added
+- **Hermes installs his scripts from `main` himself** (`tools/hermes/follow_main.py`, his job `follow-main`, 07:45 New
+  York, no model called). It installs from a commit only when `hermes-scripts-test` passed on it, never overwrites or
+  puts back a script that was changed or removed on the volume, and says each thing once. Nobody copies a script after
+  a merge any more; a prompt is still saved by hand (`tools/hermes/README.md`, "The job: `follow_main.py`").
+- **Tests for `upstream_event.py`**, which had none, and recurrence tests for the job and for the routes' scripts
+  (`tools/hermes/README.md`, "Tests"). A script without a test now fails the suite.
 - **Where Hermes's files come from, written down** (`tools/hermes/README.md`, "Two kinds of files on Hermes's volume").
   The scripts and prompts follow `main` of this repository, and Hermes fetches them himself, so a merge that touches
   `tools/hermes` is a deploy to him. What Hermes writes himself gets a private repository of his own. The page says
   which parts of this are built.
-- **The brief names scripts on Hermes's volume that are not the copies on `main`**, where their tests run. Nothing
-  deploys them, and the volume was one commit behind when this was written.
+- **The brief names scripts on Hermes's volume that are not the copies on `main`**, where their tests run. The
+  volume was one commit behind when this was written.
 - **The `hermes-scripts-test` workflow** runs the tests in `tools/hermes`; no workflow did. The tests of the upgrade check
   are in two files by kind: one day's data replayed, and promises tried against answers of every wrong shape
   (`tools/hermes/README.md`, "Tests").
