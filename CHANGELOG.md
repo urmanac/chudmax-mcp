@@ -6,6 +6,21 @@ promotion, and minor-release blog policy.
 
 ## [Unreleased]
 
+### Fixed
+- **Hermes's morning brief no longer loses its upgrade check to an advisory it cannot read** (`tools/hermes/daily_brief.py`).
+  On 2026-12-30 upstream's first advisory with a range in date-style versions (`>= 2026.8.13, <= 2026.9.24`) ended the check
+  with a `TypeError`. A range is now in, out or unreadable, and an unreadable one is never counted as "not covered": the
+  brief says "not urgent" only when every advisory was judged, and names the ones that were not. Each source the check
+  asks fails by itself and is told as not checked; the check reads every page of advisories; a mirror that did not answer
+  no longer counts as a mirror without the release, which starts a workflow.
+
+### Added
+- **The brief names scripts on Hermes's volume that are not the copies on `main`**, where their tests run. Nothing
+  deploys them, and the volume was one commit behind when this was written.
+- **The `hermes-scripts-test` workflow** runs the tests in `tools/hermes`; no workflow did. The tests of the upgrade check
+  are in two files by kind: one day's data replayed, and promises tried against answers of every wrong shape
+  (`tools/hermes/README.md`, "Tests").
+
 ### Changed
 - **The chat page runs `strata-page` 0.3.1** (chart and image; it was 0.3.0), so its Monitor shows cached tokens, prefill speed
   and writing speed. The page's pod restarts once; nothing else in the cluster changes.
