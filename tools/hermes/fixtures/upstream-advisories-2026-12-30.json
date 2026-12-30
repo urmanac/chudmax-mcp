@@ -1,0 +1,163 @@
+[
+ {
+  "ghsa_id": "GHSA-2x44-5wj9-476c",
+  "cve_id": null,
+  "severity": "high",
+  "summary": "`hermes sessions recover --allow-partial` runs shell commands and SQL embedded in the database being recovered (`sqlite3 .recover` output piped into an unrestricted `sqlite3` shell)",
+  "published_at": "2026-12-29T23:46:43Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": ">= 2026.8.13, <= 2026.9.24",
+    "patched_versions": "1.1.0"
+   },
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": ">= 0.21.6, <= 1.0.8",
+    "patched_versions": "1.1.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-48fj-w457-wgp8",
+  "cve_id": "CVE-2026-154437",
+  "severity": "high",
+  "summary": "Kanban worker imports Python from the task workspace: a repository used as a `dir:` workspace runs its own `hermes_bootstrap.py` at dispatch",
+  "published_at": "2026-12-30T00:23:16Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": "<= 0.23.6",
+    "patched_versions": "1.0.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-frvx-mmpx-494p",
+  "cve_id": "CVE-2026-154436",
+  "severity": "medium",
+  "summary": "A model-provider plugin can load into the Hermes process under plugins.isolation: host, on the plugin's own say-so",
+  "published_at": "2026-12-30T00:23:12Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": ">= 0.22.6, <= 1.0.0",
+    "patched_versions": "1.0.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-rfch-f32v-386j",
+  "cve_id": "CVE-2026-153028",
+  "severity": "medium",
+  "summary": "Plugin enable-gate bypass: a plugin installed with `--no-enable` executes by self-declaring an enabled plugin's name (incomplete fix of GHSA-mcfc-hp25-cjv7)",
+  "published_at": "2026-12-07T02:22:48Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": "<= 0.23.3",
+    "patched_versions": "0.23.4"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-hg2m-hp4w-q3cf",
+  "cve_id": "CVE-2026-153027",
+  "severity": "high",
+  "summary": "Dashboard /chat?learn= query parameter auto-submits cross-site input into the live embedded PTY (1-click host command and agent-turn execution)",
+  "published_at": "2026-12-30T00:09:54Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": ">= 0.18.0, <= 0.23.3",
+    "patched_versions": "0.23.4"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-jhq9-2fj9-wjvq",
+  "cve_id": "CVE-2026-153026",
+  "severity": "high",
+  "summary": "Dashboard git review routes pass the `base`/`ref` query value to git as an option, allowing arbitrary file overwrite/truncation via `--output=` (cross-site GET in gated mode)",
+  "published_at": "2026-12-16T19:22:09Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": "<= 1.0.0",
+    "patched_versions": "1.0.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-p22p-9ph6-gmrh",
+  "cve_id": "CVE-2026-130164",
+  "severity": "high",
+  "summary": "Bot Desktop screen env file from the terminal backend sets arbitrary environment variables for agent-machine processes",
+  "published_at": "2026-11-19T15:18:44Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": ">= 0.21.6, < 0.23.2",
+    "patched_versions": "0.23.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-8hwc-9vw4-p6q9",
+  "cve_id": "CVE-2026-144411",
+  "severity": "high",
+  "summary": "Messaging gateway: any allowed chat user could run host shell commands through /goal gate add",
+  "published_at": "2026-12-02T18:30:16Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": ">= 0.20.1, < 0.21.1",
+    "patched_versions": "0.21.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-wcx8-m8xm-m9hm",
+  "cve_id": "CVE-2026-153029",
+  "severity": "medium",
+  "summary": "Declined plugin activation is bypassed by the reserved model-providers name",
+  "published_at": "2026-12-30T00:03:07Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "hermes-agent"
+    },
+    "vulnerable_version_range": "<= 0.23.3",
+    "patched_versions": "0.23.4"
+   }
+  ]
+ }
+]
