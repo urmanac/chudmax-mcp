@@ -8,10 +8,9 @@ The scripts and prompts we wrote for the Hermes on this cluster, published so th
 | `flux-image-news` (webhook) | Flux sees a new upstream Hermes release | `upstream_event.py` | `prompts/flux-image-news.txt` |
 | `flux-version-news` (webhook) | Flux sees a new version of anything flux-retro tracks | `version_note.py` | none used: it only takes notes for `daily-brief` |
 
-Nothing deploys these. Hermes is configured in its own interface, and what is saved there is what counts;
-this directory is a copy to read, review and restore from. When one changes, change both. The tests run on
-this copy only, so `daily_brief.py` compares the scripts beside it with the ones here on `main` and names
-those that differ or are absent in the brief. It does not compare the prompts.
+What is saved in Hermes is what counts: a script or a prompt that has not reached his volume does not run,
+whatever this directory says. How it gets there, and what that means for a change here, is in
+[Two kinds of files on Hermes's volume](#two-kinds-of-files-on-hermess-volume) below.
 
 Scripts are in `/opt/data/scripts/` on the volume. A script gathers facts and prints them; the prompt tells
 the model to write them up and add nothing. A script that prints nothing wakes no model. The commands that
@@ -27,6 +26,74 @@ keeps it for the morning brief, which then comes even on a day when nothing else
 sends a message at once, with `prompts/flux-version-news.txt`. Copy both: the first uses the second.
 
 `daily_brief.py` also reads our ticket repository, which is private: set `BRIEF_REMOTE` to your own.
+
+## Two kinds of files on Hermes's volume
+
+Hermes's volume is a state store, and Hermes owns it; Git does not. Two kinds of files are on it. Each has
+one source of truth, and Git has a different part for each:
+
+| | Who writes it | Source of truth | Git's part |
+|---|---|---|---|
+| The scripts and prompts in this directory | we do, by pull request | `main` of this repository, `tools/hermes` | the source: Hermes installs from it |
+| What Hermes writes himself | Hermes | his volume | the record: he commits it to a repository of his own |
+
+Decided on 2026-12-30. What exists of it is under [Where this stands](#where-this-stands).
+
+### The scripts and prompts: `main` is the source
+
+Hermes fetches `tools/hermes` from `main` of this repository himself, on his own schedule: a scheduled job
+that runs a script and calls no model, before the morning brief. This repository is public, so he needs
+no key for it. No tag and no release are involved.
+
+What follows from that:
+
+- **A merge to `main` that touches this directory is a deploy to Hermes.** Nobody copies anything afterwards.
+  It is the rule the cluster tree has ([docs/RELEASING.md](../../docs/RELEASING.md), "The Deployment Side"),
+  with one difference: it arrives when Hermes next fetches, not when Flux syncs.
+- **Whoever can write `main` can change what runs on Hermes's volume**, next to his keys and tokens. `main`
+  does not require pull requests, and flux-retro holds a key for it
+  ([the cluster's README](../../k8s/clusters/chudmax/README.md)). So flux-retro is in a position to
+  change what Hermes runs, which nobody set out to give it. This is known, and accepted for now
+  (2026-12-30). Review a change here as a change to something that runs.
+- **Everything here is public.** No address, name or key that is private goes into a script or a prompt;
+  those stay on the volume.
+- **The tests here are the only gate.** The `hermes-scripts-test` workflow runs them on every pull request
+  and on `main`. A script that is wrong on `main` is wrong in the next morning's brief.
+- **A script Hermes changed in place is not overwritten.** The job leaves it and the brief names it. For
+  his change to reach `main` it has to come by pull request, which he cannot open: he has no write
+  access here. His own repository is where he shows it.
+- **Following `main` is an agreement, not a lock.** Hermes can keep his own version of a script, or stop
+  the job and take nothing more from here. That is intended: it is his volume. The brief then says that
+  the volume is not in step, and that is all it does.
+- **The brief says whether the volume is in step.** `daily_brief.py` compares the scripts beside it with
+  the ones on `main` and names those that differ or are absent.
+- **These files need no backup.** `main` is it.
+
+### What Hermes writes: a repository of his own
+
+Hermes also writes files of his own on the volume, and nobody else edits them. They get an outlet:
+`urmanac/chudmax-brain`, a private repository whose default branch is `brain`, written by Hermes alone.
+
+- **The volume stays the source; the repository is his record.** After he changes one of his files he
+  looks at the difference, commits it with an explanation and with the model and the harness named, and
+  pushes. If the branch moved under him, he rebases and reads what changed before he accepts the result,
+  whether Git reported a conflict or not.
+- **What goes in is listed by name.** Keys, tokens, the secrets of his webhook routes and his conversations
+  never do. The repository is private all the same, as a second fence.
+- **GitHub Actions is turned off there.** In a private repository the minutes are paid for.
+- **This repository says that the pattern exists, and never what is in his files.**
+- **What is in neither repository is on the volume only**, and goes with it.
+
+### Where this stands
+
+| Part | State on 2026-12-30 |
+|---|---|
+| The brief names scripts that are not `main`'s copies | live |
+| `hermes-scripts-test` runs the tests | live |
+| The job that fetches `main` | not built: until it is, a script is copied to `/opt/data/scripts/` by hand after the merge, and a prompt is saved in Hermes's own interface |
+| The brief compares prompts and the routes' scripts | not built |
+| `urmanac/chudmax-brain` | exists, empty; Hermes has no key for it yet |
+| Hermes commits and pushes his own changes | not started |
 
 ## Tests
 

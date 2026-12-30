@@ -15,6 +15,10 @@ promotion, and minor-release blog policy.
   no longer counts as a mirror without the release, which starts a workflow.
 
 ### Added
+- **Where Hermes's files come from, written down** (`tools/hermes/README.md`, "Two kinds of files on Hermes's volume").
+  The scripts and prompts follow `main` of this repository, and Hermes fetches them himself, so a merge that touches
+  `tools/hermes` is a deploy to him. What Hermes writes himself gets a private repository of his own. The page says
+  which parts of this are built.
 - **The brief names scripts on Hermes's volume that are not the copies on `main`**, where their tests run. Nothing
   deploys them, and the volume was one commit behind when this was written.
 - **The `hermes-scripts-test` workflow** runs the tests in `tools/hermes`; no workflow did. The tests of the upgrade check
