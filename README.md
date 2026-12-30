@@ -83,17 +83,17 @@ Two things a fresh install does not have yet:
   container WAITS (logging and retrying every resync period — it does not
   crash-loop) and self-heals once the artifact appears.
 - **The published images.** The chart's default tags
-  `ghcr.io/urmanac/chudmax/fetcher:0.3.0` and
-  `ghcr.io/urmanac/chudmax/tickets-mcp:0.3.0` are published by this repo's CI on
+  `ghcr.io/urmanac/chudmax/fetcher:0.3.1` and
+  `ghcr.io/urmanac/chudmax/tickets-mcp:0.3.1` are published by this repo's CI on
   `v<semver>` tags (multi-arch manifest lists, cosign-signed keylessly,
   anonymous GHCR pulls). Build them yourself meanwhile:
 
   ```
   podman build --platform linux/amd64,linux/arm64 \
-    --manifest ghcr.io/urmanac/chudmax/fetcher:0.3.0 \
+    --manifest ghcr.io/urmanac/chudmax/fetcher:0.3.1 \
     -f k8s/image/Dockerfile k8s
   podman build --platform linux/amd64,linux/arm64 \
-    --manifest ghcr.io/urmanac/chudmax/tickets-mcp:0.3.0 \
+    --manifest ghcr.io/urmanac/chudmax/tickets-mcp:0.3.1 \
     -f k8s/tickets-mcp/Dockerfile k8s/tickets-mcp
   ```
 

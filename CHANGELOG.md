@@ -6,9 +6,19 @@ promotion, and minor-release blog policy.
 
 ## [Unreleased]
 
+## [v0.3.1] - 2026-12-29
+
 ### Added
 - **A second Hermes for tests (`k8s/clusters/chudmax/apps-test/`):** in a Flux layer and a namespace of its own, so it can fail
   without holding up anything else. No Telegram, webhook, Webapp or route. Its engine key comes from a Secret, and a NetworkPolicy limits what it can reach.
+
+### Changed
+- **The `strata-page` image is made from Strata `v0.2.46-wolf.1`** (Terminal 0.1.98; it was `v0.2.44-mbp.rtx.1`, Terminal 0.1.96).
+  A page in front of another engine now shows cached tokens, prefill speed and writing speed in its Monitor
+  ([kingdonb/Strata#280](https://github.com/kingdonb/Strata/pull/280)). The package is from the fork's Wolf train, whose
+  feed is signed with a key of its own (`e7090ff6b0d3a5a0`); the checksum in the Dockerfile is the one in that signed feed.
+- **`chudmax-mcp` chart 0.3.1 and `strata-page` chart 0.3.1:** the default image tags are `0.3.1`. The templates, and the
+  `fetcher`, `tickets-mcp` and `mecris-house` images, are the same as in 0.3.0.
 
 ## [v0.3.0] - 2026-12-26
 
