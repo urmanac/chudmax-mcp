@@ -14,7 +14,7 @@ import daily_brief as brief  # noqa: E402
 ROOT = os.path.join(HERE, "..", "..")
 
 # Every source the check asks, with the part of the address that names it. The first match wins.
-SOURCES = (("helmrelease", "raw.githubusercontent"), ("scripts", "/contents/"),
+SOURCES = (("helmrelease", "raw.githubusercontent"), ("prompts", "/prompts?"), ("scripts", "/contents/"),
            ("advisories", "security-advisories"), ("release", "/releases/"), ("hub", "hub.docker"),
            ("token", "/token?"), ("tags", "/tags/list"), ("dispatch", "/dispatches"), ("pulls", "/pulls"))
 
@@ -27,6 +27,15 @@ def manifest(tag):
 def real_manifest():
     with open(os.path.join(ROOT, brief.HELMRELEASE)) as f:
         return f.read()
+
+
+SECRET = "the-secret-of-a-route"      # must never show in what the brief says or keeps
+
+
+def prompt(name):
+    """main's prompt of this name, as Hermes saves it."""
+    with open(os.path.join(HERE, "prompts", name + ".txt")) as f:
+        return f.read().rstrip("\n")
 
 
 def listing(folder=HERE):
@@ -52,7 +61,8 @@ class World:
 
         def as_given(answer):     # a tuple is only this file's way to write an empty list
             return list(answer) if isinstance(answer, tuple) else answer
-        self.answers = {"helmrelease": manifest(running), "scripts": listing(), "advisories": as_given(advisories),
+        self.answers = {"helmrelease": manifest(running), "scripts": listing(),
+                        "prompts": listing(os.path.join(HERE, "prompts")), "advisories": as_given(advisories),
                         "release": {"tag_name": latest}, "hub": {}, "token": {"token": "t"},
                         "tags": {"tags": list(mirrored)}, "dispatch": {}, "pulls": as_given(pulls)}
         self.answers.update(other)
@@ -60,6 +70,19 @@ class World:
         self.unknown = []         # addresses no source here knows: a test should find this empty
         self.folder = tempfile.mkdtemp()
         self.state = os.path.join(self.folder, "state.json")
+        # Hermes's own files, with main's prompts saved in them as he saves one: without the last line break
+        self.jobs, self.routes = os.path.join(self.folder, "jobs.json"), os.path.join(self.folder, "routes.json")
+        self.hermes({"daily-brief": prompt("daily-brief")},
+                    {name: prompt(name) for name in ("flux-image-news", "flux-version-news")})
+
+    def hermes(self, jobs, routes):
+        """Saves these prompts as Hermes keeps them: {job name: prompt}, {route name: prompt}."""
+        with open(self.jobs, "w") as f:
+            json.dump({"jobs": [{"id": "x", "name": n, "prompt": p, "script": "s.py"} for n, p in jobs.items()],
+                       "updated_at": "2026-12-30T00:00:00Z"}, f)
+        with open(self.routes, "w") as f:
+            json.dump({n: {"prompt": p, "script": "s.py", "secret": SECRET, "signature": "gitlab"}
+                       for n, p in routes.items()}, f)
 
     def http(self, url, token=None, data=None):
         for source, part in SOURCES:
@@ -72,11 +95,15 @@ class World:
         self.unknown.append(url)
         raise AssertionError("an address without a canned answer: " + url)
 
+    def places(self):
+        """What to put in place of the brief's network and files, for mock.patch.multiple(brief, ...)."""
+        return {"http": self.http, "STATE": self.state, "JOBS": self.jobs, "ROUTES": self.routes}
+
     def check(self, dispatch=False, **patches):
         """One run of the upgrade check in this world: (lines, wake). The state file is kept
         between runs, as on the volume."""
         env = {} if dispatch else {"BRIEF_NO_DISPATCH": "1"}
-        with mock.patch.multiple(brief, http=self.http, STATE=self.state, **patches), \
+        with mock.patch.multiple(brief, **{**self.places(), **patches}), \
                 mock.patch.dict(os.environ, env):
             if dispatch:
                 os.environ.pop("BRIEF_NO_DISPATCH", None)

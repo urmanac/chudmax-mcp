@@ -28,6 +28,9 @@ a release version); an advisory with no readable range is told as NOT JUDGED, an
 said only when every advisory was judged. Each source is asked by itself: one that fails is told as
 NOT CHECKED and the others still say what they know. It also compares the scripts beside it with
 the copies on chudmax-mcp's main, where their tests run, and names those that differ or are absent.
+It does the same for the prompts: main's prompts/NAME.txt against the prompt saved in Hermes's job
+or route called NAME. Nothing installs a prompt, so this line is the only thing that says when one
+was changed on main and not saved in Hermes, or the other way round.
 What was told once (an unreadable range, a script that differs) is told again only together with
 other news about upgrades; what failed today wakes the brief every day until it works.
 
@@ -77,6 +80,9 @@ UPSTREAM_IMAGE = "nousresearch/hermes-agent"
 MIRROR_IMAGE = "urmanac/nousresearch/hermes-agent"
 HELMRELEASE = "k8s/clusters/chudmax/apps/hermes/helmrelease.yaml"
 SCRIPTS_PATH = "tools/hermes"       # where these scripts are in DEPLOY_REPO
+# Hermes's own files, where he keeps his scheduled jobs and his webhook routes with their prompts.
+JOBS = os.environ.get("BRIEF_JOBS", "/opt/data/cron/jobs.json")
+ROUTES = os.environ.get("BRIEF_ROUTES", "/opt/data/webhook_subscriptions.json")
 HERE = os.path.dirname(os.path.abspath(__file__))
 UPGRADE = "- the upgrade: "        # upstream_event.py looks for the line that starts like this
 VERSION = re.compile(r"^v?([0-9]+)\.([0-9]+)\.([0-9]+)$")     # 0-9 only: \d also takes other scripts' digits
@@ -331,7 +337,44 @@ def script_drift():
         except FileNotFoundError:
             out.append(f"{name} (not here)")
             continue
-        if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != sha:       # git's name for a file
+        if blob(data) != sha:
+            out.append(f"{name} (differs)")
+    return out
+
+
+def blob(data):
+    """git's name for these bytes."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def saved_prompts():
+    """{name: prompt} of Hermes's scheduled jobs and webhook routes, as he has them saved. Only
+    names and prompts are taken: the routes' secrets are in the same file, and stay there."""
+    with open(JOBS) as f:
+        jobs = json.load(f)
+    with open(ROUTES) as f:
+        routes = json.load(f)
+    jobs = jobs.get("jobs") if isinstance(jobs, dict) else jobs
+    named = [(j.get("name"), j.get("prompt")) for j in jobs if isinstance(j, dict)]
+    named += [(name, r.get("prompt")) for name, r in routes.items() if isinstance(r, dict)]
+    return {name: text for name, text in named if isinstance(name, str) and isinstance(text, str)}
+
+
+def prompt_drift():
+    """The prompts on DEPLOY_REPO's main (prompts/NAME.txt) that are not the prompt saved in
+    Hermes's job or route called NAME: ['name (differs)', 'name (no job or route of this name)'].
+    A prompt of his that main does not have is his own, and is not named."""
+    _, listing = http(f"https://api.github.com/repos/{DEPLOY_REPO}/contents/{SCRIPTS_PATH}/prompts?ref=main")
+    names = {i["name"][:-4]: i["sha"] for i in listing if i["name"].endswith(".txt")}
+    if not names:
+        raise ValueError(f"main lists no prompts in {SCRIPTS_PATH}/prompts")
+    saved = saved_prompts()
+    out = []
+    for name, sha in sorted(names.items()):
+        text = saved.get(name)
+        if text is None:
+            out.append(f"{name} (no job or route of this name)")
+        elif sha not in (blob(text.encode()), blob(text.encode() + b"\n")):   # the file ends with a line break
             out.append(f"{name} (differs)")
     return out
 
@@ -370,6 +413,7 @@ def _upgrade_check():
     advisories = part("upstream's security advisories", lambda: check_advisories(ver(running)))
     hits, unjudged, skipped, checked = advisories or ([], [], [], 0)
     drift = part(f"whether these scripts are the copies on {DEPLOY_REPO} main", script_drift)
+    prompts = part(f"whether Hermes's prompts are the ones on {DEPLOY_REPO} main", prompt_drift)
     urgent = bool(hits)
 
     dispatched = None
@@ -393,7 +437,8 @@ def _upgrade_check():
     # together with other news about upgrades: it stays in upstream's list for good.
     new_prs = [n for n, *_ in review or [] if n not in seen("seen_prs")]
     new_unread = [u for u in unjudged + skipped if u not in seen("seen_unread")]
-    new_drift = bool(drift) and drift != state.get("seen_drift")
+    new_drift = (bool(drift) and drift != state.get("seen_drift")
+                 or bool(prompts) and prompts != state.get("seen_prompts"))
     wake = (urgent or (pending and state.get("seen_upgrade") != latest) or bool(new_prs)
             or bool(failed) or bool(new_unread) or new_drift)
 
@@ -448,11 +493,19 @@ def _upgrade_check():
             lines.append(f"- open image-update pull requests on {DEPLOY_REPO}, NOT the Hermes "
                          "upgrade (our own images), waiting for a merge or a close:")
             lines += [f"    - #{n} {ref}, open {age} day(s): {title} {url}" for n, ref, title, age, url in others]
-    if drift and (new_drift or lines):
-        lines += ([""] if lines else []) + [
-            "The scripts Hermes runs for us:",
-            f"- not the copies on {DEPLOY_REPO} main ({SCRIPTS_PATH}), which are the tested ones: "
-            f"{', '.join(drift)}. Tell the human: copy them from main, or bring main up to date."]
+    if (drift or prompts) and (new_drift or lines):
+        lines += ([""] if lines else []) + ["The scripts Hermes runs for us:"]
+        if drift:
+            lines.append(
+                f"- not the copies on {DEPLOY_REPO} main ({SCRIPTS_PATH}), which are the tested ones: "
+                f"{', '.join(drift)}. Hermes's job follow-main installs main's scripts each morning, and "
+                "did not install these: they were changed or removed here, the tests did not pass on "
+                "main, or the job did not run. Tell the human.")
+        if prompts:
+            lines.append(
+                f"- prompts that are not the ones on {DEPLOY_REPO} main ({SCRIPTS_PATH}/prompts): "
+                f"{', '.join(prompts)}. Nothing installs a prompt. Tell the human: save main's prompt "
+                "in Hermes, or bring main up to date.")
 
     if wake or lines:
         state["seen_upgrade"] = latest if pending else state.get("seen_upgrade")
@@ -463,6 +516,8 @@ def _upgrade_check():
             state["seen_unread"] = unjudged + skipped
         if drift is not None:
             state["seen_drift"] = drift
+        if prompts is not None:
+            state["seen_prompts"] = prompts
         if os.environ.get("BRIEF_STATE") != "/dev/null":
             try:
                 with open(STATE, "w") as f:

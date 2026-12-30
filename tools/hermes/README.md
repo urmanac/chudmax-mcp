@@ -72,9 +72,11 @@ What follows from that:
   volume. The brief then says that the volume is not in step, and that is all it does.
 - **Prompts are not delivered.** A prompt is part of a job or a route, which Hermes keeps in his own
   files together with the routes' secrets. The job installs scripts only. A prompt changed here is still
-  saved in Hermes's own interface by hand, and nothing yet says when the two differ.
+  saved in Hermes's own interface by hand. The brief says when that was not done: it compares each
+  `prompts/NAME.txt` on `main` with the prompt saved in his job or route called `NAME`, and names the ones
+  that differ or have no job or route. It reads names and prompts from his files and nothing else.
 - **The brief says whether the volume is in step.** `daily_brief.py` compares the scripts beside it with
-  the ones on `main` and names those that differ or are absent.
+  the ones on `main` and names those that differ or are absent, and does the same for the prompts.
 - **These files need no backup.** `main` is it.
 
 ### The job: `follow_main.py`
@@ -139,7 +141,8 @@ Hermes also writes files of his own on the volume, and nobody else edits them. T
 | `hermes-scripts-test` runs the tests | live |
 | The job that fetches `main` (`follow_main.py`, job `follow-main`) | live for scripts |
 | Prompts | not delivered: saved in Hermes's own interface by hand after a merge that changes one |
-| The brief compares prompts and the routes' scripts | not built |
+| The brief names prompts that are not `main`'s | live |
+| Which script a route runs | not compared: `version_note.py` or `version_event.py` is Hermes's choice to make |
 | `urmanac/chudmax-brain` | exists, empty; Hermes has a write key for it, made in his pod, and has not used it |
 | Hermes commits and pushes his own changes | not started |
 
@@ -157,7 +160,9 @@ request and on every commit of `main`. The tests are of three kinds, and they ar
 The promises:
 
 - **The upgrade check** (`test_upgrade_contract.py`): any text gets one of three answers and never an error;
-  what could not be read is never "not covered"; each part fails by itself; what runs is what was tested.
+  what could not be read is never "not covered"; each part fails by itself; what runs is what was tested;
+  a prompt Hermes has saved that is not `main`'s is named whatever his own files hold, and a route's secret
+  kept beside the prompts is never said or kept.
 - **The job that follows `main`** (`test_follow_contract.py`): what was changed or removed on the volume is
   never overwritten and never put back; nothing is installed from a commit whose tests did not pass, and no
   answer of GitHub's but one counts as a pass; nothing outside the job stops it; left to itself the volume

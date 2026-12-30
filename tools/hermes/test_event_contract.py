@@ -95,7 +95,7 @@ class AnyEventEndsWithZero(unittest.TestCase):
                 with open(paths[key], "w") as f:
                     f.write(state)
         out = io.StringIO()
-        with mock.patch.multiple(brief, http=world.http, STATE=world.state), \
+        with mock.patch.multiple(brief, **world.places()), \
                 mock.patch.multiple(version_event, STATE=paths["version"], WAIT=0), \
                 mock.patch.object(version_note, "NEWS", paths["news"]), \
                 mock.patch.dict(os.environ, {"BRIEF_NO_DISPATCH": "1"}), \

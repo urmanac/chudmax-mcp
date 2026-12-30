@@ -1,7 +1,7 @@
 """RECURRENCE tests: what must hold for answers nobody has seen yet.
 
 The failure of 2026-12-30 came from new data, not from a new commit: no test of known answers could have
-caught it before upstream published. So these tests do not pin answers. They state four promises and
+caught it before upstream published. So these tests do not pin answers. They state five promises and
 try to break each with answers of every wrong shape, made by hand and at random:
 
   1. A range, an advisory, a version: whatever the text is, the answer is one of three, and it is never
@@ -11,6 +11,8 @@ try to break each with answers of every wrong shape, made by hand and at random:
   3. Each part of the check fails by itself. An advisory that covers the running version is told as
      URGENT whatever else is broken, and a question that failed never starts a workflow.
   4. What runs is what was tested: the brief names a script on the volume that is not main's copy.
+  5. A prompt Hermes has saved that is not main's is named, whatever his own files hold, and no secret
+     kept beside the prompts is ever said or kept by the brief.
 
 A new source in the script must be added to test_world.SOURCES, or the last test of promise 3 fails.
 """
@@ -23,7 +25,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from test_world import HERE, SOURCES, World, brief, listing
+from test_world import HERE, SECRET, SOURCES, World, brief, listing, prompt
 
 ANSWERS = {brief.IN, brief.OUT, brief.UNREADABLE}
 NOT_URGENT = "no published upstream security advisory covers"
@@ -328,6 +330,106 @@ class Promise4_WhatRunsIsWhatWasTested(unittest.TestCase):
         world.check(HERE=self.volume(change="daily_brief.py"))
         self.assertEqual(["daily_brief.py (differs)"], world.saved()["seen_drift"])
         json.dumps(world.saved())
+
+
+class Promise5_APromptThatIsNotMainsIsNamed(unittest.TestCase):
+    JOBS = {"daily-brief": prompt("daily-brief")}
+    ROUTES = {name: prompt(name) for name in ("flux-image-news", "flux-version-news")}
+
+    def test_mains_prompts_saved_with_or_without_the_last_line_break_say_nothing(self):
+        self.assertEqual(([], False), World().check())
+        world = World()
+        world.hermes({n: p + "\n" for n, p in self.JOBS.items()}, {n: p + "\n" for n, p in self.ROUTES.items()})
+        self.assertEqual(([], False), world.check())
+
+    def test_a_prompt_that_differs_or_has_no_job_or_route_is_named_once(self):
+        cases = ((({"daily-brief": self.JOBS["daily-brief"] + " And be brief."}, self.ROUTES), "daily-brief (differs)"),
+                 ((self.JOBS, {**self.ROUTES, "flux-image-news": ""}), "flux-image-news (differs)"),
+                 (({}, self.ROUTES), "daily-brief (no job or route of this name)"),
+                 ((self.JOBS, {"flux-image-news": self.ROUTES["flux-image-news"]}),
+                  "flux-version-news (no job or route of this name)"))
+        for saved, said in cases:
+            with self.subTest(said):
+                world = World()
+                world.hermes(*saved)
+                lines, wake = world.check()
+                self.assertTrue(wake)
+                self.assertIn(said, "\n".join(lines))
+                self.assertIn("Nothing installs a prompt", "\n".join(lines))
+                self.assertEqual(([], False), world.check())       # the next morning
+                world.answers["release"] = {"tag_name": "v999.0.0"}  # ... and again with other news
+                self.assertIn(said, "\n".join(world.check()[0]))
+
+    def test_a_prompt_of_his_own_that_main_does_not_have_is_not_named(self):
+        world = World()
+        world.hermes({**self.JOBS, "his-own-job": "whatever he likes"}, {**self.ROUTES, "his-own-route": "his"})
+        self.assertEqual(([], False), world.check())
+
+    def test_a_listing_without_prompts_is_a_failure_not_a_match(self):
+        for answer in ([], [{"name": "README.md", "sha": "x"}]):
+            with self.subTest(answer=answer):
+                lines, wake = World(prompts=answer).check()
+                self.assertIn("NOT CHECKED today, so nothing here says it is fine: whether Hermes's prompts",
+                              "\n".join(lines))
+                self.assertTrue(wake)
+
+    def test_his_files_of_any_content_are_never_taken_as_in_step(self):
+        good_jobs = json.dumps({"jobs": [{"name": "daily-brief", "prompt": self.JOBS["daily-brief"]}]})
+        good_routes = json.dumps({n: {"prompt": p} for n, p in self.ROUTES.items()})
+        wrong = (None, "", "{", "null", "5", '"x"', "[]", "{}", '{"jobs": null}', '{"jobs": {}}', '{"jobs": [null, 5]}',
+                 '{"jobs": [{"name": "daily-brief"}]}', '{"jobs": [{"name": "daily-brief", "prompt": 5}]}',
+                 '{"jobs": [{"name": 5, "prompt": "x"}]}', '{"flux-image-news": null}', '{"flux-image-news": "x"}',
+                 '{"flux-image-news": {"prompt": ["x"]}}', "\x00")
+        for which in ("jobs", "routes"):
+            for content in wrong:
+                with self.subTest(which=which, content=content):
+                    world = World()
+                    world.hermes(self.JOBS, self.ROUTES)
+                    for path, text in ((world.jobs, good_jobs), (world.routes, good_routes)):
+                        with open(path, "w") as f:
+                            f.write(text)
+                    path = world.jobs if which == "jobs" else world.routes
+                    if content is None:
+                        os.remove(path)
+                    else:
+                        with open(path, "w") as f:
+                            f.write(content)
+                    lines, wake = world.check()
+                    text = "\n".join(lines)
+                    self.assertTrue(wake, "his files did not hold main's prompts, and the brief said nothing")
+                    self.assertTrue("NOT CHECKED today" in text or "prompts that are not the ones on" in text, text)
+
+    def test_random_content_in_his_files_never_stops_the_check(self):
+        rng = random.Random(20261231)
+        for _ in range(400):
+            world = World()
+            for path in (world.jobs, world.routes):
+                with open(path, "w") as f:
+                    json.dump(random_thing(rng), f)
+            lines, wake = world.check()
+            self.assertIsInstance(lines, list)
+            self.assertTrue(wake)
+
+    def test_a_routes_secret_is_never_said_and_never_kept(self):
+        for saved in ((self.JOBS, self.ROUTES), ({}, {**self.ROUTES, "flux-image-news": "changed"}),
+                      (self.JOBS, {"flux-image-news": 5})):
+            world = World(latest="v999.0.0", advisories=[COVERS])
+            world.hermes(*saved)
+            with open(world.routes) as f:
+                self.assertIn(SECRET, f.read())               # it is there to be leaked
+            text = world.text()
+            self.assertNotIn(SECRET, text)
+            with open(world.state) as f:
+                self.assertNotIn(SECRET, f.read())
+        with open(world.routes, "w") as f:                     # and not through an error message either
+            f.write('{"flux-image-news": {"secret": "%s", "prompt": "x"' % SECRET)
+        self.assertNotIn(SECRET, world.text())
+
+    def test_the_state_file_holds_what_was_named(self):
+        world = World()
+        world.hermes({}, self.ROUTES)
+        world.check()
+        self.assertEqual(["daily-brief (no job or route of this name)"], world.saved()["seen_prompts"])
 
 
 if __name__ == "__main__":
