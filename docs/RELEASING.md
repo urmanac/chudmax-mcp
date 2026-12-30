@@ -80,6 +80,11 @@ follows different rules from the charts and images above:
     yet (wiring them in is a follow-up pull request), so until then merging one
     of these pull requests deploys nothing, and Renovate is configured to leave
     these images alone.
+- **Hermes's scripts and prompts (`tools/hermes/`) follow `main` as well,**
+  by another road: Hermes fetches them himself, and Flux has no part in it.
+  A merge to `main` that touches that directory is a deploy to Hermes. See
+  [tools/hermes/README.md](../tools/hermes/README.md), "Two kinds of files on
+  Hermes's volume", for what that means and for what is built of it.
 - **Promotion to `Latest` follows the cluster.** A fresh release stays a
   GitHub prerelease until the cluster runs that version (and, for the web
   image, a Flagger canary has promoted it); only then promote it as in §3.
