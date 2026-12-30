@@ -52,15 +52,19 @@ What follows from that:
   with one difference: it arrives when Hermes next fetches, not when Flux syncs.
 - **Whoever can write `main` can change what runs on Hermes's volume**, next to his keys and tokens. `main`
   does not require pull requests, and flux-retro holds a key for it
-  ([the cluster's README](../../k8s/clusters/chudmax/README.md)). Review a change here as a change to
-  something that runs.
+  ([the cluster's README](../../k8s/clusters/chudmax/README.md)). So flux-retro is in a position to
+  change what Hermes runs, which nobody set out to give it. This is known, and accepted for now
+  (2026-12-30). Review a change here as a change to something that runs.
 - **Everything here is public.** No address, name or key that is private goes into a script or a prompt;
   those stay on the volume.
 - **The tests here are the only gate.** The `hermes-scripts-test` workflow runs them on every pull request
   and on `main`. A script that is wrong on `main` is wrong in the next morning's brief.
 - **A script Hermes changed in place is not overwritten.** The job leaves it and the brief names it. For
-  his change to last it has to come to `main` by pull request, which he cannot open: he has no write
+  his change to reach `main` it has to come by pull request, which he cannot open: he has no write
   access here. His own repository is where he shows it.
+- **Following `main` is an agreement, not a lock.** Hermes can keep his own version of a script, or stop
+  the job and take nothing more from here. That is intended: it is his volume. The brief then says that
+  the volume is not in step, and that is all it does.
 - **The brief says whether the volume is in step.** `daily_brief.py` compares the scripts beside it with
   the ones on `main` and names those that differ or are absent.
 - **These files need no backup.** `main` is it.
