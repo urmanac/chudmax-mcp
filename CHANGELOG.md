@@ -23,6 +23,12 @@ promotion, and minor-release blog policy.
   York, no model called). It installs from a commit only when `hermes-scripts-test` passed on it, never overwrites or
   puts back a script that was changed or removed on the volume, and says each thing once. Nobody copies a script after
   a merge any more; a prompt is still saved by hand (`tools/hermes/README.md`, "The job: `follow_main.py`").
+- **Hermes's tool for his own repository** (`tools/hermes/brain.py`, for the private `urmanac/chudmax-brain`). It commits
+  copies of the files a list of his allows, with an explanation and with the model and the harness named, and pushes
+  them with his own key. It never copies the places where keys, tokens, the routes' secrets and the conversation
+  history are kept, stops a commit when a file holds a secret, checks again everything a push would send, forces
+  nothing, and holds the first import until the human has read it. The morning brief names what he wrote and has
+  not committed or pushed. His instructions for it are a skill (`tools/hermes/skills/chudmax-brain/SKILL.md`).
 - **The brief names a prompt on `main` that is not the one saved in Hermes** (`prompts/NAME.txt` against his job or
   route called `NAME`). Nothing installs a prompt, and one was a commit behind on 2026-12-30 with nothing to say so.
 - **Tests for `upstream_event.py`**, which had none, and recurrence tests for the job and for the routes' scripts

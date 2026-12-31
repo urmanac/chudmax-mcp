@@ -31,6 +31,10 @@ the copies on chudmax-mcp's main, where their tests run, and names those that di
 It does the same for the prompts: main's prompts/NAME.txt against the prompt saved in Hermes's job
 or route called NAME. Nothing installs a prompt, so this line is the only thing that says when one
 was changed on main and not saved in Hermes, or the other way round.
+And it asks brain.py whether what Hermes wrote himself is in his own repository
+(urmanac/chudmax-brain): files not committed, commits not pushed, a file that is refused. It names
+them when the list of them changes, and says nothing when all of it is there or he has no checkout
+yet. It reads only, and commits nothing.
 What was told once (an unreadable range, a script that differs) is told again only together with
 other news about upgrades; what failed today wakes the brief every day until it works.
 
@@ -80,6 +84,7 @@ UPSTREAM_IMAGE = "nousresearch/hermes-agent"
 MIRROR_IMAGE = "urmanac/nousresearch/hermes-agent"
 HELMRELEASE = "k8s/clusters/chudmax/apps/hermes/helmrelease.yaml"
 SCRIPTS_PATH = "tools/hermes"       # where these scripts are in DEPLOY_REPO
+OWN_REPO = "urmanac/chudmax-brain"  # what Hermes writes himself; brain.py is how
 # Hermes's own files, where he keeps his scheduled jobs and his webhook routes with their prompts.
 JOBS = os.environ.get("BRIEF_JOBS", "/opt/data/cron/jobs.json")
 ROUTES = os.environ.get("BRIEF_ROUTES", "/opt/data/webhook_subscriptions.json")
@@ -379,6 +384,33 @@ def prompt_drift():
     return out
 
 
+def own_state():
+    import brain            # here and not at the top: the brief still runs if brain.py is not there
+    return brain.state()
+
+
+def own_files():
+    """What Hermes wrote himself and his own repository does not have yet, as sentences: files not
+    committed, commits not pushed, a file that is refused. Empty when all of it is there, and
+    when he has no checkout yet. brain.py knows; this only asks it, and changes nothing."""
+    now = own_state()
+    if now is None:
+        return []
+    out = []
+    if now.get("refused"):
+        out.append("refused, and it stops every commit until it is out of the file or out of the list: "
+                   + ", ".join(f"{p} (looks like {what})" for p, what in sorted(now["refused"].items())))
+    if now.get("bad"):
+        out.append(f"the list has {len(now['bad'])} line(s) that cannot be used, which stops every commit")
+    if now.get("changes"):
+        names = [f"{p} ({how})" for p, how in now["changes"]]
+        out.append(f"not committed, {len(names)} file(s): " + ", ".join(names[:12])
+                   + (f" and {len(names) - 12} more" if len(names) > 12 else ""))
+    if now.get("unpushed"):
+        out.append(f"committed and not pushed: {now['unpushed']} commit(s)")
+    return out
+
+
 def _upgrade_check():
     try:
         state = json.load(open(STATE))
@@ -414,6 +446,7 @@ def _upgrade_check():
     hits, unjudged, skipped, checked = advisories or ([], [], [], 0)
     drift = part(f"whether these scripts are the copies on {DEPLOY_REPO} main", script_drift)
     prompts = part(f"whether Hermes's prompts are the ones on {DEPLOY_REPO} main", prompt_drift)
+    own = part("whether what Hermes wrote himself is in his own repository", own_files)
     urgent = bool(hits)
 
     dispatched = None
@@ -438,7 +471,8 @@ def _upgrade_check():
     new_prs = [n for n, *_ in review or [] if n not in seen("seen_prs")]
     new_unread = [u for u in unjudged + skipped if u not in seen("seen_unread")]
     new_drift = (bool(drift) and drift != state.get("seen_drift")
-                 or bool(prompts) and prompts != state.get("seen_prompts"))
+                 or bool(prompts) and prompts != state.get("seen_prompts")
+                 or bool(own) and own != state.get("seen_own"))
     wake = (urgent or (pending and state.get("seen_upgrade") != latest) or bool(new_prs)
             or bool(failed) or bool(new_unread) or new_drift)
 
@@ -506,6 +540,11 @@ def _upgrade_check():
                 f"- prompts that are not the ones on {DEPLOY_REPO} main ({SCRIPTS_PATH}/prompts): "
                 f"{', '.join(prompts)}. Nothing installs a prompt. Tell the human: save main's prompt "
                 "in Hermes, or bring main up to date.")
+    if own and (new_drift or lines):
+        lines += ([""] if lines else []) + [f"What Hermes wrote himself, against his own repository ({OWN_REPO}):"]
+        lines += [f"- {o}" for o in own]
+        lines.append("- tell the human what is waiting. Hermes commits and pushes it with his skill "
+                     "chudmax-brain when asked, in a conversation; this brief changes nothing.")
 
     if wake or lines:
         state["seen_upgrade"] = latest if pending else state.get("seen_upgrade")
@@ -518,6 +557,8 @@ def _upgrade_check():
             state["seen_drift"] = drift
         if prompts is not None:
             state["seen_prompts"] = prompts
+        if own is not None:
+            state["seen_own"] = own
         if os.environ.get("BRIEF_STATE") != "/dev/null":
             try:
                 with open(STATE, "w") as f:

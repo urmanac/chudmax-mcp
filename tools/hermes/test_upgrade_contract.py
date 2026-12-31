@@ -1,7 +1,7 @@
 """RECURRENCE tests: what must hold for answers nobody has seen yet.
 
 The failure of 2026-12-30 came from new data, not from a new commit: no test of known answers could have
-caught it before upstream published. So these tests do not pin answers. They state five promises and
+caught it before upstream published. So these tests do not pin answers. They state six promises and
 try to break each with answers of every wrong shape, made by hand and at random:
 
   1. A range, an advisory, a version: whatever the text is, the answer is one of three, and it is never
@@ -13,6 +13,8 @@ try to break each with answers of every wrong shape, made by hand and at random:
   4. What runs is what was tested: the brief names a script on the volume that is not main's copy.
   5. A prompt Hermes has saved that is not main's is named, whatever his own files hold, and no secret
      kept beside the prompts is ever said or kept by the brief.
+  6. What Hermes wrote himself and did not commit or push to his own repository is named, and an
+     answer about it that could not be had is never taken as "all of it is there".
 
 A new source in the script must be added to test_world.SOURCES, or the last test of promise 3 fails.
 """
@@ -430,6 +432,82 @@ class Promise5_APromptThatIsNotMainsIsNamed(unittest.TestCase):
         world.hermes({}, self.ROUTES)
         world.check()
         self.assertEqual(["daily-brief (no job or route of this name)"], world.saved()["seen_prompts"])
+
+
+def own(**outstanding):
+    """brain.py's answer, with everything committed and pushed unless said otherwise."""
+    return {"changes": [], "refused": {}, "bad": [], "left": {}, "unpushed": 0, "files": 7, "listed": True,
+            **outstanding}
+
+
+class Promise6_WhatHeWroteAndDidNotCommitIsNamed(unittest.TestCase):
+    OUTSTANDING = (
+        ({"changes": [("memories/MEMORY.md", "changed")]}, "not committed, 1 file(s): memories/MEMORY.md (changed)"),
+        ({"changes": [(f"notes/{n}.md", "new") for n in range(15)]}, "not committed, 15 file(s): notes/0.md (new)"),
+        ({"unpushed": 3}, "committed and not pushed: 3 commit(s)"),
+        ({"refused": {"memories/MEMORY.md": "a GitHub token"}}, "refused, and it stops every commit"),
+        ({"bad": ["../x"]}, "the list has 1 line(s) that cannot be used"),
+    )
+
+    def test_all_of_it_there_or_no_checkout_yet_says_nothing(self):
+        for answer in (None, own(), own(left={"skills/a.png": "not text"}, files=0)):
+            with self.subTest(answer=answer):
+                world = World()
+                world.own = answer
+                self.assertEqual(([], False), world.check())
+
+    def test_each_thing_that_waits_is_named_once_and_again_with_other_news(self):
+        for outstanding, said in self.OUTSTANDING:
+            with self.subTest(said):
+                world = World()
+                world.own = own(**outstanding)
+                lines, wake = world.check()
+                self.assertTrue(wake)
+                self.assertIn(said, "\n".join(lines))
+                self.assertIn("tell the human what is waiting", "\n".join(lines))
+                self.assertEqual(([], False), world.check())            # the next morning, nothing new
+                world.answers["release"] = {"tag_name": "v999.0.0"}       # ... and again with other news
+                self.assertIn(said, "\n".join(world.check()[0]))
+
+    def test_it_wakes_again_when_what_waits_changes(self):
+        world = World()
+        world.own = own(changes=[("memories/MEMORY.md", "changed")])
+        self.assertTrue(world.check()[1])
+        self.assertFalse(world.check()[1])
+        world.own = own(changes=[("memories/MEMORY.md", "changed"), ("memories/USER.md", "new")])
+        self.assertTrue(world.check()[1])
+        world.own = own()
+        self.assertEqual(([], False), world.check())
+        world.own = own(changes=[("memories/MEMORY.md", "changed")])      # the same again, after a clean day
+        self.assertTrue(world.check()[1])
+
+    def test_an_answer_that_could_not_be_had_is_not_fine(self):
+        for answer in (OSError("no volume"), ImportError("No module named 'brain'"), ValueError("x"),
+                       RecursionError(), KeyError("x"), "committed", 5, [], ["x"], True,
+                       {"changes": 5}, {"changes": [5]}, {"changes": ["x"]}, {"refused": [1]}, {"refused": "x"},
+                       {"changes": [("a", "new")], "refused": 5}):
+            with self.subTest(answer=answer):
+                world = World()
+                world.own = answer
+                lines, wake = world.check()
+                self.assertTrue(wake, "nothing was known about his files, and the brief said nothing")
+                self.assertIn("NOT CHECKED today, so nothing here says it is fine: whether what Hermes wrote",
+                              "\n".join(lines))
+
+    def test_no_answer_of_any_shape_stops_the_brief_or_hides_what_else_it_knows(self):
+        rng = random.Random(20261231)
+        for _ in range(300):
+            world = World(advisories=[COVERS])
+            world.own = random_thing(rng)
+            lines, wake = world.check()
+            self.assertIn("URGENT", "\n".join(lines))
+            self.assertTrue(wake)
+
+    def test_the_brief_asks_brain_py_and_nothing_else(self):
+        """The world above stands in for brain.py. This holds the brief to the real one."""
+        import brain
+        with mock.patch.object(brain, "state", return_value=own(unpushed=2)):
+            self.assertEqual(brief.own_files(), ["committed and not pushed: 2 commit(s)"])
 
 
 if __name__ == "__main__":
