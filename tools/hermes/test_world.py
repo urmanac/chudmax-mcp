@@ -67,6 +67,7 @@ class World:
                         "tags": {"tags": list(mirrored)}, "dispatch": {}, "pulls": as_given(pulls)}
         self.answers.update(other)
         self.asked = []           # the sources, in the order they were asked
+        self.own = None           # brain.py's answer about his own files; None: he has no checkout
         self.unknown = []         # addresses no source here knows: a test should find this empty
         self.folder = tempfile.mkdtemp()
         self.state = os.path.join(self.folder, "state.json")
@@ -97,7 +98,14 @@ class World:
 
     def places(self):
         """What to put in place of the brief's network and files, for mock.patch.multiple(brief, ...)."""
-        return {"http": self.http, "STATE": self.state, "JOBS": self.jobs, "ROUTES": self.routes}
+        return {"http": self.http, "STATE": self.state, "JOBS": self.jobs, "ROUTES": self.routes,
+                "own_state": self.own_state}
+
+    def own_state(self):
+        """What brain.py answers about Hermes's own files: self.own, or it raises it."""
+        if isinstance(self.own, BaseException):
+            raise self.own
+        return self.own
 
     def check(self, dispatch=False, **patches):
         """One run of the upgrade check in this world: (lines, wake). The state file is kept

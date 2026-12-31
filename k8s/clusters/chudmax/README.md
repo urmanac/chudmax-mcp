@@ -454,6 +454,24 @@ What the job installs, what it leaves alone and what it says are in
 [`tools/hermes`](../../../tools/hermes/README.md#the-job-follow_mainpy). A prompt is still saved by hand;
 the morning brief names a prompt on `main` that is not the one saved in Hermes.
 
+What Hermes writes himself goes to his own private repository, `urmanac/chudmax-brain`, with `brain.py`,
+which the job above delivers ([`tools/hermes`](../../../tools/hermes/README.md#his-tool-for-it-brainpy)).
+Three things are done once on a new volume, as the user `hermes`: a write key made in the pod
+(`ssh-keygen` into `/opt/data/brain-write/`, GitHub's host keys beside it in `known_hosts`, the public half
+added to the repository as its only deploy key, with write access); the checkout; and his skill, which
+like a prompt is saved by hand and is his from then on:
+
+```bash
+kubectl -n chudmax-releases exec deploy/hermes -c hermes -- \
+  /command/s6-setuidgid hermes sh -c 'HOME=/opt/data/home python3 /opt/data/scripts/brain.py setup'
+kubectl -n chudmax-releases exec -i deploy/hermes -c hermes -- \
+  /command/s6-setuidgid hermes sh -c 'mkdir -p /opt/data/skills/chudmax/chudmax-brain &&
+    cat > /opt/data/skills/chudmax/chudmax-brain/SKILL.md' < tools/hermes/skills/chudmax-brain/SKILL.md
+```
+
+After a lost volume, the checkout made by `setup` holds his files under `volume/`. Nothing copies them
+back by itself: which of them to put back is decided file by file.
+
 For the flux-retro layer, created by hand before or after the merge (the layer waits):
 
 | Namespace / Secret | Keys | Used by |
