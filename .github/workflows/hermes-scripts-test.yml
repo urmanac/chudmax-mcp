@@ -14,6 +14,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # The tests take a minute or two. One that hangs (a script walking the whole disk, a read that
+    # waits for ever) has to be a failure and not six hours of waiting.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
