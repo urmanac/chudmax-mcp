@@ -452,8 +452,10 @@ jobs:
 
           # The rehearsal: no line in Git carries this policy's marker yet. The
           # pull request that adds the marker replaces this with its own rule.
-          mk='"$imagepolicy": "flux-system:strata-engine-image'
-          if grep -rnF --include='*.yaml' --include='*.yml' -- "$mk" k8s/; then echo "a setter marker names strata-engine-image; this policy is not read by anything yet"; exit 1; fi
+          # Flux reads the marker as JSON, so any spacing around the colon is a
+          # marker too, and it reads a file named Kustomization as well.
+          mk='"\$imagepolicy"[[:space:]]*:[[:space:]]*"flux-system:strata-engine-image'
+          if grep -rnE --include='*.yaml' --include='*.yml' --include='Kustomization' -- "$mk" k8s/; then echo "a setter marker names strata-engine-image; this policy is not read by anything yet"; exit 1; fi
 
           yq ea -o=json -I=0 '[.] | map(select(. != null))' "$OUT/layers/infra-configs.yaml" > "$OUT/engine-policy.json"
           python3 - "$OUT/engine-policy.json" <<'EOF'
