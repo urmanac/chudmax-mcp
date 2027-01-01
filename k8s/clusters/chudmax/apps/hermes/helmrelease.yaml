@@ -122,6 +122,23 @@ spec:
       compression:
         enabled: true
         threshold_tokens: 135000
+      # The picture tool (vision_analyze) asks the same engine as the chat. Hermes gives that call 120 seconds
+      # unless this key says otherwise (v1.1.2, tools/vision_tools.py). The engine reads a picture slowly, the
+      # model then thinks, and the engine answers one request at a time, so a second picture waits for the first.
+      # Keep it under 420: Hermes gives the whole tool call 420 seconds by default
+      # (timeouts.tools.concurrent_batch), so a larger number here is never reached.
+      #
+      # extra_body goes into the request as written. reasoning_effort "none" tells the engine not to think before
+      # it describes the picture: measured on the engine, a picture's reply is then its reading time plus a few
+      # seconds, where thinking added 20 to 200 seconds. "low" did not shorten it; "minimal" thinks a little.
+      # Take the two extra_body lines out to give pictures the engine's full thinking again.
+      # It is written as extra_body, not as auxiliary.vision.reasoning_effort, because that key reaches the
+      # engine in a different shape under the lmstudio provider label.
+      auxiliary:
+        vision:
+          timeout: 400
+          extra_body:
+            reasoning_effort: none
       # Good to know
       # - Do not set auxiliary.compression.context_length. Hermes lowers threshold_tokens to it when it is smaller: 65536 made
       #   a 262144 window compact at 65K. Without it, the summariser uses model.context_length, which is right here (same model).
