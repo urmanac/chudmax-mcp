@@ -1,0 +1,168 @@
+# The inference engine as a pod: one model on the node's one graphics card.
+#
+# WHO HAS THE CARD is cluster state, not Git state. There is no `replicas` field
+# here on purpose: `kubectl scale` is the switch between this pod and an engine
+# started by hand on the host (../README.md, "The engine, and who has the card").
+#
+# The pod uses the node's own network and port 8080, the address the Service of
+# the chudmax-engine chart points at. So Hermes and the chat page keep their
+# address, whichever side serves.
+#
+# Made by hand before this is merged (../README.md, "Secrets"):
+#   Secret strata-engine-key      the key clients send, equal to the host engine's
+#   Secret strata-engine-mcp      mcp.json, the tool servers of the engine's own chat page
+#   PersistentVolume strata-engine-models   the host's model folder, read-only
+#
+# The image never updates itself. A new release is a new tag and digest here, by
+# hand. Never `kubectl rollout restart` this: delete the pod instead.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: strata-engine-data
+  namespace: chudmax-releases
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  # Settings, logs and a copy of the key: treat it like a Secret. No models.
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: strata-engine-models
+  namespace: chudmax-releases
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: strata-engine-models
+  resources:
+    requests:
+      storage: 200Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: strata-engine
+  namespace: chudmax-releases
+  labels:
+    app.kubernetes.io/name: strata-engine
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: engine
+spec:
+  # One card: the old pod must be gone before the new one starts.
+  strategy:
+    type: Recreate
+  progressDeadlineSeconds: 1800
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: strata-engine
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: strata-engine
+    spec:
+      runtimeClassName: nvidia
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The entrypoint answers TERM by stopping the engine cleanly.
+      terminationGracePeriodSeconds: 130
+      securityContext:
+        # The image runs as root; every capability is dropped below.
+        runAsUser: 0
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Nothing else keeps two engines off one card: the device plugin cannot
+        # see a host process. So wait here until the card is empty. The files are
+        # checked because the image would download a missing one.
+        - name: card-guard
+          image: &image ghcr.io/kingdonb/strata:0.2.48-mbp.rtx.1-cuda13@sha256:d35fcf8cfc8f409647266769f2b73ea3186aa4e3cea1914e6c8d009645c35566
+          command:
+            - /bin/sh
+            - -c
+            - |
+              for f in Compact Vision DMTP5; do
+                [ -r "/models/nemochonk/NemoChonk-Nano-95B-A7B-$f.strata" ] || { echo "missing model file: $f"; exit 1; }
+              done
+              said=""
+              while :; do
+                used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1)
+                case "$used" in ""|*[!0-9]*) echo "cannot read the card: '$used'"; exit 1 ;; esac
+                [ "$used" -lt 500 ] && break
+                [ -n "$said" ] || { echo "the card is in use ($used MiB): waiting until it is free"; said=1; }
+                sleep 5
+              done
+              echo "the card is free ($used MiB)"
+          # It must not request nvidia.com/gpu: a finished init container that did
+          # can get the pod rejected after a kubelet restart.
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: models, mountPath: /models, readOnly: true}
+      containers:
+        - name: engine
+          image: *image
+          ports:
+            - {name: http, containerPort: 8080, hostPort: 8080}
+          env:
+            - {name: FAMILY, value: nemochonk}
+            - {name: MODEL, value: Compact}
+            # The picture reader, the drafter and the tokenizer are found beside it.
+            - {name: MODEL_PATH, value: /models/nemochonk/NemoChonk-Nano-95B-A7B-Compact.strata}
+            - {name: CONTEXT, value: "262144"}
+            - {name: PARALLEL, value: "1"}
+            - {name: VISION, value: "on"}
+            - {name: DRAFTING, value: auto}
+            - {name: TUNE, value: skip}
+            # Only the name these settings are saved under in /data.
+            - {name: PRESET, value: chudmax}
+            - {name: API_KEY_FILE, value: /run/secrets/strata/api-key}
+          resources:
+            # No memory limit: the engine plans from the whole machine's memory.
+            # It held 37 GB on this node.
+            requests: {cpu: "1", memory: 40Gi}
+            limits: {nvidia.com/gpu: 1}
+          # Both probes ask inside the container: on the node's network an engine on
+          # the host could answer for this pod.
+          startupProbe:
+            exec: &serving
+              command: ["/bin/sh", "-c", "grep -qx serving /run/strata-phase && exec /opt/strata/healthcheck.sh"]
+            periodSeconds: 10
+            timeoutSeconds: 8
+            failureThreshold: 90
+          readinessProbe:
+            exec: *serving
+            periodSeconds: 30
+            timeoutSeconds: 8
+            failureThreshold: 3
+          # No liveness probe: the entrypoint ends the container when its server is gone.
+          securityContext: *locked
+          volumeMounts:
+            - {name: models, mountPath: /models, readOnly: true}
+            - {name: data, mountPath: /data}
+            - {name: mcp, mountPath: /data/config/strata/mcp.json, subPath: mcp.json, readOnly: true}
+            - {name: key, mountPath: /run/secrets/strata, readOnly: true}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: strata-engine-models, readOnly: true}
+        - name: data
+          persistentVolumeClaim: {claimName: strata-engine-data}
+        - name: key
+          secret: {secretName: strata-engine-key, defaultMode: 0400}
+        - name: mcp
+          secret: {secretName: strata-engine-mcp, defaultMode: 0400}
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 2Gi}

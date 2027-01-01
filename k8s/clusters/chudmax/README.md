@@ -159,7 +159,8 @@ k8s/clusters/chudmax/
 │   └── hermes-test/              # Namespace, HelmRelease hermes-test/hermes-test, egress NetworkPolicy, README.md
 ├── engine/
 │   ├── kustomization.yaml
-│   └── nvidia-device-plugin.yaml # DaemonSet kube-system/nvidia-device-plugin-daemonset: the node offers nvidia.com/gpu: 1
+│   ├── nvidia-device-plugin.yaml # DaemonSet kube-system/nvidia-device-plugin-daemonset: the node offers nvidia.com/gpu: 1
+│   └── strata-engine.yaml       # Deployment chudmax-releases/strata-engine and its two volume claims
 ├── cert-manager/                 # see "cert-manager"
 │   ├── controller/
 │   │   ├── kustomization.yaml
@@ -277,6 +278,44 @@ exception in the tree is inside it. The Flux Kustomization `podinfo/podinfo` has
 `prune: true` from the start, so a manifest deleted from the fixture's branch is deleted
 from the `podinfo` namespace.
 
+## The engine, and who has the card
+
+One card, two ways to serve: the Deployment `strata-engine` and an engine started by hand on the
+host. Both listen on the node's port 8080, so clients see no difference. Never run both.
+
+**Which side serves** is the pod count, kept in the cluster and not in Git:
+`kubectl -n chudmax-releases get deploy strata-engine`. `1/1` is the pod, `0/0` is the host or
+nobody. A change of image in Git does not change the count.
+
+**To the host:**
+
+```
+kubectl -n chudmax-releases scale deploy/strata-engine --replicas=0
+kubectl -n chudmax-releases wait --for=delete pod -l app.kubernetes.io/name=strata-engine \
+  --field-selector=status.phase!=Failed,status.phase!=Succeeded --timeout=150s
+```
+
+Then start the host engine. If it says that the port is in use, or offers another port, stop: the
+pod is still there.
+
+**To the pod:** stop the host engine, then
+
+```
+kubectl -n chudmax-releases scale deploy/strata-engine --replicas=1
+kubectl -n chudmax-releases rollout status deploy/strata-engine --timeout=20m
+```
+
+With the count at 1 and the card in use, the pod waits in its `card-guard` step and takes the card
+within seconds of it coming free. So scale to 0 before restarting an engine on the host. The guard
+runs when a pod is made, not when its container restarts.
+
+Only `kubectl scale` holds. Delete the pod to restart it; `rollout restart` is undone by Flux and
+restarts it twice. After a reboot the pod comes back by itself when the count is 1.
+
+**Made by hand before the first start:** the two Secrets below, and the PersistentVolume
+`strata-engine-models`, a read-only `hostPath` volume on the host's model folder. It stays out of Git
+because the path belongs to the machine.
+
 ## Secrets (created out of band, never in Git)
 
 No Secret manifest lives under `k8s/clusters/`; the `clusters-validate` workflow fails if
@@ -309,6 +348,8 @@ New, created by the human running the cutover (step 0a):
 | `chudmax-releases/strata-page-engine` | `STRATA_ENGINE_API_KEY` | HelmRelease `strata-page`: the engine's key; when the engine's changes, this one follows |
 | `chudmax-releases/strata-page-tools` | `mcp.json` | HelmRelease `strata-page`: the tool servers and their tokens |
 | `chudmax-releases/mecris-house` | `NEON_DB_URL` (a PostgreSQL address), `DEFAULT_USER_ID` | Deployment `mecris-house`: the database it reads, and whose readings |
+| `chudmax-releases/strata-engine-key` | `api-key` | Deployment `strata-engine`: the key clients must send, equal to the host engine's |
+| `chudmax-releases/strata-engine-mcp` | `mcp.json` | Deployment `strata-engine`: the tool servers of the engine's own chat page |
 
 For the Strata chat page, created by hand **before** its HelmRelease is merged; without them the pod
 does not start, and the `apps` layer waits for it. Nothing below prints a key:
