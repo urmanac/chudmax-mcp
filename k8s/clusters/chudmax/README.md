@@ -319,6 +319,9 @@ PersistentVolume and three Secrets. None of them is in Git, because each belongs
 holds a key. [First start](#first-start) gives them as commands, for this box or for yours. Where a
 step was not tried here, it says so.
 
+For the whole picture, drawn seven times for seven readers, see
+[the C4 map of the model service](../../../docs/model-service-c4.md).
+
 ### First start
 
 For a single-node k3s box with an NVIDIA card and Flux. Do steps 1 and 3 to 6 before the `engine`
@@ -653,7 +656,11 @@ This list is read from the manifests. It is not a record of a run with only thes
 ### Limits
 
 - No NetworkPolicy applies to the pod, in either direction, because it is on the node's network.
-  The key is the lock.
+  The key locks the API. The engine's built-in chat page, on the same port, has no sign-in: on
+  2027-01-01 it loaded without a key while the API refused one. Whoever can reach port 8080 on the
+  node can chat there, with the tool servers of `mcp.json` and Strata's own tools (install, remove,
+  start, stop). `"mcp": {"builtin_strata": false}` in `mcp.json` turns Strata's own off; there is no
+  read-only setting. Keep the port on a network you trust.
 - The engine image is not signed: no cosign signature, no attestation. It is pinned by digest, it
   is built from the release's signed feed with every package checked, and a published name is
   never replaced.
@@ -666,6 +673,8 @@ This list is read from the manifests. It is not a record of a run with only thes
 - With `Recreate` the old pod is gone before a new image is pulled. Pull the image on the node
   before a bump.
 - One `Failed` pod is left after each reboot, until somebody deletes it.
+- Prometheus does not scrape the engine for now: on 2027-01-01 its target was down with a 401,
+  though the ServiceMonitor sends the token of `monitoring/chudmax-engine-metrics-auth`.
 - Not tried: a fresh cluster with the namespace made by hand, a download of the model files by
   hand, model files that root does not own, an `mcp.json` with no servers, the command of step 6
   as written, and a reboot with the count at 0.

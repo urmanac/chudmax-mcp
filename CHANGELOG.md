@@ -26,6 +26,9 @@ promotion, and minor-release blog policy.
   to start it on a k3s box of your own (the host's NVIDIA runtime, the model files, the volume and the Secrets made by
   hand), how to watch it, what a reboot did on 2027-01-01, and its limits (`k8s/clusters/chudmax/README.md`, "The engine,
   and who has the card").
+- **A C4 map of the model service** (`docs/model-service-c4.md`): the engine pod and the chat page drawn seven times, each
+  for its own reader: context, containers, the inside of the engine pod, where each piece is written, deployment, a boot
+  step by step, and the switch of the card. The pictures are drawn from one model in `docs/c4/model-service.html`.
 - **Hermes installs his scripts from `main` himself** (`tools/hermes/follow_main.py`, his job `follow-main`, 07:45 New
   York, no model called). It installs from a commit only when `hermes-scripts-test` passed on it, never overwrites or
   puts back a script that was changed or removed on the volume, and says each thing once. Nobody copies a script after
