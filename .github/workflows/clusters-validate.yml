@@ -134,7 +134,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$OUT/ks" "$OUT/layers"
           : > "$OUT/layers.txt"
-          for f in "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml" "$ROOT/apps-test.yaml" "$ROOT/flux-retro.yaml" "$ROOT/cert-manager.yaml"; do
+          for f in "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml" "$ROOT/apps-test.yaml" "$ROOT/engine.yaml" "$ROOT/flux-retro.yaml" "$ROOT/cert-manager.yaml"; do
             while read -r name path; do
               [ -n "$name" ] || continue
               yq "select(.kind == \"Kustomization\" and .metadata.name == \"$name\")" "$f" > "$OUT/ks/$name.yaml"
@@ -148,11 +148,12 @@ jobs:
           done
           # The layer contract shared with the runbook: the seven layers of the
           # cutover, and flux-retro and the cert-manager pair beside them.
-          # Exactly these eleven (apps-test holds the test instances).
-          expected="$(printf '%s\n' apps apps-canary apps-test cert-manager cert-manager-issuers crds flux-retro infra-configs infra-controllers monitoring-configs monitoring-controllers)"
+          # Exactly these twelve (apps-test holds the test instances, engine the
+          # graphics card).
+          expected="$(printf '%s\n' apps apps-canary apps-test cert-manager cert-manager-issuers crds engine flux-retro infra-configs infra-controllers monitoring-configs monitoring-controllers)"
           got="$(sort "$OUT/layers.txt")"
           [ "$got" = "$expected" ] || { echo "layer set differs:"; diff <(echo "$expected") <(echo "$got"); exit 1; }
-          echo "the eleven layers build"
+          echo "the twelve layers build"
 
       - name: 3. the FluxInstance renders against the pinned operator's own Flux manifests
         run: |
@@ -312,7 +313,7 @@ jobs:
           # Objects that are only ever orphaned, never garbage-collected.
           ann = "kustomize.toolkit.fluxcd.io/prune"
           layers = ["crds", "infra-controllers", "monitoring-controllers", "infra-configs",
-                    "monitoring-configs", "apps", "apps-canary", "apps-test", "flux-retro",
+                    "monitoring-configs", "apps", "apps-canary", "apps-test", "engine", "flux-retro",
                     "cert-manager", "cert-manager-issuers"]
           protected = (
               [("FluxInstance", "flux-system", "flux"),
@@ -449,7 +450,7 @@ jobs:
             echo "layer $name OK: ${got:-none}"
           done
           with_pb="$(yq -N 'select(.kind == "Kustomization" and .spec.postBuild != null) | .metadata.name' \
-            "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml" "$ROOT/apps-test.yaml" "$ROOT/flux-retro.yaml")"
+            "$ROOT/crds.yaml" "$ROOT/infrastructure.yaml" "$ROOT/apps.yaml" "$ROOT/apps-test.yaml" "$ROOT/engine.yaml" "$ROOT/flux-retro.yaml")"
           [ "$with_pb" = infra-configs ] || { echo "postBuild must be on infra-configs only, found on: $with_pb"; exit 1; }
           [ "$(yq -N 'select(.kind == "Kustomization" and .metadata.name == "monitoring-configs") | .spec | has("postBuild")' "$ROOT/infrastructure.yaml")" = false ] \
             || { echo "monitoring-configs must never get a postBuild (the dashboards would be emptied)"; exit 1; }

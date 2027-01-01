@@ -105,7 +105,7 @@ after the cutover equals the version before it.
 k8s/clusters/chudmax/
 ├── README.md                     # this file: the layout and the cutover runbook
 ├── kustomization.yaml            # resources: flux-system, crds.yaml, infrastructure.yaml, apps.yaml,
-│                                 #   apps-test.yaml, flux-retro.yaml, cert-manager.yaml
+│                                 #   apps-test.yaml, engine.yaml, flux-retro.yaml, cert-manager.yaml
 ├── flux-system/
 │   ├── kustomization.yaml
 │   ├── flux-operator.yaml        # OCIRepository + HelmRelease flux-system/flux-operator (chart 0.64.1)
@@ -115,6 +115,7 @@ k8s/clusters/chudmax/
 │                                 #   infra-configs, monitoring-configs
 ├── apps.yaml                     # Flux Kustomizations apps, apps-canary
 ├── apps-test.yaml                # Flux Kustomization apps-test (test instances; nothing depends on it)
+├── engine.yaml                   # Flux Kustomization engine (the graphics card; nothing depends on it)
 ├── flux-retro.yaml               # Flux Kustomization flux-retro
 ├── cert-manager.yaml             # Flux Kustomizations cert-manager, cert-manager-issuers
 ├── crds/
@@ -156,6 +157,9 @@ k8s/clusters/chudmax/
 ├── apps-test/
 │   ├── kustomization.yaml
 │   └── hermes-test/              # Namespace, HelmRelease hermes-test/hermes-test, egress NetworkPolicy, README.md
+├── engine/
+│   ├── kustomization.yaml
+│   └── nvidia-device-plugin.yaml # DaemonSet kube-system/nvidia-device-plugin-daemonset: the node offers nvidia.com/gpu: 1
 ├── cert-manager/                 # see "cert-manager"
 │   ├── controller/
 │   │   ├── kustomization.yaml
@@ -186,16 +190,16 @@ k8s/clusters/chudmax/
         └── chart-release.yaml    # HelmRelease podinfo/podinfo-chart (runs as podinfo-deployer)
 ```
 
-Every directory under `crds/`, `infrastructure/`, `apps/`, `apps-canary/`, `apps-test/`, `flux-retro/` and `cert-manager/` builds with
+Every directory under `crds/`, `infrastructure/`, `apps/`, `apps-canary/`, `apps-test/`, `engine/`, `flux-retro/` and `cert-manager/` builds with
 `kustomize build --load-restrictor LoadRestrictionsNone <dir>`; the `clusters-validate`
 workflow runs that and the Flux builds on every pull request that touches this tree.
 
 ## Layers
 
 The operator creates the root Flux Kustomization `flux-system/flux-system`, which applies
-this directory. That applies `flux-system/` (the operator and the FluxInstance) and ten
+this directory. That applies `flux-system/` (the operator and the FluxInstance) and twelve
 layer Kustomizations, all in `flux-system`: the seven of the cutover, and `flux-retro`,
-`cert-manager` and `cert-manager-issuers` beside them.
+`cert-manager`, `cert-manager-issuers`, `apps-test` and `engine` beside them.
 
 | Kustomization | Path | dependsOn |
 |---|---|---|
@@ -206,6 +210,8 @@ layer Kustomizations, all in `flux-system`: the seven of the cutover, and `flux-
 | `monitoring-configs` | `./k8s/monitoring/configs` | `monitoring-controllers`, `infra-controllers` |
 | `apps` | `./k8s/clusters/chudmax/apps` | `infra-configs` |
 | `apps-canary` | `./k8s/clusters/chudmax/apps-canary` | `apps`, `monitoring-configs` |
+| `apps-test` | `./k8s/clusters/chudmax/apps-test` | `apps` (and nothing depends on it) |
+| `engine` | `./k8s/clusters/chudmax/engine` | `crds` (and nothing depends on it) |
 | `flux-retro` | `./k8s/clusters/chudmax/flux-retro` | — (and nothing depends on it) |
 | `cert-manager` | `./k8s/clusters/chudmax/cert-manager/controller` | — |
 | `cert-manager-issuers` | `./k8s/clusters/chudmax/cert-manager/issuers` | `cert-manager`, `infra-configs` (and nothing depends on it) |

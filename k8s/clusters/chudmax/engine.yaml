@@ -1,0 +1,34 @@
+# The engine layer: what the cluster needs to run the inference engine on the
+# node's graphics card. Today that is NVIDIA's device plugin only; the engine
+# itself still runs on the host and comes here in a later change.
+#
+# It is a layer of its own on purpose: an engine that is still loading, or a
+# plugin that fails after a driver upgrade, must not hold up `apps`, the canary
+# or the test instances. Nothing depends on this layer.
+#
+# The host needs the NVIDIA Container Toolkit, and k3s must have started after
+# it was installed: that is what makes the RuntimeClass `nvidia` work.
+# No postBuild.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: engine
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: chudmax
+    app.kubernetes.io/component: engine
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  dependsOn:
+    - name: crds
+  interval: 10m
+  retryInterval: 2m
+  # A model takes minutes to load once the engine is here.
+  timeout: 30m
+  prune: false
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./k8s/clusters/chudmax/engine
