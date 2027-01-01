@@ -13,6 +13,15 @@ stays for plain-Helm users. The placement kits under
 first went live (phases 11–18, indexed in that directory's README); the cluster
 does not read them.
 
+The cluster also runs its inference engine as a pod. The `engine` layer
+([`k8s/clusters/chudmax/engine/`](k8s/clusters/chudmax/engine/)) holds NVIDIA's
+device plugin and the Deployment `strata-engine`: one model on the node's one
+graphics card. Its image comes from a fork of Strata and is pinned by digest; it
+is not cosign-signed. The cluster README's section
+[The engine, and who has the card](k8s/clusters/chudmax/README.md#the-engine-and-who-has-the-card)
+says how to start it on a k3s box of your own, what a reboot did here, and what
+was not tried.
+
 The MCP pod is the artifact-fetcher sidecar plus the published canonical ticket
 server, and this repo ships the chart that runs both.
 

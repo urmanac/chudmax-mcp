@@ -1,6 +1,7 @@
 # The Strata chat page at https://strata.urmanac.com, on the home network only: the
-# page and its tool servers. The model runs on the engine's host, behind the Service
-# the chudmax-engine release makes. Not chudmax-web: that release is the canary's.
+# page and its tool servers. The model runs in the engine (the pod `strata-engine`, or
+# an engine on the host: whichever has the card), behind the Service the chudmax-engine
+# release makes. Not chudmax-web: that release is the canary's.
 #
 # No credential in this manifest. Three Secrets, created by hand before this is merged
 # (../../README.md, "Secrets"):

@@ -2,14 +2,15 @@
 # (chudmax-engine, named port `http`) whose only targets come from the
 # installer-supplied EndpointSlice. A ServiceMonitor selects Services by
 # LABEL, so it works over a selectorless Service: the targets are the
-# endpoints the EndpointSlice carries (the external engine host — the mock
-# engine on the docker bridge in rehearsal, the LAN host in production).
+# endpoints the EndpointSlice carries: the mock engine on the docker bridge in
+# rehearsal; on the chudmax cluster the node's own address, where the pod
+# `strata-engine` or an engine started on the host serves.
 #
 # The engine runs the same Strata server, so the same /metrics?format=prometheus
 # contract applies; its Host guard admits IP-literal hosts (verified), and an
 # EndpointSlice address IS an IP — no relabeling needed.
 #
-# API-key-protected host engines: a Strata with an API key set skips the Host
+# API-key-protected engines: a Strata with an API key set skips the Host
 # guard and requires Bearer auth instead — uncomment and point at the Secret
 # (created out-of-band, referenced by name only, never a credential here):
 #

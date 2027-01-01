@@ -1,6 +1,7 @@
-# The chudmax-engine chart: a Service and EndpointSlice that give the engine,
-# which runs outside the cluster, an in-cluster name. Exact-version pin;
-# Renovate's flux manager proposes bumps.
+# The chudmax-engine chart: a Service and EndpointSlice that give the engine
+# an in-cluster name. The engine is the pod `strata-engine` on the node's
+# network, or an engine started on the host. Exact-version pin; Renovate's
+# flux manager proposes bumps.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
