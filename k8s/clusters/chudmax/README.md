@@ -178,7 +178,7 @@ k8s/clusters/chudmax/
     ├── kustomization.yaml
     ├── namespaces.yaml           # Namespaces flux-retro, podinfo
     ├── ocirepository.yaml        # OCIRepository flux-system/flux-retro
-    ├── helmrelease.yaml          # HelmRelease flux-retro/flux-retro (route + LAN mode)
+    ├── helmrelease.yaml          # HelmRelease flux-retro/flux-retro (route + sign-in)
     ├── helmrelease-view.yaml     # Namespace and HelmRelease flux-retro-view: a read-only second instance
     ├── receiver.yaml             # Receiver flux-retro/flux-retro-images (GitHub says when a build is published)
     ├── podinfo-source.yaml       # GitRepository podinfo/chudmax-mcp-podinfo (branch flux-retro/podinfo)
@@ -1090,9 +1090,14 @@ this differs:
 [flux-retro](https://github.com/kingdonb/flux-retro) is image automation with a dashboard:
 annotate a Deployment, and it generates the `ImageRepository`, `ImagePolicy` and
 `ImageUpdateAutomation`, puts the setter marker on the right line in Git, and shows what
-runs and what is available. It is served at `http://flux-retro.chudmax` through the
-Gateway, in LAN mode: no sign-in, one shared user. The name must resolve to the node on
-the home network; nothing here is reachable from outside it.
+runs and what is available. It is served through the Gateway on the HTTPS listener
+`websecure`, at the name in `flux-retro/helmrelease.yaml`, and it has sign-in: Pocket ID, from
+flux-retro 0.2.0. Kubernetes decides what each person may see and change, so a person sees
+nothing until a RoleBinding names them or one of their groups. Plain HTTP does not serve it,
+and port 443 is not forwarded from the internet: the name must resolve to the node on the
+home network. `flux-retro/helmrelease.yaml` names the Secret and the ConfigMap that sign-in
+needs, both made by hand. Earlier it ran in LAN mode, with no sign-in and one shared user;
+`docs/flux-retro-certificate.md` says why that ended.
 
 It changes Deployments that a Flux Kustomization applies from plain manifests and, from
 0.1.0, image tags in the values of a HelmRelease that a Flux Kustomization applies. Either
@@ -1150,9 +1155,10 @@ multi-tenancy will not be turned on for this cluster. So write access to the bra
 treated as access to the cluster: it stays with the repository's writers and that one key.
 
 The same holds for `main`, more plainly: what is on `main` is the cluster. flux-retro reads
-the key that pushes `main`, and its dashboard has no sign-in, so whoever can reach
-`http://flux-retro.chudmax` on the home network can commit to `main` what the dashboard
-offers: annotations, setter markers, image tags and chart versions.
+the key that pushes `main`. Reaching the dashboard is no longer enough, because it has
+sign-in. Whoever can sign in, and whom Kubernetes lets change a workload, can commit to
+`main` what the dashboard offers for it: annotations, setter markers, image tags and chart
+versions. Such a commit is in the name of the person who signed in.
 
 ### Bringing it up
 
@@ -1170,7 +1176,8 @@ else is affected.
    ```
 
 2. **Merge** the pull request that adds the layer. The Gateway admits the `flux-retro`
-   namespace, the release installs, and `http://flux-retro.chudmax` answers. Its setup
+   namespace, the release installs, and the dashboard answers at its HTTPS name, with
+   sign-in once the Secret that `helmrelease.yaml` names exists. Its setup
    guide still finds no workload it can change: Podinfo is not there yet.
 
 3. **Cut the branch** from the merged `main`:
