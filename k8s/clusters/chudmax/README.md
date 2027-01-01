@@ -310,9 +310,11 @@ With the count at 1 and the card in use, the pod waits in its `card-guard` step 
 within seconds of it coming free. So scale to 0 before restarting an engine on the host. The guard
 runs when a pod is made, not when its container restarts.
 
-Only `kubectl scale` holds. Delete the pod to restart it; `rollout restart` is undone by Flux and
-restarts it twice. After a reboot the pod comes back by itself when the count is 1
-([After a reboot](#after-a-reboot)).
+Only `kubectl scale` holds. Checked on 2027-01-01 with the count at 0: two reconciles of this
+layer, one with nothing to change and one that wrote the Deployment, left it at 0 and started no
+pod. A count set with `edit`, `patch` or `apply` was not tried. Delete the pod to restart it;
+`rollout restart` is undone by Flux and restarts it twice. After a reboot the pod comes back by
+itself when the count is 1 ([After a reboot](#after-a-reboot)).
 
 **Made by hand before the first start:** a runtime on the host, the model files, one
 PersistentVolume and three Secrets. None of them is in Git, because each belongs to the machine or
