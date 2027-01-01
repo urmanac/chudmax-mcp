@@ -554,7 +554,10 @@ jobs:
               ("v0.2.49-mbp.rtx.1-cuda13", r10),            # the pattern is anchored at both ends
               ("0.2.49-mbp.rtx.1-cuda13.sig", r10),
               ("0.2.49-mbp.rtx.1-cuda13-debug", r10),
-              ("0.2.049-mbp.rtx.1-cuda13", r10),            # leading zeros
+              ("00.2.49-mbp.rtx.1-cuda13", r10),            # a leading zero, in each number in turn
+              ("0.02.49-mbp.rtx.1-cuda13", r10),
+              ("0.2.049-mbp.rtx.1-cuda13", r10),
+              ("0.2.48.01-mbp.rtx.1-cuda13", r10),
               ("0.2.49-mbp.rtx.01-cuda13", r10),
               ("0.2.49-mbp.rtx.0-cuda13", r10),
               ("0.2.48.1.1-mbp.rtx.1-cuda13", r10),         # five parts
