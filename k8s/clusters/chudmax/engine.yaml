@@ -1,13 +1,16 @@
 # The engine layer: what the cluster needs to run the inference engine on the
-# node's graphics card. Today that is NVIDIA's device plugin only; the engine
-# itself still runs on the host and comes here in a later change.
+# node's graphics card. That is NVIDIA's device plugin and the engine itself,
+# the Deployment `strata-engine`. Whether that pod or an engine on the host
+# serves is the pod count, kept in the cluster and not here (README.md, "The
+# engine, and who has the card").
 #
 # It is a layer of its own on purpose: an engine that is still loading, or a
 # plugin that fails after a driver upgrade, must not hold up `apps`, the canary
 # or the test instances. Nothing depends on this layer.
 #
 # The host needs the NVIDIA Container Toolkit, and k3s must have started after
-# it was installed: that is what makes the RuntimeClass `nvidia` work.
+# it was installed: that is what makes the RuntimeClass `nvidia` work
+# (README.md, "First start").
 # No postBuild.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -24,7 +27,7 @@ spec:
     - name: crds
   interval: 10m
   retryInterval: 2m
-  # A model takes minutes to load once the engine is here.
+  # A model takes minutes to load.
   timeout: 30m
   prune: false
   wait: true

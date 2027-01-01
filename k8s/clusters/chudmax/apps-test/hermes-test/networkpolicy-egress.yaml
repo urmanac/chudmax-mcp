@@ -2,9 +2,10 @@
 # so it gets DNS, the engine's port and the public web, and nothing else on the
 # home network or in the cluster.
 #
-# - The engine lives on the node, outside the cluster, and its address is kept
-#   out of this public repo. So port 8080 is open to any address. Other pods
-#   that listen on 8080 still have their own ingress rules and keys.
+# - The engine listens on the node's own address: the pod `strata-engine` uses
+#   the node's network, and so does an engine started on the host. That address
+#   is kept out of this public repo. So port 8080 is open to any address. Other
+#   pods that listen on 8080 still have their own ingress rules and keys.
 # - The list below is every public IPv4 range. It is written as what is allowed
 #   because naming the private ranges in an `except` is refused by this repo's
 #   own check for private addresses.

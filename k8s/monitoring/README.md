@@ -70,7 +70,7 @@ inventory owns the real wiring.
 | `configs/metrictemplates.yaml` | `namespace: flux-system` (assumed flagger home; templates are reachable from canaries anywhere via flagger's namespace fallback) | flagger runs elsewhere |
 | `configs/networkpolicy-allow-monitoring-scrape.yaml` (web doc) | `namespace: chudmax-releases` (the release-namespace placeholder) | the umbrella installs into another namespace |
 | `configs/networkpolicy-allow-monitoring-scrape.yaml` (traefik doc) | `namespace: flux-system` (assumed Traefik home) | Traefik runs elsewhere |
-| `configs/servicemonitor-chudmax-engine.yaml` | the commented-out `authorization` block | the host engine sets an API key (Secret created out-of-band, referenced by name only) |
+| `configs/servicemonitor-chudmax-engine.yaml` | the commented-out `authorization` block | the engine sets an API key (Secret created out-of-band, referenced by name only) |
 
 ## Phase-7 interop contract (what this module assumes of the canary install)
 

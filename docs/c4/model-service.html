@@ -1,0 +1,1973 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The model service on chudmax: a C4 map</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --paper: #fffdf8; --ink: #22201c; --muted: #6b665c; --line: #8a8478;
+    --focus: #b4532a; --focus-ink: #fff;
+    --container: #2f5d73; --container-ink: #fff;
+    --component: #5f8a9c; --component-ink: #fff;
+    --ext: #d9d4c8; --ext-ink: #22201c;
+    --person: #4a3f35; --person-ink: #fff;
+    --host: #c9822e; --host-ink: #fff;
+    --hw: #5b6b4a; --hw-ink: #fff;
+    --file: #ece7dc; --file-ink: #22201c; --hand: #f3dcc8;
+    --boundary: #8a8478; --label-bg: #fffdf8;
+    --ok: #3f7a4e; --open: #b4532a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17161a; --paper: #1f1e23; --ink: #ebe7df; --muted: #a39d92; --line: #8f897e;
+      --focus: #d0703f; --container: #3d7894; --component: #6a98ab;
+      --ext: #3a3833; --ext-ink: #ebe7df; --person: #6b5d4f;
+      --host: #d69440; --hw: #74875f; --file: #2c2b30; --file-ink: #ebe7df; --hand: #4a3a2c;
+      --boundary: #8f897e; --label-bg: #1f1e23; --ok: #6fb583; --open: #e0875a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 "IBM Plex Sans", system-ui, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 2rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .kicker { color: var(--muted); margin: 0 0 24px; max-width: 90ch; }
+  .purpose { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 20px; margin-bottom: 28px; }
+  .purpose p { margin: 0 0 12px; }
+  .card { background: var(--paper); border: 1px solid color-mix(in srgb, var(--line) 35%, transparent);
+          border-radius: 10px; padding: 18px 20px; }
+  .card h2 { font-size: 1rem; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .card ul { margin: 0; padding-left: 18px; }
+  .card li { margin-bottom: 4px; }
+  .card h2.sub { margin-top: 14px; }
+  li.ok::marker { color: var(--ok); } li.open::marker { color: var(--open); }
+  @media (max-width: 980px) { .purpose { grid-template-columns: 1fr; } }
+
+  nav.levels { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+  nav.levels button { font: inherit; font-size: .92rem; padding: 7px 14px; border-radius: 999px;
+         border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+  nav.levels button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .levelhead h3 { margin: 6px 0 2px; font-size: 1.25rem; }
+  .levelhead p { margin: 0 0 8px; color: var(--muted); max-width: 90ch; }
+  .levelhead p.aud { color: var(--ink); font-size: .92rem; margin-bottom: 12px; }
+  .levelhead p.aud b { text-transform: uppercase; letter-spacing: .06em; font-size: .8rem; color: var(--muted); margin-right: 6px; }
+  .stage { background: var(--paper); border-radius: 10px; padding: 8px;
+           border: 1px solid color-mix(in srgb, var(--line) 35%, transparent); }
+  svg.c4 { width: 100%; height: auto; display: block; }
+  svg.c4 text { font-family: "IBM Plex Sans", system-ui, sans-serif; }
+  svg.c4 .tech { font-family: "IBM Plex Mono", monospace; }
+  svg.c4 g.node.drill { cursor: zoom-in; }
+  svg.c4 g.node.drill:hover > .shape { filter: brightness(1.08); }
+  svg.c4 g.node:focus { outline: none; }
+  svg.c4 g.node:focus > .shape { stroke: var(--ink); stroke-width: 3; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 2px 0; font-size: .85rem; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px;
+         margin-right: 6px; vertical-align: -1px; background: var(--sw); }
+  .legend span.dash::before { width: 22px; height: 0; border-radius: 0; background: none;
+         border-top: 2px dashed var(--line); vertical-align: 4px; }
+  .notes { margin: 16px 0 0; }
+  .notes h4 { font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+  .notes ul { margin: 0; padding-left: 18px; max-width: 100ch; }
+  .notes li { margin-bottom: 4px; }
+  .notes code, .card code, .kicker code { font: .88em "IBM Plex Mono", monospace; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .tools button { font: inherit; font-size: .88rem; padding: 6px 12px; border-radius: 6px;
+         border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; }
+  details { margin-top: 18px; }
+  summary { cursor: pointer; font-weight: 500; }
+  textarea { width: 100%; min-height: 360px; margin-top: 10px; font: 13px/1.45 "IBM Plex Mono", monospace;
+         background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .err { color: var(--focus); font-size: .9rem; min-height: 1.2em; margin-top: 6px; }
+  footer { margin-top: 36px; color: var(--muted); font-size: .88rem; max-width: 100ch; }
+  footer a, .purpose a, .kicker a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The model service on chudmax</h1>
+  <p class="kicker">A C4 map of the Strata engine and the Strata page as they run in the k3s cluster this repository describes. Click a box marked ⤵ to zoom in. Facts read from the box and the cluster on 2027-01-01. The same map, with its words beside it, is <a href="https://github.com/urmanac/chudmax-mcp/blob/main/docs/model-service-c4.md">docs/model-service-c4.md</a> in urmanac/chudmax-mcp.</p>
+
+  <section class="purpose">
+    <div class="card">
+      <h2>What it is</h2>
+      <p><strong>One graphics card, one model, and everything in the house that wants an answer from it.</strong> Since 2027-01-01 the model server (the Strata engine) is a pod in the box's k3s cluster, beside the chat page (the Strata page), which already was one. Before that it was a program in a terminal that a person had to start.</p>
+      <p>The point of the move: after a boot the model comes back by itself. The point that did not change: the human can still take the card back and start an engine by hand, to test a release.</p>
+    </div>
+    <div class="card">
+      <h2>Rules in force</h2>
+      <ul>
+        <li>One card, one holder: the pod or an engine on the host, never both.</li>
+        <li>Who has the card is the pod count: 1 is the pod, 0 is the host or nobody. It is not in Git. Change it with <code>kubectl scale</code> only.</li>
+        <li>The image is pinned by digest and never updates itself. No tag is <code>latest</code>.</li>
+        <li>The keys, the tool lists, the node's address and the models volume are made by hand, in no repository.</li>
+        <li>A restart of the engine interrupts Hermes, the house's agent: ask first.</li>
+        <li>Only the human starts or stops an engine on the host, and runs anything as root.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Shown on 2027-01-01</h2>
+      <ul>
+        <li class="ok">Serves from the pod since 11:18 EST. Hermes answered at once, at the address he always used. The Strata page's setting did not change either; no chat through it was recorded that day.</li>
+        <li class="ok">After a reboot it served again in 3 min 4 s, with no hands.</li>
+        <li class="ok">The terminal monitor works through <code>kubectl exec</code>.</li>
+        <li class="ok">All three tool sets answered from the engine's built-in chat page: tickets, Mecris readings and Strata's own.</li>
+      </ul>
+      <h2 class="sub">Not shown yet</h2>
+      <ul>
+        <li class="open">The switch to the host and back, and the pod's start-up check (card-guard) waiting for a busy card.</li>
+        <li class="open">A reboot with the count at 0.</li>
+        <li class="open">Recovery from a dead freeze: the board's watchdog does not fire.</li>
+      </ul>
+    </div>
+  </section>
+
+  <nav class="levels" id="levels" aria-label="C4 levels"></nav>
+  <div class="levelhead"><h3 id="ltitle"></h3><p id="lblurb"></p><p class="aud" id="laud"></p></div>
+  <div class="stage"><svg class="c4" id="svg" role="img"></svg></div>
+  <div class="legend" id="legend"></div>
+  <div class="notes" id="notes"></div>
+  <div class="tools">
+    <button id="dl-svg">Download this level as SVG</button>
+    <button id="dl-json">Download the model as JSON</button>
+  </div>
+
+  <details>
+    <summary>Edit the model and draw your own</summary>
+    <p style="color:var(--muted);font-size:.92rem;margin:8px 0 0">The diagram is drawn from this JSON. Each level has <code>boundaries</code>, <code>nodes</code> (kind: person, system, ext, container, component, store, host, hw, hand, file; x, y, w, h on a 1100-wide canvas; optional <code>drill</code> to another level's id), <code>edges</code> (from, to, label, optional <code>dashed</code> and label offset <code>dx</code>, <code>dy</code>), an <code>audience</code> line, an optional <code>dashed</code> line for the key, and <code>notes</code>. Change it and press Apply. Nothing is saved anywhere but this tab.</p>
+    <textarea id="src" spellcheck="false"></textarea>
+    <div class="tools"><button id="apply">Apply</button><button id="reset">Reset</button></div>
+    <div class="err" id="err"></div>
+  </details>
+
+  <footer>Drawn after Simon Brown's C4 model: three levels of zoom (context, containers, components), each for its own readers, and four supplementary views: where it is written, a deployment diagram, and two dynamic ones. Sources: the manifests in this repository, the fork's image files, and reads of the box and the cluster on 2027-01-01. Where a box says "not tried", nobody has tried it.</footer>
+</main>
+
+<script>
+const DEFAULT_MODEL = {
+ "levels": [
+  {
+   "id": "context",
+   "tab": "1 · Context",
+   "title": "The model service: who asks it, and what it needs from outside",
+   "blurb": "The system in focus is the thing that turns a question into an answer: Strata, serving one model from the box's one card. Everything else here either asks it or feeds it.",
+   "audience": "Everybody, technical or not. It answers: what is this, who uses it, and what does it depend on? Nothing here needs Kubernetes to read.",
+   "height": 650,
+   "nodes": [
+    {
+     "id": "human",
+     "kind": "person",
+     "name": "The human",
+     "tech": "owns the box",
+     "desc": "Decides. Approves changes, switches who has the card, reboots.",
+     "x": 40,
+     "y": 30,
+     "w": 230,
+     "h": 130
+    },
+    {
+     "id": "house",
+     "kind": "person",
+     "name": "People at home",
+     "tech": "a browser, home network",
+     "desc": "Chat with the model, with a key.",
+     "x": 40,
+     "y": 250,
+     "w": 230,
+     "h": 130
+    },
+    {
+     "id": "agents",
+     "kind": "ext",
+     "name": "Coding agents",
+     "tech": "on another computer at home",
+     "desc": "Ask the model with the key. May look at the box, read-only.",
+     "x": 40,
+     "y": 470,
+     "w": 230,
+     "h": 120
+    },
+    {
+     "id": "gh",
+     "kind": "ext",
+     "name": "GitHub",
+     "tech": "urmanac/chudmax-mcp · ghcr.io",
+     "desc": "Where the setup is written down, and where the engine's program is downloaded from.",
+     "x": 420,
+     "y": 30,
+     "w": 280,
+     "h": 120
+    },
+    {
+     "id": "sys",
+     "kind": "system",
+     "name": "The model service",
+     "tech": "Strata on the box chudmax",
+     "desc": "One 16 GB card, one model: NemoChonk Nano, 256K tokens of context, reads pictures. Answers chats and API calls.",
+     "x": 420,
+     "y": 240,
+     "w": 280,
+     "h": 160,
+     "drill": "container"
+    },
+    {
+     "id": "tools",
+     "kind": "ext",
+     "name": "Tool servers",
+     "tech": "tickets · Mecris readings",
+     "desc": "Read-only tools a chat may call while it answers.",
+     "x": 420,
+     "y": 500,
+     "w": 280,
+     "h": 110
+    },
+    {
+     "id": "fork",
+     "kind": "ext",
+     "name": "Strata fork releases",
+     "tech": "kingdonb/Strata",
+     "desc": "Our signed releases of upstream Strata. The engine's program is built from one.",
+     "x": 820,
+     "y": 30,
+     "w": 240,
+     "h": 120
+    },
+    {
+     "id": "hermes",
+     "kind": "ext",
+     "name": "Hermes",
+     "tech": "our agent · same cluster",
+     "desc": "Telegram, the app, the 8am brief. Every thought of his is a call to the model.",
+     "x": 820,
+     "y": 250,
+     "w": 240,
+     "h": 130
+    },
+    {
+     "id": "hf",
+     "kind": "ext",
+     "name": "Hugging Face",
+     "tech": "model files",
+     "desc": "NemoChonk's files, fetched once onto the box's disk.",
+     "x": 820,
+     "y": 480,
+     "w": 240,
+     "h": 110
+    }
+   ],
+   "edges": [
+    {
+     "from": "human",
+     "to": "gh",
+     "label": "reviews, approves",
+     "dy": -12
+    },
+    {
+     "from": "fork",
+     "to": "gh",
+     "label": "publishes to",
+     "dy": -12
+    },
+    {
+     "from": "sys",
+     "to": "gh",
+     "label": "reads its setup, downloads its program"
+    },
+    {
+     "from": "human",
+     "to": "sys",
+     "label": "switches, reboots, watches",
+     "dx": -10,
+     "dy": -8
+    },
+    {
+     "from": "house",
+     "to": "sys",
+     "label": "chats",
+     "dy": -12
+    },
+    {
+     "from": "agents",
+     "to": "sys",
+     "label": "API calls",
+     "dx": -10,
+     "dy": 8
+    },
+    {
+     "from": "hermes",
+     "to": "sys",
+     "label": "model calls",
+     "dy": -12
+    },
+    {
+     "from": "sys",
+     "to": "tools",
+     "label": "tool calls"
+    },
+    {
+     "from": "sys",
+     "to": "hf",
+     "label": "fetched the files, once",
+     "dashed": true,
+     "dx": 20,
+     "dy": 8
+    }
+   ],
+   "notes": [
+    "Strata is an open-source program that serves large models from a small card. We run releases of our own fork, kingdonb/Strata, which follows upstream and carries a few changes of ours. \"The engine\" is Strata serving a model; \"the Strata page\" is a separate chat page in front of it.",
+    "The model is Mistral's NemoChonk Nano (95B, the Compact file, 35.5 GiB). Part of it sits on the card and the rest in ordinary memory, so it runs on a 16 GB card. Which model is served is written in the pod's manifest (FAMILY, MODEL, MODEL_PATH).",
+    "Hermes is the house's agent. He is drawn outside because he is a separate system with his own releases. He runs in the same cluster, and on 2027-01-01 each of his requests carried about 112,000 to 114,000 tokens.",
+    "Nothing outside the home network reaches the model service, the Strata page or Hermes. The router forwards one port, 80, to the gateway, and that listener admits only Flux's webhook receiver and a certificate challenge. Hermes reaches out to Telegram; Telegram does not reach in."
+   ],
+   "dashed": "happened once"
+  },
+  {
+   "id": "container",
+   "tab": "2 · Containers",
+   "title": "Two Strata pods, one card: what runs, and how a chat reaches the model",
+   "blurb": "The Strata page is the chat page and holds no card. The Strata engine is the model server and holds all of it. Everything inside the cluster that wants the model (the Strata page, Hermes) goes through one small Service that points at port 8080 on the node. Coding agents on another computer and the engine's built-in page use that port directly. Either way it does not matter whether the pod or an engine on the host is serving.",
+   "audience": "Anyone technical, inside or outside the project. It answers: what are the running parts, what is each one for, and who talks to whom?",
+   "height": 1030,
+   "boundaries": [
+    {
+     "label": "chudmax · one node · k3s v1.37.4",
+     "x": 280,
+     "y": 20,
+     "w": 800,
+     "h": 830
+    },
+    {
+     "label": "The model service: the box in focus at level 1",
+     "x": 555,
+     "y": 232,
+     "w": 510,
+     "h": 590
+    }
+   ],
+   "nodes": [
+    {
+     "id": "gh",
+     "kind": "ext",
+     "name": "GitHub + ghcr.io",
+     "tech": "urmanac/chudmax-mcp",
+     "desc": "The manifests, and the engine's image.",
+     "x": 30,
+     "y": 55,
+     "w": 210,
+     "h": 110
+    },
+    {
+     "id": "browser",
+     "kind": "person",
+     "name": "People at home",
+     "tech": "https, home network",
+     "desc": "Needs the page's key.",
+     "x": 30,
+     "y": 245,
+     "w": 210,
+     "h": 130
+    },
+    {
+     "id": "flux",
+     "kind": "ext",
+     "name": "Flux",
+     "tech": "flux-system · layer engine",
+     "desc": "Applies the manifests. Re-applies every 10 min. Never sends a pod count.",
+     "x": 310,
+     "y": 50,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "plugin",
+     "kind": "ext",
+     "name": "NVIDIA device plugin",
+     "tech": "kube-system · v0.20.2",
+     "desc": "Tells Kubernetes the node has one nvidia.com/gpu. Holds no video memory.",
+     "x": 310,
+     "y": 660,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "card",
+     "kind": "hw",
+     "name": "RTX 5060 Ti",
+     "tech": "16 GB · driver 595",
+     "desc": "One card. Whoever loads the model holds nearly all of it.",
+     "x": 570,
+     "y": 660,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "traefik",
+     "kind": "ext",
+     "name": "Traefik gateway",
+     "tech": "flux-system · host network",
+     "desc": "HTTPS names for the page and for Hermes, on the home network only.",
+     "x": 310,
+     "y": 250,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "page",
+     "kind": "container",
+     "name": "strata-page",
+     "tech": "chudmax-releases · chart",
+     "desc": "The Strata page: the chat page. No card. Adds the tools and hands the chat on.",
+     "x": 570,
+     "y": 250,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "engine",
+     "kind": "system",
+     "name": "strata-engine",
+     "tech": "Deployment · hostNetwork :8080",
+     "desc": "The model server, with the card. NemoChonk Nano, 256K, pictures.",
+     "x": 830,
+     "y": 660,
+     "w": 220,
+     "h": 130,
+     "drill": "component"
+    },
+    {
+     "id": "hermes",
+     "kind": "ext",
+     "name": "Hermes",
+     "tech": "chudmax-releases · own chart",
+     "desc": "The agent. Long prompts, tool calls, pictures.",
+     "x": 310,
+     "y": 450,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "svc",
+     "kind": "container",
+     "name": "engine pointer",
+     "tech": "chudmax-engine chart",
+     "desc": "Not a running thing: a Service with no selector and an EndpointSlice that names port 8080 on the node.",
+     "x": 570,
+     "y": 450,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "models",
+     "kind": "store",
+     "name": "Model files",
+     "tech": "host disk · mounted read-only",
+     "desc": "Model 35.5 GiB, picture reader 1.6, drafter 1.0, tokenizer.",
+     "x": 830,
+     "y": 450,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "tools",
+     "kind": "ext",
+     "name": "Tool servers",
+     "tech": "chudmax-mcp · mecris-house",
+     "desc": "Tickets (7 tools) and Mecris readings (5 tools). Read-only.",
+     "x": 570,
+     "y": 50,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "hand",
+     "kind": "hand",
+     "name": "Made by hand",
+     "tech": "in no repository",
+     "desc": "Secrets (keys, tool lists, the node's address), the models volume, and the pod count.",
+     "x": 830,
+     "y": 50,
+     "w": 220,
+     "h": 130
+    },
+    {
+     "id": "hosteng",
+     "kind": "host",
+     "name": "Engine on the host",
+     "tech": "strata launch in tmux",
+     "desc": "The other holder of the card, for testing a release. Stopped now.",
+     "x": 830,
+     "y": 250,
+     "w": 220,
+     "h": 130,
+     "drill": "switch"
+    },
+    {
+     "id": "agents",
+     "kind": "ext",
+     "x": 830,
+     "y": 900,
+     "w": 220,
+     "h": 110,
+     "name": "Coding agents",
+     "tech": "on another computer at home",
+     "desc": "Straight to port 8080 on the node, with the key. Not through the pointer."
+    }
+   ],
+   "edges": [
+    {
+     "from": "flux",
+     "to": "gh",
+     "label": "reads",
+     "dy": -12
+    },
+    {
+     "from": "browser",
+     "to": "traefik",
+     "label": "https",
+     "dy": -12
+    },
+    {
+     "from": "traefik",
+     "to": "page",
+     "label": "route",
+     "dy": -12
+    },
+    {
+     "from": "page",
+     "to": "tools",
+     "label": "calls tools"
+    },
+    {
+     "from": "page",
+     "to": "svc",
+     "label": "chats"
+    },
+    {
+     "from": "hermes",
+     "to": "svc",
+     "label": "calls",
+     "dy": -12
+    },
+    {
+     "from": "svc",
+     "to": "engine",
+     "label": ":8080 on the node"
+    },
+    {
+     "from": "svc",
+     "to": "hosteng",
+     "label": "or here",
+     "dashed": true
+    },
+    {
+     "from": "engine",
+     "to": "models",
+     "label": "reads"
+    },
+    {
+     "from": "hosteng",
+     "to": "models",
+     "label": "same files"
+    },
+    {
+     "from": "engine",
+     "to": "card",
+     "label": "holds",
+     "dy": -12
+    },
+    {
+     "from": "plugin",
+     "to": "card",
+     "label": "offers",
+     "dy": -12
+    },
+    {
+     "from": "agents",
+     "to": "engine",
+     "label": "API calls, with the key",
+     "dy": 18
+    }
+   ],
+   "notes": [
+    "\"Container\" is C4's word for a separately running thing: here, a pod or a program on the host. It is not a Docker container. The engine pointer is not a running thing either; it is drawn because every call from inside the cluster goes through it.",
+    "Three names to keep apart: strata-engine is the model server's pod; chudmax-engine is only the pointer to it, named when the engine ran outside the cluster; and the Flux layer called engine holds the pod and the device plugin.",
+    "The engine pod uses the node's own network, so it listens on the node's port 8080, where the engine on the host always listened. That is why the Strata page and Hermes were not reconfigured when the engine moved. The price: no NetworkPolicy applies to it. The key locks the API on that port; the engine's built-in chat page on the same port has no sign-in (level 3).",
+    "While nobody serves (a load, 41 s on 2027-01-01; the switch; a count of 0) nothing listens on port 8080 and a caller gets a refused connection. The Service cannot hide that: it only points.",
+    "Flux reads the repository every minute and re-applies this layer every 10 minutes. The device plugin offers the card to Kubernetes as one nvidia.com/gpu; it cannot see a program on the host using it.",
+    "The engine's built-in chat page and Hermes call the tool servers too. Only the Strata page's line is drawn.",
+    "Hermes's settings still name the model that was served before, and the engine answered him with the model it has. By its code it refuses only a name that looks like another Strata catalog id.",
+    "Also in the cluster and not drawn: the test Hermes and Prometheus's monitor, which both point at the engine pointer (Prometheus's target was down with a 401 on 2027-01-01); and cert-manager, SPIRE, Flagger with the canary of chudmax-web, flux-retro and podinfo, which do not touch the model path."
+   ],
+   "dashed": "the other place the pointer can lead, when the engine on the host serves"
+  },
+  {
+   "id": "component",
+   "tab": "3 · Inside the engine pod",
+   "title": "The strata-engine pod: what is in it, and what each part is trusted to do",
+   "blurb": "One image, used twice: once as a guard that waits for the card, once as the engine. The image is the fork's 0.2.48 release for CUDA 13, pinned by digest. It runs as root with every capability dropped.",
+   "audience": "Whoever changes the pod or has to debug it: us, and anyone copying the manifest. It answers: what are the parts of this one pod, and which part does which job?",
+   "height": 795,
+   "boundaries": [
+    {
+     "label": "Pod strata-engine and what is mounted into it · hostNetwork · nvidia runtime · 40Gi requested, no limit",
+     "x": 250,
+     "y": 20,
+     "w": 830,
+     "h": 755
+    }
+   ],
+   "nodes": [
+    {
+     "id": "kubelet",
+     "kind": "ext",
+     "name": "kubelet",
+     "tech": "k3s",
+     "desc": "Starts the guard, then the engine container. Runs the probes.",
+     "x": 20,
+     "y": 60,
+     "w": 200,
+     "h": 110
+    },
+    {
+     "id": "clients",
+     "kind": "ext",
+     "name": "Clients",
+     "tech": ":8080 on the node",
+     "desc": "strata-page, Hermes, agents, and a browser on the built-in page.",
+     "x": 20,
+     "y": 240,
+     "w": 200,
+     "h": 120
+    },
+    {
+     "id": "toolsx",
+     "kind": "ext",
+     "name": "Tool servers",
+     "tech": "MCP over HTTP",
+     "desc": "Tickets, Mecris readings.",
+     "x": 20,
+     "y": 420,
+     "w": 200,
+     "h": 110
+    },
+    {
+     "id": "human",
+     "kind": "person",
+     "name": "The human",
+     "tech": "kubectl",
+     "desc": "Makes the Secrets. Runs the monitor.",
+     "x": 20,
+     "y": 590,
+     "w": 200,
+     "h": 130
+    },
+    {
+     "id": "guard",
+     "kind": "component",
+     "name": "card-guard",
+     "tech": "init container",
+     "desc": "Checks the three model files. Waits until the card uses under 500 MiB. Runs once per pod.",
+     "x": 280,
+     "y": 50,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "entry",
+     "kind": "component",
+     "name": "entrypoint",
+     "tech": "tini · entrypoint.sh",
+     "desc": "Starts the server. Writes its phase to a file. Ends the container if the server dies. Unloads on TERM.",
+     "x": 550,
+     "y": 50,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "probe",
+     "kind": "component",
+     "name": "probes",
+     "tech": "exec · healthcheck.sh",
+     "desc": "Ready when the phase file says serving and the model list answers. Asked inside the container.",
+     "x": 820,
+     "y": 50,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "server",
+     "kind": "component",
+     "name": "Strata server",
+     "tech": "OpenAI- and Anthropic-style API",
+     "desc": "Takes requests on :8080. The API needs the key. /health and the built-in page answer without one.",
+     "x": 280,
+     "y": 235,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "eng",
+     "kind": "component",
+     "name": "NemoChonk engine package",
+     "tech": "strata-nemochonk 0.1.100",
+     "desc": "Runs the model. A small helper model, the drafter, proposes tokens ahead. Set to read pictures on the card (VISION=on).",
+     "x": 550,
+     "y": 235,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "card",
+     "kind": "hw",
+     "name": "The card",
+     "tech": "nvidia.com/gpu: 1",
+     "desc": "15,598 of 16,311 MiB in use after the reboot (nvidia-smi); 8.9 GB of that is the model. The rest of the model is pinned in RAM.",
+     "x": 820,
+     "y": 235,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "chat",
+     "kind": "component",
+     "name": "Built-in chat page",
+     "tech": "served at :8080, no sign-in",
+     "desc": "Strata's own web chat and dashboard. Its tool hub: tickets 7, Mecris 5, Strata's own 11.",
+     "x": 280,
+     "y": 415,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "monitor",
+     "kind": "component",
+     "name": "strata monitor",
+     "tech": "kubectl exec",
+     "desc": "Terminal dashboard. Takes the key from the mounted file. q detaches; the engine keeps serving.",
+     "x": 550,
+     "y": 415,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "models",
+     "kind": "store",
+     "name": "/models",
+     "tech": "hostPath volume · read-only",
+     "desc": "The host's model folder. Nothing is copied or downloaded.",
+     "x": 820,
+     "y": 415,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "secrets",
+     "kind": "hand",
+     "name": "Two Secrets",
+     "tech": "made by hand",
+     "desc": "strata-engine-key: the API key, mounted as a file. strata-engine-mcp: mcp.json, the tool list.",
+     "x": 280,
+     "y": 595,
+     "w": 214,
+     "h": 130
+    },
+    {
+     "id": "data",
+     "kind": "store",
+     "name": "/data",
+     "tech": "PVC 5Gi · local-path",
+     "desc": "Settings, launch state, logs: 192 KB. Some files are private and were not read. Treat it as a Secret.",
+     "x": 550,
+     "y": 595,
+     "w": 214,
+     "h": 130
+    }
+   ],
+   "edges": [
+    {
+     "from": "kubelet",
+     "to": "guard",
+     "label": "runs first",
+     "dy": -12
+    },
+    {
+     "from": "guard",
+     "to": "entry",
+     "label": "then",
+     "dy": -12
+    },
+    {
+     "from": "probe",
+     "to": "entry",
+     "label": "reads",
+     "dy": -12
+    },
+    {
+     "from": "entry",
+     "to": "server",
+     "label": "starts, watches",
+     "dx": -20
+    },
+    {
+     "from": "clients",
+     "to": "server",
+     "label": "API",
+     "dy": -12
+    },
+    {
+     "from": "server",
+     "to": "eng",
+     "label": "prompts",
+     "dy": -12
+    },
+    {
+     "from": "eng",
+     "to": "card",
+     "label": "loads",
+     "dy": -12
+    },
+    {
+     "from": "eng",
+     "to": "models",
+     "label": "maps the files"
+    },
+    {
+     "from": "server",
+     "to": "chat",
+     "label": "serves"
+    },
+    {
+     "from": "chat",
+     "to": "toolsx",
+     "label": "calls",
+     "dy": -12
+    },
+    {
+     "from": "monitor",
+     "to": "server",
+     "label": "telemetry",
+     "dx": 10
+    },
+    {
+     "from": "secrets",
+     "to": "chat",
+     "label": "mcp.json"
+    },
+    {
+     "from": "human",
+     "to": "secrets",
+     "label": "makes",
+     "dy": -12
+    }
+   ],
+   "notes": [
+    "Reading order: the kubelet runs the guard first and, when it exits 0, starts the entrypoint, which starts the server. Clients send API calls with the key. The probes read the entrypoint's phase file and then ask the server for its model list, with the key. Not every line is drawn: the server reads the key file from the Secret, and the server and the engine write their settings and logs to /data.",
+    "The guard is a backstop, not a lock. It runs when a pod is made, not when a container restarts, and an engine started on the host in the seconds between the guard and the load is not seen. The ordered steps of the switch are the real control.",
+    "There is no liveness probe on purpose: the entrypoint already ends the container when its server stops answering. The start-up budget is 15 minutes (90 tries, 10 s apart); a slower load is killed and starts over.",
+    "Both probes ask inside the container, and check the phase file first, because on the node's network an engine on the host could answer for the pod.",
+    "The built-in chat page has no sign-in: on 2027-01-01 the page loaded without a key while the API refused one (401). Strata's own 11 tools include install, remove, reset, start and stop, and there is no read-only setting: it is all eleven or none (\"mcp\": {\"builtin_strata\": false}). Keep the port on a network you trust.",
+    "The key is not copied onto /data. The entrypoint's code would write /data/state/api-key, but that file is not in the pod (looked on 2027-01-01, by file name only). That is why strata monitor needs the key handed to it. The tool list is mounted into /data from its Secret and holds a token for the ticket tools.",
+    "On TERM the entrypoint unloads the model and exits 0; the pod allows 130 s for it. In a trial of this image under Podman a stop took 5 s and the card went back to 2 MiB.",
+    "Measured in the pod: ready 54 to 55 s after the pod is made, about 50 tokens a second, a small picture read in 3.5 s, 44.0 GB of pod memory with page cache. Whether the pod reads pictures on the card was not read from its launch line; in the trial under Podman the same setting did."
+   ]
+  },
+  {
+   "id": "code",
+   "tab": "Where it is written",
+   "title": "Which repository holds which piece, and what is in none",
+   "blurb": "C4's fourth level zooms into one component's code and is optional; for YAML and shell it would repeat the files. This is a supplementary map instead: which public repository holds which piece, and the part that is in no repository, which is the part to remember when the box is rebuilt.",
+   "audience": "Whoever has to change it or rebuild it. It answers: where do I look, and what would I have to make again by hand?",
+   "height": 790,
+   "boundaries": [
+    {
+     "label": "This repository · k8s/clusters/chudmax/ · what Flux applies",
+     "x": 20,
+     "y": 20,
+     "w": 520,
+     "h": 350
+    },
+    {
+     "label": "kingdonb/Strata · public fork · what builds the image",
+     "x": 560,
+     "y": 20,
+     "w": 520,
+     "h": 350
+    },
+    {
+     "label": "Around it · charts, checks, upstream",
+     "x": 20,
+     "y": 390,
+     "w": 520,
+     "h": 380
+    },
+    {
+     "label": "In no repository · made by hand",
+     "x": 560,
+     "y": 390,
+     "w": 520,
+     "h": 380
+    }
+   ],
+   "nodes": [
+    {
+     "id": "layer",
+     "kind": "file",
+     "name": "engine.yaml",
+     "tech": "Flux Kustomization",
+     "desc": "The layer: 10 min interval, 30 min timeout, no prune.",
+     "x": 35,
+     "y": 40,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "deploy",
+     "kind": "system",
+     "name": "engine/strata-engine.yaml",
+     "tech": "Deployment + 2 claims",
+     "desc": "The pod. No replicas field.",
+     "x": 285,
+     "y": 40,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "plugin",
+     "kind": "file",
+     "name": "engine/nvidia-device-plugin.yaml",
+     "tech": "DaemonSet",
+     "desc": "Upstream v0.20.2, five small changes.",
+     "x": 35,
+     "y": 140,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "readme",
+     "kind": "file",
+     "name": "README.md",
+     "tech": "who has the card",
+     "desc": "The switch, the Secrets table.",
+     "x": 285,
+     "y": 140,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "pointer",
+     "kind": "file",
+     "name": "apps/chudmax-engine/",
+     "tech": "HelmRelease",
+     "desc": "The Service that points at :8080. Its chart: urmanac/chudmax-engine.",
+     "x": 35,
+     "y": 240,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "pagehr",
+     "kind": "file",
+     "name": "apps/strata-page/",
+     "tech": "HelmRelease",
+     "desc": "The Strata page and its route. Its chart: k8s/chart/strata-page.",
+     "x": 285,
+     "y": 240,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "wf",
+     "kind": "file",
+     "name": "workflows/fork-image.yml",
+     "tech": "run by hand",
+     "desc": "Builds, checks, pushes. Refuses a name that exists.",
+     "x": 575,
+     "y": 40,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "dockerfile",
+     "kind": "file",
+     "name": "tools/fork/image/",
+     "tech": "Dockerfile, selfcheck",
+     "desc": "From the release's signed feed. Nothing is compiled.",
+     "x": 825,
+     "y": 40,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "entrysh",
+     "kind": "file",
+     "name": "tools/docker/entrypoint.sh",
+     "tech": "upstream's",
+     "desc": "Settings from the environment, the phase file, TERM.",
+     "x": 575,
+     "y": 140,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "health",
+     "kind": "file",
+     "name": "tools/docker/healthcheck.sh",
+     "tech": "upstream's",
+     "desc": "Asks for the model list with the key.",
+     "x": 825,
+     "y": 140,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "forkdoc",
+     "kind": "file",
+     "name": "docs/FORK_IMAGE.md",
+     "tech": "to be updated",
+     "desc": "How the image is built. Written before the first push.",
+     "x": 575,
+     "y": 240,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "mcppy",
+     "kind": "file",
+     "name": "terminal/serve/mcp.py",
+     "tech": "the tool hub",
+     "desc": "No read-only setting for Strata's own tools: on or off.",
+     "x": 825,
+     "y": 240,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "skey",
+     "kind": "hand",
+     "name": "Engine Secrets",
+     "tech": "strata-engine-key, -mcp",
+     "desc": "The API key, equal to the host engine's, and the tool list.",
+     "x": 575,
+     "y": 410,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "smcp",
+     "kind": "hand",
+     "name": "Pointer and page Secrets",
+     "tech": "four more, by hand",
+     "desc": "The node's address. The page's own key, the engine's key, its tools.",
+     "x": 825,
+     "y": 410,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "pv",
+     "kind": "hand",
+     "name": "PV strata-engine-models",
+     "tech": "hostPath, Retain",
+     "desc": "Points at the host's model folder.",
+     "x": 575,
+     "y": 510,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "count",
+     "kind": "hand",
+     "name": "The pod count",
+     "tech": "kubectl scale",
+     "desc": "1 the pod serves, 0 the host or nobody.",
+     "x": 825,
+     "y": 510,
+     "w": 240,
+     "h": 88,
+     "drill": "switch"
+    },
+    {
+     "id": "hostsetup",
+     "kind": "host",
+     "name": "Host setup",
+     "tech": "root, once",
+     "desc": "Toolkit 1.20.3 held, and the k3s boot-order file.",
+     "x": 575,
+     "y": 610,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "files",
+     "kind": "host",
+     "name": "Model files",
+     "tech": "NemoChonk's folder, 65 GB",
+     "desc": "The pod reads 41 GB of it. Fetched by strata launch on the host.",
+     "x": 825,
+     "y": 610,
+     "w": 240,
+     "h": 88
+    },
+    {
+     "id": "chartrepo",
+     "kind": "file",
+     "x": 35,
+     "y": 410,
+     "w": 240,
+     "h": 88,
+     "name": "urmanac/chudmax-engine",
+     "tech": "chart repository",
+     "desc": "The pointer's chart: a Service and an EndpointSlice."
+    },
+    {
+     "id": "pagechart",
+     "kind": "file",
+     "x": 285,
+     "y": 410,
+     "w": 240,
+     "h": 88,
+     "name": "k8s/chart/strata-page",
+     "tech": "chart, this repository",
+     "desc": "The Strata page's chart."
+    },
+    {
+     "id": "ci",
+     "kind": "file",
+     "x": 35,
+     "y": 510,
+     "w": 240,
+     "h": 88,
+     "name": "clusters-validate.yml",
+     "tech": "CI",
+     "desc": "Fails the build if strata-engine gains a replicas field."
+    },
+    {
+     "id": "firststart",
+     "kind": "file",
+     "x": 285,
+     "y": 510,
+     "w": 240,
+     "h": 88,
+     "name": "README.md, First start",
+     "tech": "k8s/clusters/chudmax/",
+     "desc": "The host setup and the hand-made objects, as commands."
+    },
+    {
+     "id": "upstream",
+     "kind": "file",
+     "x": 35,
+     "y": 610,
+     "w": 240,
+     "h": 88,
+     "name": "Upstream Strata",
+     "tech": "the repository the fork follows",
+     "desc": "Where Strata comes from."
+    },
+    {
+     "id": "thismap",
+     "kind": "file",
+     "x": 285,
+     "y": 610,
+     "w": 240,
+     "h": 88,
+     "name": "docs/model-service-c4.md",
+     "tech": "this map",
+     "desc": "The seven views, with their words."
+    }
+   ],
+   "edges": [],
+   "notes": [
+    "How a new release arrives: the fork's workflow builds and pushes an image, and its tag and digest go into engine/strata-engine.yaml by pull request. strata update on the host does not change the pod.",
+    "The host setup is done once, as root: the NVIDIA Container Toolkit (pinned at 1.20.3) and a systemd drop-in that starts k3s after the toolkit has described the card. The commands are in the README's First start.",
+    "A rebuilt box needs the right-hand bottom quarter. Before the engine layer can start: the two engine Secrets, the volume, the model files and the host setup. Before the apps layer can: the pointer's Secret and the page's three. The README's First start and its Secrets section give them as commands.",
+    "The image is not signed. It is pinned by digest and built from the release's signed package feed. Publishing it is not a promise to keep publishing images.",
+    "urmanac/chudmax-mcp is this repository. The pod called chudmax-mcp is something else: the ticket-tools server."
+   ]
+  },
+  {
+   "id": "deployment",
+   "tab": "Deployment",
+   "title": "Where it all runs: one box, three ways of running things",
+   "blurb": "A C4 deployment diagram maps the running parts onto real machines. Here there is one machine. k3s runs the pods, Podman runs other services of the house, and the host itself keeps the driver and the stopped hand-started engine.",
+   "audience": "Whoever operates the box. It answers: what runs where, what starts it, and what shares the machine with the model?",
+   "height": 740,
+   "boundaries": [
+    {
+     "label": "chudmax · i5-10400 · 76 GB RAM · RTX 5060 Ti 16 GB · Ubuntu 26.04 · kernel 7.0",
+     "x": 20,
+     "y": 20,
+     "w": 1060,
+     "h": 700
+    },
+    {
+     "label": "k3s v1.37.4 · systemd · starts after the toolkit's device file",
+     "x": 40,
+     "y": 40,
+     "w": 660,
+     "h": 590
+    },
+    {
+     "label": "Podman · user services",
+     "x": 720,
+     "y": 40,
+     "w": 340,
+     "h": 180
+    },
+    {
+     "label": "The host itself",
+     "x": 720,
+     "y": 240,
+     "w": 340,
+     "h": 440
+    }
+   ],
+   "nodes": [
+    {
+     "id": "engine",
+     "kind": "system",
+     "name": "strata-engine",
+     "tech": "chudmax-releases",
+     "desc": "Host network, :8080. The card. 40Gi requested.",
+     "x": 490,
+     "y": 465,
+     "w": 195,
+     "h": 118,
+     "drill": "component"
+    },
+    {
+     "id": "page",
+     "kind": "container",
+     "name": "strata-page",
+     "tech": "chudmax-releases",
+     "desc": "The Strata page, behind the gateway.",
+     "x": 60,
+     "y": 60,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "hermes",
+     "kind": "ext",
+     "name": "hermes",
+     "tech": "chudmax-releases",
+     "desc": "The agent. A 2Gi volume of his own.",
+     "x": 275,
+     "y": 60,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "mcp",
+     "kind": "ext",
+     "name": "chudmax-mcp",
+     "tech": "chudmax-releases",
+     "desc": "Ticket tools. Flux brings it the tickets.",
+     "x": 60,
+     "y": 195,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "mecris",
+     "kind": "ext",
+     "name": "mecris-house",
+     "tech": "chudmax-releases",
+     "desc": "Mecris readings. ClusterIP only.",
+     "x": 275,
+     "y": 195,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "web",
+     "kind": "ext",
+     "name": "chudmax-web",
+     "tech": "chudmax-releases",
+     "desc": "Canary rehearsal on a mock engine.",
+     "x": 490,
+     "y": 195,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "flux",
+     "kind": "ext",
+     "name": "Flux",
+     "tech": "flux-system",
+     "desc": "Operator and controllers, Flagger.",
+     "x": 60,
+     "y": 330,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "traefik",
+     "kind": "ext",
+     "name": "Traefik",
+     "tech": "flux-system",
+     "desc": "The gateway, on the host network.",
+     "x": 275,
+     "y": 330,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "plugin",
+     "kind": "ext",
+     "name": "device plugin",
+     "tech": "kube-system",
+     "desc": "Announces the card.",
+     "x": 490,
+     "y": 330,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "mon",
+     "kind": "ext",
+     "name": "Prometheus",
+     "tech": "monitoring",
+     "desc": "Set to scrape the engine. The target is down with a 401 for now.",
+     "x": 60,
+     "y": 465,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "certs",
+     "kind": "ext",
+     "name": "cert-manager, SPIRE",
+     "tech": "their namespaces",
+     "desc": "Certificates, pod identity.",
+     "x": 275,
+     "y": 465,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "test",
+     "kind": "ext",
+     "name": "hermes-test",
+     "tech": "hermes-test",
+     "desc": "A second Hermes for tests.",
+     "x": 490,
+     "y": 60,
+     "w": 195,
+     "h": 118
+    },
+    {
+     "id": "driver",
+     "kind": "hw",
+     "name": "NVIDIA driver and toolkit",
+     "tech": "595.112.13 · 1.20.3, held",
+     "desc": "Both are pinned at these versions.",
+     "x": 735,
+     "y": 398,
+     "w": 310,
+     "h": 105
+    },
+    {
+     "id": "hosteng",
+     "kind": "host",
+     "name": "Engine on the host",
+     "tech": "strata launch, tmux",
+     "desc": "Stopped. The human's to start, after scaling the pod to 0.",
+     "x": 735,
+     "y": 260,
+     "w": 310,
+     "h": 105,
+     "drill": "switch"
+    },
+    {
+     "id": "disk",
+     "kind": "store",
+     "name": "Disk",
+     "tech": "915 GB · 188 GB free at 12:26",
+     "desc": "NemoChonk's folder 65 GB, the pod's /data, Podman images.",
+     "x": 735,
+     "y": 536,
+     "w": 310,
+     "h": 105
+    },
+    {
+     "id": "others",
+     "kind": "host",
+     "x": 735,
+     "y": 60,
+     "w": 310,
+     "h": 118,
+     "name": "Other services",
+     "tech": "Podman",
+     "desc": "Not part of this."
+    }
+   ],
+   "edges": [
+    {
+     "from": "engine",
+     "to": "driver",
+     "label": "card",
+     "dy": -12
+    },
+    {
+     "from": "engine",
+     "to": "disk",
+     "label": "files",
+     "dy": -12
+    },
+    {
+     "from": "hosteng",
+     "to": "driver",
+     "label": "or this one",
+     "dashed": true,
+     "dx": 60
+    }
+   ],
+   "notes": [
+    "Colour shows what belongs to the model service: the engine pod, the Strata page, and the engine on the host. The grey pods share the cluster with it.",
+    "The pods and the other services came back by themselves after the reboot of 2027-01-01. An engine started by hand on the host would not have: that was the reason for the move.",
+    "What ties the engine pod to this machine: the card, reached through the nvidia runtime, and the disk, where it reads the model files from a hostPath volume and writes /data.",
+    "Nothing resets this box when it freezes dead. The board's watchdog arms and never counts down. A lock-up the kernel can see is now set to panic and reboot; no crash was tried.",
+    "Two pods use the host's network, the engine and Traefik, so NetworkPolicies do not hold them back. The key locks the engine's API; its built-in chat page has no sign-in. The Strata page has its own key.",
+    "The only copy of several things is on this disk: Hermes's volume (except what he pushes to his own repository), the hand-made Secrets, the engine's settings on the host, and the data of the other services on this box. The models can be downloaded again."
+   ],
+   "dashed": "the other holder of the card, stopped now"
+  },
+  {
+   "id": "boot",
+   "tab": "Dynamic · a boot",
+   "title": "What happens at a boot: the reboot of 2027-01-01, step by step",
+   "blurb": "A timeline in the spirit of a C4 dynamic diagram: each box is a step, coloured by the part that acts in it. This is the run that proved the move: the box went down at 11:45:45 and the pod was ready again at 11:48:49, with nobody touching it.",
+   "audience": "Whoever is woken when the model does not answer. It answers: in what order does it come back, how long should each step take, and where can it stop?",
+   "height": 660,
+   "nodes": [
+    {
+     "id": "b1",
+     "kind": "host",
+     "name": "1. The box boots",
+     "tech": "11:47:28",
+     "desc": "Down since 11:45:45. Answers ping again at 11:47:42.",
+     "x": 40,
+     "y": 40,
+     "w": 225,
+     "h": 130
+    },
+    {
+     "id": "b2",
+     "kind": "hw",
+     "name": "2. NVIDIA's toolkit",
+     "tech": "11:47:34",
+     "desc": "Writes the file that tells containers where the card is. It lives in memory, so it is written at every boot.",
+     "x": 305,
+     "y": 40,
+     "w": 225,
+     "h": 130
+    },
+    {
+     "id": "b3",
+     "kind": "container",
+     "name": "3. k3s is up",
+     "tech": "active 11:47:48",
+     "desc": "Ordered after that file by a small systemd drop-in. Finds the NVIDIA runtime.",
+     "x": 570,
+     "y": 40,
+     "w": 225,
+     "h": 130
+    },
+    {
+     "id": "b4",
+     "kind": "container",
+     "name": "4. The old pod",
+     "tech": "rejected",
+     "desc": "Probably tried before the device plugin had announced the card. Refused for good.",
+     "x": 835,
+     "y": 40,
+     "w": 225,
+     "h": 130
+    },
+    {
+     "id": "b5",
+     "kind": "container",
+     "name": "5. The Deployment",
+     "tech": "11:47:54",
+     "desc": "Sees 0 pods of 1 and makes a new one.",
+     "x": 835,
+     "y": 260,
+     "w": 225,
+     "h": 130
+    },
+    {
+     "id": "b6",
+     "kind": "component",
+     "name": "6. card-guard",
+     "tech": "11:47:59",
+     "desc": "Finds the files and the card free, 2 MiB in use.",
+     "x": 570,
+     "y": 260,
+     "w": 225,
+     "h": 130
+    },
+    {
+     "id": "b7",
+     "kind": "component",
+     "name": "7. The engine loads",
+     "tech": "from 11:48:02",
+     "desc": "The model onto the card and into RAM.",
+     "x": 305,
+     "y": 260,
+     "w": 225,
+     "h": 130
+    },
+    {
+     "id": "b8",
+     "kind": "system",
+     "name": "8. Ready",
+     "tech": "11:48:49",
+     "desc": "/health answered at 11:48:43. 3 min 4 s after the box went down, 81 s after the boot began.",
+     "x": 40,
+     "y": 260,
+     "w": 225,
+     "h": 130
+    },
+    {
+     "id": "dead",
+     "kind": "file",
+     "name": "A dead pod stays",
+     "tech": "one per reboot",
+     "desc": "The old pod of step 4. Shown as Unknown until deleted. It interrupted nothing here.",
+     "x": 835,
+     "y": 480,
+     "w": 225,
+     "h": 120
+    },
+    {
+     "id": "zero",
+     "kind": "file",
+     "name": "If the count is 0",
+     "tech": "not tried",
+     "desc": "Step 5 makes nothing. Nobody serves until someone scales to 1 or starts the host engine.",
+     "x": 570,
+     "y": 480,
+     "w": 225,
+     "h": 120
+    },
+    {
+     "id": "slow",
+     "kind": "file",
+     "name": "If the load is slow",
+     "tech": "15 min budget",
+     "desc": "A load that takes longer is killed and starts over.",
+     "x": 305,
+     "y": 480,
+     "w": 225,
+     "h": 120
+    },
+    {
+     "id": "freeze",
+     "kind": "host",
+     "name": "If it freezes instead",
+     "tech": "no rescue",
+     "desc": "A dead freeze never reaches step 1. Someone cuts the power.",
+     "x": 40,
+     "y": 480,
+     "w": 225,
+     "h": 120
+    }
+   ],
+   "edges": [
+    {
+     "from": "b1",
+     "to": "b2",
+     "label": "6 s",
+     "dy": -12
+    },
+    {
+     "from": "b2",
+     "to": "b3",
+     "label": "14 s",
+     "dy": -12
+    },
+    {
+     "from": "b3",
+     "to": "b4",
+     "label": "tries",
+     "dy": -12
+    },
+    {
+     "from": "b4",
+     "to": "b5",
+     "label": "replaced after 6 s"
+    },
+    {
+     "from": "b5",
+     "to": "b6",
+     "label": "5 s",
+     "dy": -12
+    },
+    {
+     "from": "b6",
+     "to": "b7",
+     "label": "3 s",
+     "dy": -12
+    },
+    {
+     "from": "b7",
+     "to": "b8",
+     "label": "47 s",
+     "dy": -12
+    }
+   ],
+   "notes": [
+    "Why the old pod was rejected is our reading, not proven: the message was \"no healthy devices present\", and the timing fits the kubelet asking before the plugin had registered the card.",
+    "The bottom row is what could go differently. The dead pod was seen at this boot. A dead freeze that needed the power cut was seen on 2026-12-31. The count at 0 and the slow load are expectations from reading the manifests.",
+    "To clean up after a boot: kubectl -n chudmax-releases delete pod <the dead one>."
+   ]
+  },
+  {
+   "id": "switch",
+   "tab": "Dynamic · the card switch",
+   "title": "Whose turn is it: handing the card to the host and back",
+   "blurb": "The host workflow stays: a new Strata release is still tried by hand, with strata update and strata launch. The switch is six steps in a fixed order. It is written down and has not been rehearsed with the pod yet.",
+   "audience": "The human, before testing a release, and any agent asked to help. It answers: what must happen in which order, and what goes wrong if it does not?",
+   "height": 660,
+   "nodes": [
+    {
+     "id": "flux",
+     "kind": "container",
+     "name": "Flux",
+     "tech": "every 10 min",
+     "desc": "Re-applies the manifest, which has no replicas field.",
+     "x": 40,
+     "y": 40,
+     "w": 210,
+     "h": 120
+    },
+    {
+     "id": "human",
+     "kind": "person",
+     "name": "The human",
+     "tech": "kubectl, tmux",
+     "desc": "The only one who switches.",
+     "x": 40,
+     "y": 260,
+     "w": 210,
+     "h": 130
+    },
+    {
+     "id": "deploy",
+     "kind": "container",
+     "name": "Deployment",
+     "tech": "strata-engine",
+     "desc": "The count is the switch. Set it with kubectl scale: Flux left that alone in our check. A count set by edit or patch is expected to go back to 1.",
+     "x": 340,
+     "y": 40,
+     "w": 240,
+     "h": 130
+    },
+    {
+     "id": "pod",
+     "kind": "system",
+     "name": "The engine pod",
+     "tech": "count 1",
+     "desc": "On TERM it unloads and exits; 130 s allowed. A new pod first waits in its guard until the card is free.",
+     "x": 760,
+     "y": 40,
+     "w": 260,
+     "h": 130,
+     "drill": "component"
+    },
+    {
+     "id": "card",
+     "kind": "hw",
+     "name": "The card",
+     "tech": "2 MiB when free",
+     "desc": "One holder at a time.",
+     "x": 800,
+     "y": 270,
+     "w": 180,
+     "h": 110
+    },
+    {
+     "id": "hosteng",
+     "kind": "host",
+     "name": "Engine on the host",
+     "tech": "count 0",
+     "desc": "strata launch in tmux. The same port 8080, so no client changes.",
+     "x": 340,
+     "y": 480,
+     "w": 240,
+     "h": 130
+    },
+    {
+     "id": "rules",
+     "kind": "file",
+     "name": "The three rules",
+     "tech": "README",
+     "desc": "Never both. Scale to 0 before a host start. Delete the pod to restart it, never rollout restart.",
+     "x": 760,
+     "y": 480,
+     "w": 260,
+     "h": 130
+    }
+   ],
+   "edges": [
+    {
+     "from": "flux",
+     "to": "deploy",
+     "label": "re-applies",
+     "dy": -12
+    },
+    {
+     "from": "human",
+     "to": "deploy",
+     "label": "1. scale to 0 · 5. scale to 1",
+     "dx": -14,
+     "dy": -4
+    },
+    {
+     "from": "deploy",
+     "to": "pod",
+     "label": "2. ends the pod · 6. new pod",
+     "dy": -12
+    },
+    {
+     "from": "pod",
+     "to": "card",
+     "label": "holds",
+     "dx": 26
+    },
+    {
+     "from": "hosteng",
+     "to": "card",
+     "label": "holds",
+     "dy": -10
+    },
+    {
+     "from": "human",
+     "to": "hosteng",
+     "label": "3. start · 4. stop",
+     "dx": -14,
+     "dy": 6
+    }
+   ],
+   "notes": [
+    "To the host: 1. kubectl -n chudmax-releases scale deploy/strata-engine --replicas=0. 2. The Deployment ends the pod: wait until it is gone (kubectl -n chudmax-releases wait --for=delete pod -l app.kubernetes.io/name=strata-engine --field-selector=status.phase!=Failed,status.phase!=Succeeded --timeout=150s) and nvidia-smi shows 2 MiB. 3. strata launch in tmux. If it says the port is in use, or offers another port, stop: the pod is still there.",
+    "Back to the pod: 4. stop the engine on the host, 5. scale --replicas=1, 6. the new pod's guard finds the card free and the engine loads.",
+    "The trap: with the count still at 1, stopping and restarting an engine on the host loses the card to the pod within seconds. Hence step 1 before step 3.",
+    "The other trap: a count left at 0 stays 0, through a reboot too, and then Hermes has no model. Flux will not fix it. That is deliberate: a test session on the host is never interrupted.",
+    "Between the two holders nobody serves, and callers get a refused connection. A restart of either engine interrupts Hermes, so ask first.",
+    "Not tried yet: all of it. The guard has only ever been seen finding the card free."
+   ]
+  }
+ ]
+};
+
+const STYLE = {
+  person:    { fill: "--person",    ink: "--person-ink",    label: "Person" },
+  system:    { fill: "--focus",     ink: "--focus-ink",     label: "In focus" },
+  ext:       { fill: "--ext",       ink: "--ext-ink",       label: "Outside this system" },
+  container: { fill: "--container", ink: "--container-ink", label: "Running part" },
+  component: { fill: "--component", ink: "--component-ink", label: "Component" },
+  store:     { fill: "--container", ink: "--container-ink", label: "Data store" },
+  host:      { fill: "--host",      ink: "--host-ink",      label: "On the host, outside Kubernetes" },
+  hw:        { fill: "--hw",        ink: "--hw-ink",        label: "Hardware and its driver" },
+  hand:      { fill: "--hand",      ink: "--file-ink",      label: "Made by hand, in no repository" },
+  file:      { fill: "--file",      ink: "--file-ink",      label: "A file, or a note" }
+};
+
+let model = structuredClone(DEFAULT_MODEL);
+let current = 0;
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function wrap(text, width, px) {
+  const max = Math.max(8, Math.floor(width / (px * 0.52)));
+  const words = String(text || "").split(/\s+/).filter(Boolean);
+  const lines = []; let line = "";
+  for (const w of words) {
+    if ((line + " " + w).trim().length > max) { if (line) lines.push(line); line = w; }
+    else line = (line + " " + w).trim();
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// Where the segment from the box centre toward (tx, ty) leaves the box.
+function clip(n, tx, ty) {
+  const cx = n.x + n.w / 2, cy = n.y + n.h / 2, dx = tx - cx, dy = ty - cy;
+  if (!dx && !dy) return [cx, cy];
+  const s = Math.min(Math.abs((n.w / 2 + 4) / (dx || 1e-9)), Math.abs((n.h / 2 + 4) / (dy || 1e-9)));
+  return [cx + dx * s, cy + dy * s];
+}
+
+function drawNode(svg, n) {
+  const st = STYLE[n.kind] || STYLE.ext;
+  const fill = `var(${st.fill})`, ink = `var(${st.ink})`;
+  const g = el("g", { class: "node" + (n.drill ? " drill" : ""), tabindex: n.drill ? 0 : -1 }, svg);
+  const title = el("title", {}, g); title.textContent = n.name + (n.desc ? ": " + n.desc : "");
+  let top = n.y;
+  if (n.kind === "person") {
+    el("circle", { class: "shape", cx: n.x + n.w / 2, cy: n.y + 18, r: 18, fill }, g);
+    el("rect", { class: "shape", x: n.x, y: n.y + 30, width: n.w, height: n.h - 30, rx: 22, fill }, g);
+    top = n.y + 30;
+  } else if (n.kind === "store") {
+    el("rect", { class: "shape", x: n.x, y: n.y, width: n.w, height: n.h, rx: 10, fill }, g);
+    el("ellipse", { cx: n.x + n.w / 2, cy: n.y + 10, rx: n.w / 2 - 2, ry: 8, fill: "none", stroke: ink, "stroke-opacity": .45 }, g);
+    top = n.y + 8;
+  } else {
+    const flat = n.kind === "file" || n.kind === "hand";
+    el("rect", { class: "shape", x: n.x, y: n.y, width: n.w, height: n.h, rx: flat ? 4 : 10, fill,
+      stroke: flat ? "var(--line)" : "none", "stroke-opacity": n.kind === "hand" ? .95 : .5,
+      "stroke-width": n.kind === "hand" ? 1.8 : 1, "stroke-dasharray": n.kind === "hand" ? "5 4" : "none" }, g);
+  }
+  const cx = n.x + n.w / 2; let y = top + 22;
+  const nameSize = n.name.length * 9.2 > n.w - 14 ? 12.5 : 15;
+  const name = el("text", { x: cx, y, "text-anchor": "middle", fill: ink, "font-size": nameSize, "font-weight": 600 }, g);
+  name.textContent = n.name + (n.drill ? "  ⤵" : "");
+  if (n.tech) {
+    y += 16;
+    const t = el("text", { x: cx, y, "text-anchor": "middle", fill: ink, "font-size": 10.5, class: "tech", opacity: .82 }, g);
+    t.textContent = "[" + n.tech + "]";
+  }
+  y += 5;
+  for (const line of wrap(n.desc, n.w - 18, 12)) {
+    y += 14.5; if (y > n.y + n.h - 5) break;
+    const t = el("text", { x: cx, y, "text-anchor": "middle", fill: ink, "font-size": 12 }, g);
+    t.textContent = line;
+  }
+  if (n.drill) {
+    const go = () => show(model.levels.findIndex(l => l.id === n.drill));
+    g.addEventListener("click", go);
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  }
+}
+
+function drawEdge(svg, e, byId, labels) {
+  const a = byId[e.from], b = byId[e.to];
+  if (!a || !b) throw new Error(`edge ${e.from} → ${e.to}: unknown node`);
+  const [x1, y1] = clip(a, b.x + b.w / 2, b.y + b.h / 2);
+  const [x2, y2] = clip(b, a.x + a.w / 2, a.y + a.h / 2);
+  el("line", { x1, y1, x2, y2, stroke: "var(--line)", "stroke-width": 1.6,
+    "stroke-dasharray": e.dashed ? "6 5" : "none", "marker-end": "url(#arrow)" }, svg);
+  if (e.label) labels.push({ text: e.label, x: (x1 + x2) / 2 + (e.dx || 0), y: (y1 + y2) / 2 + (e.dy || 0) });
+}
+
+function render() {
+  const L = model.levels[current];
+  const svg = $("svg"); svg.innerHTML = "";
+  const H = L.height || 640;
+  svg.setAttribute("viewBox", `0 0 1100 ${H}`);
+  svg.setAttribute("aria-label", L.title || L.tab);
+  const defs = el("defs", {}, svg);
+  const m = el("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", fill: "var(--line)" }, m);
+
+  for (const B of L.boundaries || (L.boundary ? [L.boundary] : [])) {
+    el("rect", { x: B.x, y: B.y, width: B.w, height: B.h, rx: 14, fill: "none", stroke: "var(--boundary)", "stroke-width": 1.4, "stroke-dasharray": "8 6" }, svg);
+    const t = el("text", { x: B.x + 14, y: B.y + B.h - 12, fill: "var(--muted)", "font-size": 13, "font-weight": 500 }, svg);
+    t.textContent = B.label;
+  }
+  const byId = Object.fromEntries(L.nodes.map(n => [n.id, n]));
+  const labels = [];
+  const edgeLayer = el("g", {}, svg);
+  for (const e of L.edges || []) drawEdge(edgeLayer, e, byId, labels);
+  for (const n of L.nodes) drawNode(svg, n);
+  for (const lb of labels) {
+    const g = el("g", {}, svg);
+    const t = el("text", { x: lb.x, y: lb.y + 4, "text-anchor": "middle", "font-size": 11.5, fill: "var(--ink)" }, g);
+    t.textContent = lb.text;
+    const bb = t.getBBox();
+    const r = el("rect", { x: bb.x - 5, y: bb.y - 2, width: bb.width + 10, height: bb.height + 4, rx: 4, fill: "var(--label-bg)", opacity: .92 });
+    g.insertBefore(r, t);
+  }
+
+  $("ltitle").textContent = L.title || L.tab;
+  $("lblurb").textContent = L.blurb || "";
+  $("laud").innerHTML = "";
+  if (L.audience) { const b = document.createElement("b"); b.textContent = "For"; $("laud").append(b, L.audience); }
+  [...$("levels").children].forEach((b, i) => b.setAttribute("aria-pressed", i === current));
+  const kinds = [...new Set(L.nodes.map(n => n.kind))];
+  $("legend").innerHTML = "";
+  for (const k of kinds) {
+    const s = document.createElement("span");
+    s.style.setProperty("--sw", `var(${(STYLE[k] || STYLE.ext).fill})`);
+    s.textContent = (STYLE[k] || STYLE.ext).label;
+    $("legend").appendChild(s);
+  }
+  if (L.dashed && (L.edges || []).some(e => e.dashed)) {
+    const s = document.createElement("span"); s.className = "dash";
+    s.textContent = "Dashed arrow: " + L.dashed; $("legend").appendChild(s);
+  }
+  const notes = $("notes"); notes.innerHTML = "";
+  if ((L.notes || []).length) {
+    const h = document.createElement("h4"); h.textContent = "Worth knowing at this level"; notes.appendChild(h);
+    const ul = document.createElement("ul");
+    for (const n of L.notes) { const li = document.createElement("li"); li.textContent = n; ul.appendChild(li); }
+    notes.appendChild(ul);
+  }
+}
+
+function buildNav() {
+  const nav = $("levels"); nav.innerHTML = "";
+  model.levels.forEach((L, i) => {
+    const b = document.createElement("button");
+    b.textContent = L.tab || L.id; b.onclick = () => show(i);
+    nav.appendChild(b);
+  });
+}
+
+function show(i) {
+  if (i < 0 || i >= model.levels.length) return;
+  current = i;
+  history.replaceState(null, "", "#" + model.levels[i].id);
+  render();
+}
+
+function download(name, type, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// Inline the theme colours so a downloaded SVG looks the same outside this page.
+function standaloneSVG() {
+  let s = new XMLSerializer().serializeToString($("svg"));
+  s = s.replace(/var\((--[\w-]+)\)/g, (_, v) => cssv(v));
+  const bg = cssv("--paper");
+  s = s.replace(/<svg([^>]*)>/, `<svg$1 style="background:${bg};font-family:'IBM Plex Sans',system-ui,sans-serif">`);
+  return s.replace(/<defs>/, `<defs><style>text{font-family:'IBM Plex Sans',system-ui,sans-serif}.tech{font-family:'IBM Plex Mono',ui-monospace,monospace}</style>`);
+}
+
+$("dl-svg").onclick = () => download(`${model.levels[current].id}.svg`, "image/svg+xml", standaloneSVG());
+$("dl-json").onclick = () => download("model-service-c4-model.json", "application/json", JSON.stringify(model, null, 2));
+$("apply").onclick = () => {
+  try {
+    const m = JSON.parse($("src").value);
+    if (!Array.isArray(m.levels) || !m.levels.length) throw new Error("the model needs a non-empty levels array");
+    const prev = model; model = m; current = Math.min(current, m.levels.length - 1);
+    try { buildNav(); render(); $("err").textContent = ""; }
+    catch (e) { model = prev; buildNav(); render(); throw e; }
+  } catch (e) { $("err").textContent = e.message; }
+};
+$("reset").onclick = () => {
+  model = structuredClone(DEFAULT_MODEL);
+  $("src").value = JSON.stringify(model, null, 2);
+  $("err").textContent = ""; buildNav(); show(0);
+};
+
+$("src").value = JSON.stringify(model, null, 2);
+buildNav();
+const start = model.levels.findIndex(l => "#" + l.id === location.hash);
+show(start >= 0 ? start : 0);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+</script>
+</body>
+</html>

@@ -8,13 +8,15 @@
 # the chudmax-engine chart points at. So Hermes and the chat page keep their
 # address, whichever side serves.
 #
-# Made by hand before this is merged (../README.md, "Secrets"):
-#   Secret strata-engine-key      the key clients send, equal to the host engine's
+# Made by hand before this is merged (../README.md, "First start", which has
+# the commands and the volume's manifest):
+#   Secret strata-engine-key      the key clients send; here equal to the host engine's
 #   Secret strata-engine-mcp      mcp.json, the tool servers of the engine's own chat page
 #   PersistentVolume strata-engine-models   the host's model folder, read-only
 #
 # The image never updates itself. A new release is a new tag and digest here, by
-# hand. Never `kubectl rollout restart` this: delete the pod instead.
+# hand (../README.md, "A new image"). Never `kubectl rollout restart` this:
+# delete the pod instead.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -23,7 +25,8 @@ metadata:
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
-  # Settings, logs and a copy of the key: treat it like a Secret. No models.
+  # Settings, launch state and logs. No models. The image's entrypoint can keep a copy
+  # of the key here; none was found in this pod. Treat it like a Secret all the same.
   accessModes: [ReadWriteOnce]
   resources:
     requests:
