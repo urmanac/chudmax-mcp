@@ -73,7 +73,7 @@ spec:
     # this upgrade.
     image:
       repository: ghcr.io/urmanac/nousresearch/hermes-agent
-      tag: v1.1.2 # {"$imagepolicy": "flux-system:hermes-agent-image:tag"}
+      tag: v1.1.3 # {"$imagepolicy": "flux-system:hermes-agent-image:tag"}
     apiServer:
       existingSecret: hermes-api-key
     extraEnv:
@@ -139,12 +139,12 @@ spec:
           timeout: 400
           extra_body:
             reasoning_effort: none
-      # Good to know
-      # - Do not set auxiliary.compression.context_length. Hermes lowers threshold_tokens to it when it is smaller: 65536 made
-      #   a 262144 window compact at 65K. Without it, the summariser uses model.context_length, which is right here (same model).
-      # - Hermes refuses a window under 64,000 tokens unless the provider is lmstudio with an explicit context_length: the config uses that.
-      # - Its system prompt and 20 tools take about 12.9K tokens (40% of a 32K window): about 19K is left for the conversation.
-      # - Its own 64K minimum floors the compaction threshold, so it compacts later than the value above (around 20K on a 32K window); it still fits 32K.
+            # Good to know
+            # - Do not set auxiliary.compression.context_length. Hermes lowers threshold_tokens to it when it is smaller: 65536 made
+            #   a 262144 window compact at 65K. Without it, the summariser uses model.context_length, which is right here (same model).
+            # - Hermes refuses a window under 64,000 tokens unless the provider is lmstudio with an explicit context_length: the config uses that.
+            # - Its system prompt and 20 tools take about 12.9K tokens (40% of a 32K window): about 19K is left for the conversation.
+            # - Its own 64K minimum floors the compaction threshold, so it compacts later than the value above (around 20K on a 32K window); it still fits 32K.
     # The Webapp: Hermes Desktop in a browser, and what the Hermes app on the
     # human's phone talks to. Listens on 0.0.0.0:9120 in the pod, reached only through the
     # Gateway's `hermes` listener (HTTPRoute hermes). Upstream refuses a non-loopback bind
