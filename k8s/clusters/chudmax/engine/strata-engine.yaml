@@ -25,7 +25,8 @@ metadata:
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
-  # Settings, logs and a copy of the key: treat it like a Secret. No models.
+  # Settings, launch state and logs. No models. The image's entrypoint can keep a copy
+  # of the key here; none was found in this pod. Treat it like a Secret all the same.
   accessModes: [ReadWriteOnce]
   resources:
     requests:
