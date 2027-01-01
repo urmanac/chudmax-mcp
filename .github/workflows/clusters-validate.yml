@@ -154,6 +154,10 @@ jobs:
           got="$(sort "$OUT/layers.txt")"
           [ "$got" = "$expected" ] || { echo "layer set differs:"; diff <(echo "$expected") <(echo "$got"); exit 1; }
           echo "the twelve layers build"
+          # Which side holds the graphics card is the pod count, set with
+          # `kubectl scale`. A count in Git would take the card back from the host.
+          e="$(yq 'select(.kind == "Deployment" and .metadata.name == "strata-engine") | .spec | has("replicas")' "$OUT/layers/engine.yaml")"
+          [ "$e" = false ] || { echo "strata-engine must exist and have no replicas field (got: '$e')"; exit 1; }
 
       - name: 3. the FluxInstance renders against the pinned operator's own Flux manifests
         run: |
