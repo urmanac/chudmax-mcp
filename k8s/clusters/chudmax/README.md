@@ -253,7 +253,8 @@ These objects carry `kustomize.toolkit.fluxcd.io/prune: disabled` permanently, s
 collection can never delete them, even after pruning is switched on:
 
 - the FluxInstance `flux`, and the flux-operator OCIRepository and HelmRelease;
-- the Namespaces `chudmax-releases`, `monitoring`, `flux-retro`, `podinfo` and `cert-manager`;
+- the Namespaces `chudmax-releases`, `monitoring`, `flux-retro`, `podinfo`, `cert-manager` and
+  `hermes-test`;
 - all twelve layer Kustomizations (removing a layer from Git orphans it instead of
   collecting its inventory);
 - the HelmReleases `spire-crds`, `spire`, `traefik`, `kube-prometheus-stack`, `flagger`,
@@ -325,14 +326,30 @@ layer is applied; step 2 is a check for afterwards. The namespace in every comma
 `chudmax-releases`, is this cluster's. The engine's image is `ghcr.io/kingdonb/strata`, published by
 a fork of Strata (`kingdonb/Strata`); "the fork" below is that repository.
 
+The namespace must exist before steps 5 and 6. On a fresh cluster it does not: the `crds` layer
+makes it, and `engine` waits only for `crds`, so the two arrive one after the other. Make it by
+hand first:
+
+```bash
+kubectl create namespace chudmax-releases
+```
+
+The `crds` layer then takes it over and adds its labels. On this cluster the namespace was there
+before Flux too (`crds/namespaces.yaml` says how). **A fresh cluster started this way was not
+tried.**
+
+For size: with this model and this context loaded and the engine idle, Strata's monitor showed the
+card at 15.8 of 16 GB and system RAM at 40.9 of 76 GB (2027-01-01). These are one box's figures.
+
 **1. The host: the NVIDIA runtime.** The driver must already work on the host (`nvidia-smi` lists
 the card). This box runs driver 595.112.13. The image's flavor, `cuda13`, wants 580 or newer, by
 the Strata documentation (`docs/DOCKER.md`).
 
 Then the NVIDIA Container Toolkit, from NVIDIA's apt repository, by
 [NVIDIA's install guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
-Here it is version `1.20.3-1`: four packages, installed at that version and held. In the form of
-the guide:
+Here it is version `1.20.3-1`: four packages, installed at that version and held. First add
+NVIDIA's apt repository as the guide says, and run `sudo apt-get update`. Then, in the form of the
+guide:
 
 ```bash
 V=1.20.3-1
@@ -377,11 +394,25 @@ It held across the reboot of 2027-01-01 ([After a reboot](#after-a-reboot)).
 
 Optional, and done here: unattended upgrades no longer touch the NVIDIA driver or the kernel. The
 file `/etc/apt/apt.conf.d/52unattended-upgrades-nvidia` holds an
-`Unattended-Upgrade::Package-Blacklist` with `"nvidia-"; "libnvidia-";
-"xserver-xorg-video-nvidia-"; "linux-image-"; "linux-modules-"; "linux-main-modules-";
-"linux-headers-"; "linux-generic";`. The reason is a guess that was not tested: a kernel that
-arrives without its NVIDIA module would leave the next boot with no card. The cost: those upgrades
-come by hand, with a reboot.
+`Unattended-Upgrade::Package-Blacklist` with eight entries:
+
+```
+Unattended-Upgrade::Package-Blacklist {
+    "nvidia-";
+    "libnvidia-";
+    "xserver-xorg-video-nvidia-";
+    "linux-image-";
+    "linux-modules-";
+    "linux-main-modules-";
+    "linux-headers-";
+    "linux-generic";
+};
+```
+
+The eight entries are this box's. The layout around them is apt's usual form, not a copy of the
+file on the box. The reason is a guess that was not tested: a kernel that arrives without its
+NVIDIA module would leave the next boot with no card. The cost: those upgrades come by hand, with
+a reboot.
 
 **2. The device plugin: a check.** NVIDIA's device plugin is `engine/nvidia-device-plugin.yaml`. It
 is in the same layer as the engine, so it arrives with the first apply (step 7). Once it runs:
@@ -414,6 +445,12 @@ were two pull requests.
 The guard refuses to start when one of the three `.strata` files is missing. It does not check the
 `tokenizer/` folder.
 
+The files must be readable from inside the pod. The pod runs as root, but the manifest drops every
+capability, so the permission bits apply to that root as to any other user. Unless root owns the
+files, they and the folders from the mounted one downwards must be readable by others: for example
+mode 644 on the files and 755 on the folders. A file the guard cannot read is reported as missing.
+This is reasoned from the manifest; it was not tried here.
+
 The source is the Hugging Face repository `strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata`,
 which the Strata README names. Here the files were downloaded by `strata launch` on the host,
 before the engine moved into a pod; that install also left `.done` marker files and a folder
@@ -442,9 +479,13 @@ spec:
     type: Directory
 ```
 
-Undo: `kubectl delete pv strata-engine-models`. With `Retain`, no model file is touched. The other
-claim, `strata-engine-data`, needs nothing by hand: it names no storage class, so the cluster's
-default one provides it.
+Undo: `kubectl delete pv strata-engine-models`. With `Retain`, no model file is touched. While the
+claim `strata-engine-models` is bound to the volume, Kubernetes holds the delete back until that
+claim is gone too.
+
+The other claim, `strata-engine-data`, needs nothing by hand: it names no storage class, so the
+cluster's default class provides it. k3s ships one, `local-path`. On a cluster with no default
+class that claim stays Pending.
 
 **5. The two Secrets of the engine.** Nothing below prints a key.
 
@@ -480,9 +521,10 @@ which is why it is a Secret. The mount is not optional: without this Secret the 
 **6. The name inside the cluster.** The chart `chudmax-engine` (its source is
 `urmanac/chudmax-engine`; its release here is `apps/chudmax-engine/`) makes a Service without a
 selector and an EndpointSlice, so that pods reach the engine by one name. Its value `endpoint.host`
-is **the node's own address** on your network, because the pod uses the node's network. It comes
-from the Secret `chudmax-engine-values` and is never in Git. The release is in the `apps` layer and
-fails without the Secret:
+is **the node's own address** on your network, because the pod uses the node's network
+(`kubectl get node -o wide` shows it as INTERNAL-IP). It comes from the Secret
+`chudmax-engine-values` and is never in Git. The release is in the `apps` layer and fails without
+the Secret:
 
 ```bash
 printf 'endpoint:\n  host: %s\n' "<the node's address>" \
@@ -512,6 +554,10 @@ The second is the engine's own log. The third is where a waiting pod says why: `
 (N MiB): waiting until it is free`, then `the card is free (N MiB)`. A missing model file is named
 there too.
 
+The pod shows `1/1` once the engine's own health check passes inside the container: that is what
+the readiness probe runs. When it serves, `/health` on the node's port 8080 answers ok and names
+the model, here `nemochonk-compact`.
+
 Strata's monitor, a full-screen view of the model, the card and the requests, runs inside the pod.
 By itself it does not find the pod's key and shows "AUTHORIZATION REQUIRED". Give it the key in an
 environment variable. This shows the key nowhere:
@@ -522,7 +568,7 @@ kubectl -n chudmax-releases exec -it deploy/strata-engine -c engine -- \
 ```
 
 `q` leaves the monitor and does not stop the engine. For one snapshot without the full screen, add
-`--once` to the `strata monitor` command and drop `-it`. One caution, from the person at the screen and not checked
+`--once` to the `strata monitor` command and drop `-it`. One caution, reported and not checked
 again: the monitor's Connect view (view 7) hides the key until `k` is pressed.
 
 ### After a reboot
@@ -530,7 +576,8 @@ again: the monitor's Connect view (view 7) hides the key until `k` is pressed.
 It comes back by itself when the count is 1. This box was rebooted on 2027-01-01 with the pod
 serving, and nobody touched the box or the cluster afterwards. What it did that day:
 
-- 3 min 4 s from the moment it stopped answering ping to the pod being Ready.
+- 3 min 4 s from the moment it stopped answering ping to the pod being Ready. The engine's
+  `/health` had stopped answering 7 s before ping did.
 - 81 s from the start of the new boot to the pod being Ready.
 - k3s became active after the toolkit's device file was written, as the drop-in of step 1 orders it.
 - The guard found the card free (2 MiB). The new pod was Ready 55 s after it was made, with no
@@ -583,7 +630,7 @@ All of these are in `engine/strata-engine.yaml` unless another place is named.
 | What | Here | Note |
 |---|---|---|
 | Namespace | `chudmax-releases` | On the two claims and the Deployment, in the `claimRef` of the PersistentVolume, and in every command of this section. `crds/namespaces.yaml` makes it. |
-| Memory request | `40Gi` | This node's. There is no limit on purpose: the engine plans from the whole machine's memory. |
+| Memory request | `40Gi` | This node's. A request larger than the node's free memory leaves the pod Pending: lower it on a smaller node. There is no limit on purpose: the engine plans from the whole machine's memory. |
 | Context | `CONTEXT`, `262144` | Tokens of context. |
 | Model and family | `FAMILY` `nemochonk`, `MODEL` `Compact`, `MODEL_PATH`, and the three file names in the guard's loop | They go together. This tree holds this one combination. |
 | The guard's limit | `500` in the `card-guard` script | The pod waits until the card's used memory is under 500 MiB. If something on your box always holds more than that, the pod waits forever: raise the number. The guard reads the first card only. |
@@ -619,8 +666,9 @@ This list is read from the manifests. It is not a record of a run with only thes
 - With `Recreate` the old pod is gone before a new image is pulled. Pull the image on the node
   before a bump.
 - One `Failed` pod is left after each reboot, until somebody deletes it.
-- Not tried: a download of the model files by hand, an `mcp.json` with no servers, the command of
-  step 6 as written, and a reboot with the count at 0.
+- Not tried: a fresh cluster with the namespace made by hand, a download of the model files by
+  hand, model files that root does not own, an `mcp.json` with no servers, the command of step 6
+  as written, and a reboot with the count at 0.
 - The times above are from one box and one reboot.
 
 ## Secrets (created out of band, never in Git)
@@ -641,7 +689,9 @@ Already on the cluster, referenced by name:
 | `flux-system/chudmax-mcp-push-auth` | `identity`, `identity.pub`, `known_hosts` | GitRepository `chudmax-mcp-push` (image automation) |
 | `monitoring/chudmax-engine-metrics-auth` | `token` | ServiceMonitor `chudmax-engine` |
 
-New, created by the human running the cutover (step 0a):
+New, created by hand. Three are from step 0a of the cutover (`chudmax-engine-values`,
+`chudmax-mcp-values`, `chudmax-cluster-vars`); the engine's two are from
+[First start](#first-start), step 5:
 
 | Namespace / Secret | Keys | Used by |
 |---|---|---|
@@ -1228,6 +1278,8 @@ Until this is fixed:
 - **k3s add-ons**, including the `kube-system/gateway-api-crd` HelmChart (the Gateway API
   CRDs), which k3s's own Helm controller owns.
 - **Secrets** (see above).
+- **The engine's host side**: the NVIDIA runtime on the host, the model files and the
+  PersistentVolume `strata-engine-models` ([First start](#first-start)).
 - **PVC data**: the Hermes volume `hermes` survives uninstalls (`helm.sh/resource-policy:
   keep`) but is not backed up by anything here.
 - The old hand-made GitRepository `flux-system/chudmax-mcp`. It stays untouched through the
