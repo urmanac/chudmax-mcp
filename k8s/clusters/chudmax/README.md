@@ -628,6 +628,28 @@ container reads the same line through a YAML anchor.
   app.kubernetes.io/name=strata-engine`. Never `kubectl rollout restart`: Flux undoes it, and the
   pod restarts twice.
 
+**A policy watches for the next release, and nothing reads it yet.** `ImagePolicy
+strata-engine-image` (`infrastructure/configs/image-automation/engine-image.yaml`) selects the
+newest image of this box's train, `<upstream version>-mbp.rtx.<N>-cuda13`, with its digest. The
+Wolf train is published under the same image name and is never selected. This is a rehearsal: no
+line in Git carries the policy's setter marker, so Flux writes nothing for it and nothing
+restarts. Read its answer:
+
+```sh
+kubectl -n flux-system get imagepolicy strata-engine-image -o jsonpath='{.status.latestRef}'
+```
+
+Today that is the tag and the digest of the `image:` line. When a newer image is published it
+names that one, and the steps above are still done by hand. `clusters-validate` runs a table of
+tags through the policy's pattern, in a model of Flux and not in Flux; the answer on the cluster
+is the proof against the real registry.
+
+Still to come: the setter marker on the `image:` line; an `ImageUpdateAutomation` that writes a
+new tag and digest to a review branch, never to `main`; and the pull request that `image-update-pr`
+opens from that branch, which a person merges. Merging it restarts the engine when the count is
+1, as any change of the image does: the old pod goes first, and nothing serves until the model
+has loaded.
+
 ### What to change for your own box
 
 All of these are in `engine/strata-engine.yaml` unless another place is named.
@@ -928,7 +950,8 @@ The engine address, the cluster's service CIDR and the webhook paths stay out of
   values, a chart release with another `appVersion` does not move the image.
 - **The engine image: by hand.** It never updates itself. A release is a pull request that
   changes the tag and the digest in `engine/strata-engine.yaml`, with the image pulled on the node
-  first: see [A new image](#a-new-image).
+  first: see [A new image](#a-new-image). `ImagePolicy strata-engine-image` already names the
+  newest image of the engine's train, and nothing reads it yet.
 - **News of a new upstream Hermes release: an ImagePolicy on Docker Hub, an Alert, and
   Hermes's webhook.** `ImageRepository hermes-upstream` reads the tag list of
   `docker.io/nousresearch/hermes-agent` (the one outside registry the cluster reads; nothing

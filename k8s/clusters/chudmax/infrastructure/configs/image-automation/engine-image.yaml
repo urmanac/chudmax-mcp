@@ -1,0 +1,73 @@
+# The engine's image: a policy that watches for the next release, and that
+# nothing reads yet.
+#
+# This is a rehearsal. No line in Git carries this policy's setter marker, so
+# no ImageUpdateAutomation has anything to write for it: nothing changes in
+# Git, and nothing restarts. (`chudmax-image-updates` has no policySelector,
+# so it lists this policy with every other one of the namespace. It writes
+# only where a marker under its own path names a policy.) What this gives is
+# an answer to read:
+#
+#   kubectl -n flux-system get imagepolicy strata-engine-image -o jsonpath='{.status.latestRef}'
+#
+# Today that must be the tag and the digest already written in
+# ../../../engine/strata-engine.yaml. The marker on that line, an automation
+# that pushes a review branch, and the pull request come later (README, "A new
+# image").
+#
+# The fork publishes two trains under this one image name: mbp.rtx, which this
+# box runs, and wolf, which it must never run. A tag is the release's version
+# with `-cuda13` after it. No tag is ever `latest`, and a published name is
+# never replaced.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: strata-engine-image
+spec:
+  interval: 10m
+  image: ghcr.io/kingdonb/strata
+  # Wolf tags are dropped here, at the scan, and again by the policy's pattern.
+  # The pattern is the fence; this line is a second one. A policy for the Wolf
+  # train could not share this object.
+  exclusionList:
+    - "^.*\\.sig$"
+    - "^sha256-"
+    - "-wolf\\."
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: strata-engine-image
+spec:
+  imageRepositoryRef:
+    name: strata-engine-image
+  # A published name is never replaced, so the digest is read once for each tag.
+  digestReflectionPolicy: IfNotPresent
+  # <upstream version>-mbp.rtx.<N>-cuda13 and nothing else. The upstream version
+  # has three parts or four (0.2.48, 0.2.48.1). No number may start with a zero:
+  # Flux reads 0.2.048 as 0.2.48, and two tags that read the same would be
+  # picked between at random.
+  #
+  # A semver policy skips a version of four parts, and would compare the last
+  # number of `mbp.rtx.10` only if it stood alone. So the extract rewrites each
+  # tag as a pre-release of three parts, and Flux orders those:
+  #
+  #   0.2.48-mbp.rtx.2-cuda13    ->  0.2.48-1.2
+  #   0.2.48-mbp.rtx.10-cuda13   ->  0.2.48-1.10    above rtx.2: 10 is a number
+  #   0.2.48.1-mbp.rtx.1-cuda13  ->  0.2.48-11.1    above every 0.2.48: 11 > 1
+  #   0.2.49-mbp.rtx.1-cuda13    ->  0.2.49-1.1     above both
+  #
+  # The 1 before the fourth part keeps a missing fourth part (1) below a fourth
+  # part of 0 (10), and 0.2.48.9 (19) below 0.2.48.10 (110). What is written to
+  # Git later is the tag itself, never the rewritten form.
+  #
+  # The extract has no braces: this layer is substituted by Flux, and a name in
+  # braces after a dollar sign would be emptied.
+  filterTags:
+    pattern: '^(?P<maj>0|[1-9][0-9]*)\.(?P<min>0|[1-9][0-9]*)\.(?P<pat>0|[1-9][0-9]*)(?:\.(?P<rev>0|[1-9][0-9]*))?-mbp\.rtx\.(?P<n>[1-9][0-9]*)-cuda13$'
+    extract: '$maj.$min.$pat-1$rev.$n'
+  policy:
+    semver:
+      # Every version the extract makes is a pre-release. A range admits those
+      # only when it names one.
+      range: '>=0.0.0-0'

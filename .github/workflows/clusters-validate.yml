@@ -18,7 +18,8 @@
 #      never be garbage-collected (including everything the pruning root
 #      applies) carries the prune-disabled annotation;
 #   6. the image setter contract (holds before and after the release values
-#      are wired to the setter files);
+#      are wired to the setter files), and a tag table for the engine image
+#      policy (its own train only, newest first: a model of Flux, not Flux);
 #   7. substitution hygiene: only infra-configs has a postBuild, and only the
 #      expected ${...} references survive into each layer;
 #   8. public hygiene greps (private addresses, bearer values, Secrets, model
@@ -433,6 +434,175 @@ jobs:
           EOF
           done
           echo "setter contract OK"
+
+      - name: 6b. the engine image policy takes its own train only, newest first (a tag table)
+        run: |
+          set -euo pipefail
+          # What this proves: the pattern and the extract written in Git refuse
+          # every Wolf tag and every stray name in the table below, and put the
+          # rest in the wanted order.
+          # What this is: Python's `re` and a comparison of five numbers. It is
+          # not Flux. The same table was run once, by hand, through Flux's own
+          # code (the filter and the semver policy of image-reflector-controller
+          # v1.3.1, with Go's regexp, fluxcd/pkg/version v0.20.0 and Masterminds
+          # semver v3.5.0) and gave the same answers, line for line. That run is
+          # not repeated here, and it says nothing of a later Flux.
+          # What only the cluster proves: the scan of the real registry, the
+          # range as the controller reads it, and the digest.
+
+          # The rehearsal: no line in Git carries this policy's marker yet. The
+          # pull request that adds the marker replaces this with its own rule.
+          mk='"$imagepolicy": "flux-system:strata-engine-image'
+          if grep -rnF --include='*.yaml' --include='*.yml' -- "$mk" k8s/; then echo "a setter marker names strata-engine-image; this policy is not read by anything yet"; exit 1; fi
+
+          yq ea -o=json -I=0 '[.] | map(select(. != null))' "$OUT/layers/infra-configs.yaml" > "$OUT/engine-policy.json"
+          python3 - "$OUT/engine-policy.json" <<'EOF'
+          import json, re, sys
+
+          def fail(msg):
+              print(msg)
+              sys.exit(1)
+
+          docs = json.load(open(sys.argv[1]))
+          found = [d for d in docs if d.get("kind") == "ImagePolicy" and d["metadata"]["name"] == "strata-engine-image"]
+          if len(found) != 1:
+              fail(f"ImagePolicy strata-engine-image appears {len(found)} times in infra-configs, want 1")
+          spec = found[0]["spec"]
+          pattern = (spec.get("filterTags") or {}).get("pattern") or ""
+          extract = (spec.get("filterTags") or {}).get("extract") or ""
+          rng = ((spec.get("policy") or {}).get("semver") or {}).get("range")
+          # The one range this check knows: every pre-release, no upper bound.
+          if rng != ">=0.0.0-0":
+              fail(f"the engine policy's range is {rng!r}; this check knows only a semver policy with '>=0.0.0-0'")
+          if spec.get("digestReflectionPolicy") != "IfNotPresent":
+              fail(f"the engine policy must reflect the digest (digestReflectionPolicy is {spec.get('digestReflectionPolicy')!r})")
+          if "{" in extract:
+              fail("the extract has a brace: Flux substitutes this layer and would empty it")
+
+          def expand(template, m):
+              # Go's regexp.Expand, for the $name form: the name is the longest
+              # run of letters, digits and underscores; a group that did not
+              # take part gives nothing.
+              out, i = "", 0
+              while i < len(template):
+                  if template[i] != "$":
+                      out += template[i]
+                      i += 1
+                      continue
+                  if template[i + 1:i + 2] == "$":
+                      out += "$"
+                      i += 2
+                      continue
+                  name = re.match(r"[0-9A-Za-z_]*", template[i + 1:]).group(0)
+                  if not name:
+                      out += "$"
+                      i += 1
+                      continue
+                  if name.isdigit():
+                      value = m.group(int(name)) if int(name) <= m.re.groups else None
+                  else:
+                      value = m.groupdict().get(name)
+                  out += value or ""
+                  i += 1 + len(name)
+              return out
+
+          # What the extract must give: A.B.C-D.E, five numbers, none with a
+          # leading zero. Semver orders two such versions as the five numbers
+          # in turn. Anything else is outside what this check can order.
+          shape = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+
+          def extracted(tag):
+              m = re.search(pattern, tag)  # not anchored, as in Flux: the pattern anchors itself
+              if not m:
+                  return None
+              return expand(extract, m) if extract else tag
+
+          def key(tag):
+              value = extracted(tag)
+              if value is None:
+                  return None
+              k = shape.fullmatch(value)
+              if not k:
+                  fail(f"{tag}: the extract gives {value!r}, not five numbers as A.B.C-D.E")
+              return tuple(int(x) for x in k.groups())
+
+          def pick(tags):
+              keys = {}
+              for t in tags:
+                  k = key(t)
+                  if k is None:
+                      continue
+                  if k in keys:
+                      fail(f"{keys[k]} and {t} read as the same version: Flux would pick between them at random")
+                  keys[k] = t
+              return keys[max(keys)] if keys else None
+
+          sig = "sha256-d35fcf8cfc8f409647266769f2b73ea3186aa4e3cea1914e6c8d009645c35566.sig"
+          r1, r2, r10 = "0.2.48-mbp.rtx.1-cuda13", "0.2.48-mbp.rtx.2-cuda13", "0.2.48-mbp.rtx.10-cuda13"
+          # Each tag is added to the ones before it; the second column is what
+          # the policy must pick then (None: nothing).
+          steps = [
+              ("latest", None),
+              (sig, None),
+              ("0.2.47-wolf.1-cuda13", None),
+              (r1, r1),
+              (r2, r2),
+              (r10, r10),                                   # 10 is a number, not text
+              ("0.2.49-wolf.2-cuda13", r10),                # a newer Wolf
+              ("0.2.49-mbp.rtx.1", r10),                    # no -cuda13
+              ("0.2.49-mbp.rtx.1-cuda12", r10),
+              ("v0.2.49-mbp.rtx.1-cuda13", r10),            # the pattern is anchored at both ends
+              ("0.2.49-mbp.rtx.1-cuda13.sig", r10),
+              ("0.2.49-mbp.rtx.1-cuda13-debug", r10),
+              ("0.2.049-mbp.rtx.1-cuda13", r10),            # leading zeros
+              ("0.2.49-mbp.rtx.01-cuda13", r10),
+              ("0.2.49-mbp.rtx.0-cuda13", r10),
+              ("0.2.48.1.1-mbp.rtx.1-cuda13", r10),         # five parts
+              ("0.2.48.1-mbp.rtx.1-cuda13", "0.2.48.1-mbp.rtx.1-cuda13"),   # four parts: above every 0.2.48
+              ("0.2.48-mbp.rtx.11-cuda13", "0.2.48.1-mbp.rtx.1-cuda13"),
+              ("0.2.48.0-mbp.rtx.1-cuda13", "0.2.48.1-mbp.rtx.1-cuda13"),
+              ("0.2.48.9-mbp.rtx.1-cuda13", "0.2.48.9-mbp.rtx.1-cuda13"),
+              ("0.2.48.10-mbp.rtx.1-cuda13", "0.2.48.10-mbp.rtx.1-cuda13"),
+              ("0.2.48.2-mbp.rtx.30-cuda13", "0.2.48.10-mbp.rtx.1-cuda13"),
+              ("0.2.49-mbp.rtx.1-cuda13", "0.2.49-mbp.rtx.1-cuda13"),       # above both
+              ("0.2.48.10-mbp.rtx.2-cuda13", "0.2.49-mbp.rtx.1-cuda13"),
+              ("0.2.50-wolf.1-cuda13", "0.2.49-mbp.rtx.1-cuda13"),
+              ("1.0.0-wolf.1-cuda13", "0.2.49-mbp.rtx.1-cuda13"),
+              ("0.10.0-mbp.rtx.1-cuda13", "0.10.0-mbp.rtx.1-cuda13"),
+              ("1.0.0-mbp.rtx.1-cuda13", "1.0.0-mbp.rtx.1-cuda13"),
+          ]
+          newest_first = [
+              "1.0.0-mbp.rtx.1-cuda13",
+              "0.10.0-mbp.rtx.1-cuda13",
+              "0.2.49-mbp.rtx.1-cuda13",
+              "0.2.48.10-mbp.rtx.2-cuda13",
+              "0.2.48.10-mbp.rtx.1-cuda13",
+              "0.2.48.9-mbp.rtx.1-cuda13",
+              "0.2.48.2-mbp.rtx.30-cuda13",
+              "0.2.48.1-mbp.rtx.1-cuda13",
+              "0.2.48.0-mbp.rtx.1-cuda13",
+              "0.2.48-mbp.rtx.11-cuda13",
+              r10, r2, r1,
+          ]
+
+          wolves = [tag for tag, _ in steps if "wolf" in tag and extracted(tag) is not None]
+          if wolves:
+              fail("a Wolf tag passes the pattern: " + ", ".join(wolves))
+
+          bad, have = [], []
+          for tag, want in steps:
+              have.append(tag)
+              got = pick(have)
+              print(f"add {tag:<76} {extracted(tag) or 'refused':<14} picks {got or 'nothing'}")
+              if got != want:
+                  bad.append(f"after {tag}: the policy picks {got}, want {want}")
+          order = sorted((t for t in have if key(t) is not None), key=key, reverse=True)
+          if order != newest_first:
+              bad.append(f"newest first is {order}, want {newest_first}")
+          if bad:
+              fail("\n".join(bad))
+          print(f"engine image policy OK: {len(newest_first)} of {len(steps)} tags pass, no Wolf tag among them, in the wanted order")
+          EOF
 
       - name: 7. substitution hygiene (only infra-configs substitutes; dashboards keep their placeholders)
         run: |
