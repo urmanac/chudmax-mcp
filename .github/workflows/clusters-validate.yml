@@ -384,7 +384,7 @@ jobs:
           [ "$hp" = "./k8s/clusters/chudmax/apps/hermes review/hermes-image" ] || { echo "hermes-image-updates path and branch are '$hp'"; exit 1; }
           # A push branch equal to the checkout branch is a push to main.
           nb="$(yq -N 'select(.kind == "ImageUpdateAutomation") | .spec.git.push.branch' "$OUT/layers/infra-configs.yaml" | grep -c '^review/' || true)"
-          [ "$nb" = 2 ] || { echo "want 2 ImageUpdateAutomations pushing review/ branches, found $nb"; exit 1; }
+          [ "$nb" = 3 ] || { echo "want 3 ImageUpdateAutomations pushing review/ branches, found $nb"; exit 1; }
 
           # The web release's key shape, proven against the published chart:
           # the standalone chudmax-web chart consumes TOP-LEVEL image.* — the
@@ -450,12 +450,32 @@ jobs:
           # What only the cluster proves: the scan of the real registry, the
           # range as the controller reads it, and the digest.
 
-          # The rehearsal: no line in Git carries this policy's marker yet. The
-          # pull request that adds the marker replaces this with its own rule.
-          # Flux reads the marker as JSON, so any spacing around the colon is a
-          # marker too, and it reads a file named Kustomization as well.
+          # One line in Git carries this policy's marker: the image of
+          # card-guard in the engine's manifest, in the form that names the
+          # policy alone (name, tag and digest are written together). Flux
+          # reads the marker as JSON, so any spacing around the colon is a
+          # marker too, and it reads a file named Kustomization as well: count
+          # every spelling, anywhere, and want the one.
+          ef=k8s/clusters/chudmax/engine/strata-engine.yaml
           mk='"\$imagepolicy"[[:space:]]*:[[:space:]]*"flux-system:strata-engine-image'
-          if grep -rnE --include='*.yaml' --include='*.yml' --include='Kustomization' -- "$mk" k8s/; then echo "a setter marker names strata-engine-image; this policy is not read by anything yet"; exit 1; fi
+          all="$(grep -rnE --include='*.yaml' --include='*.yml' --include='Kustomization' -- "$mk" k8s/ || true)"
+          [ "$(printf '%s\n' "$all" | grep -c .)" = 1 ] || { echo "want one marker naming strata-engine-image, found:"; echo "$all"; exit 1; }
+          want='^          image: &image ghcr\.io/kingdonb/strata:[^@ ]+@sha256:[0-9a-f]{64} # \{"\$imagepolicy": "flux-system:strata-engine-image"\}$'
+          [ "$(grep -cE -- "$want" "$ef")" = 1 ] || { echo "$ef: the marked line must be card-guard's 'image: &image <name>:<tag>@sha256:<digest>' with the marker of the whole reference"; exit 1; }
+          # Both containers run that one line: card-guard holds the anchor, the
+          # engine the alias. In the built layer that is one image, pinned.
+          [ "$(grep -cE '^          image: \*image$' "$ef")" = 1 ] || { echo "$ef: the engine container must read 'image: *image'"; exit 1; }
+          imgs="$(yq -N 'select(.kind == "Deployment" and .metadata.name == "strata-engine") | .spec.template.spec | (.initContainers[].image, .containers[].image)' "$OUT/layers/engine.yaml" | sort -u)"
+          printf '%s\n' "$imgs" | grep -qE '^ghcr\.io/kingdonb/strata:[^@ ]+-mbp\.rtx\.[1-9][0-9]*-cuda13@sha256:[0-9a-f]{64}$' && [ "$(printf '%s\n' "$imgs" | grep -c .)" = 1 ] || { echo "strata-engine must run one image of the mbp.rtx train, pinned by digest; got:"; echo "$imgs"; exit 1; }
+          # The automation writes the engine's directory alone and never main,
+          # and selects this policy by a label no other policy carries.
+          ep="$(yq -N 'select(.kind == "ImageUpdateAutomation" and .metadata.name == "engine-image-updates") | .spec.update.path + " " + .spec.git.push.branch + " " + .spec.policySelector.matchLabels."image-automation.chudmax/review"' "$OUT/layers/infra-configs.yaml")"
+          [ "$ep" = "./k8s/clusters/chudmax/engine review/engine-image engine-image" ] || { echo "engine-image-updates path, branch and selector are '$ep'"; exit 1; }
+          lb="$(yq -N 'select(.kind == "ImagePolicy" and .metadata.labels."image-automation.chudmax/review" == "engine-image") | .metadata.name' "$OUT/layers/infra-configs.yaml")"
+          [ "$lb" = "strata-engine-image" ] || { echo "the label image-automation.chudmax/review=engine-image is on: '$lb'; want strata-engine-image alone"; exit 1; }
+          # flux-retro's automation selects by this label and pushes main.
+          fr="$(yq -N 'select(.kind == "ImagePolicy" and .metadata.name == "strata-engine-image") | .metadata.labels."app.kubernetes.io/managed-by" // ""' "$OUT/layers/infra-configs.yaml")"
+          [ -z "$fr" ] || { echo "strata-engine-image carries app.kubernetes.io/managed-by=$fr: an automation that pushes main could select it"; exit 1; }
 
           yq ea -o=json -I=0 '[.] | map(select(. != null))' "$OUT/layers/infra-configs.yaml" > "$OUT/engine-policy.json"
           python3 - "$OUT/engine-policy.json" <<'EOF'
