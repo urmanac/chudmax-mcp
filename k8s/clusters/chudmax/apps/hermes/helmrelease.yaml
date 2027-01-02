@@ -135,6 +135,13 @@ spec:
       # It is written as extra_body, not as auxiliary.vision.reasoning_effort, because that key reaches the
       # engine in a different shape under the lmstudio provider label.
       auxiliary:
+        # The summary of a compaction is written without thinking first, by the same field as the pictures below.
+        # Measured on the engine (five compactions, 2027-01-01): each took 226 to 490 seconds, and 60 to 81% of that was
+        # thinking before the summary's first word. The chat waits all that time. The chat itself still thinks.
+        # Take this block out if the summaries get worse.
+        compression:
+          extra_body:
+            reasoning_effort: none
         vision:
           timeout: 400
           extra_body:
