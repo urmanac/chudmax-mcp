@@ -18,7 +18,7 @@
 #     HERMES_DASHBOARD_OIDC_ISSUER         required; the Pocket ID issuer URL
 #     HERMES_DASHBOARD_OIDC_CLIENT_ID      required; the Pocket ID client's id
 #     HERMES_DASHBOARD_OIDC_CLIENT_SECRET  optional; absent = public client (PKCE alone)
-#     HERMES_DASHBOARD_OIDC_SCOPES         optional; default "openid profile email"
+#     HERMES_DASHBOARD_OIDC_SCOPES         optional; absent here: the scopes are in config.dashboard below, and this would win over them
 #   hermes-webapp-proxy     the address Traefik's requests reach Hermes from, created by hand
 #                           (dashboard.trusted_proxies; an exact IP, never a CIDR: a range wide
 #                           enough would also trust pods, which could then forge X-Forwarded-*):
@@ -122,6 +122,14 @@ spec:
       compression:
         enabled: true
         threshold_tokens: 135000
+      # What the Webapp and the desktop app ask Pocket ID for at sign-in. offline_access is the one added to Hermes's
+      # default: without it, Pocket ID ends the refresh token together with its own browser session, and the desktop app
+      # was signed out about two hours after each sign-in. With it, signing out of Pocket ID does not sign Hermes out:
+      # for a lost device, revoke Hermes's access in Pocket ID.
+      dashboard:
+        oauth:
+          self_hosted:
+            scopes: openid profile email offline_access
       # The picture tool (vision_analyze) asks the same engine as the chat. Hermes gives that call 120 seconds
       # unless this key says otherwise (v1.1.2, tools/vision_tools.py). The engine reads a picture slowly, the
       # model then thinks, and the engine answers one request at a time, so a second picture waits for the first.
