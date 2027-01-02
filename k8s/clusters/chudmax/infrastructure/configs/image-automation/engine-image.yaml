@@ -1,19 +1,21 @@
-# The engine's image: a policy that watches for the next release, and that
-# nothing reads yet.
+# The engine's image, moved by review.
 #
-# This is a rehearsal. No line in Git carries this policy's setter marker, so
-# no ImageUpdateAutomation has anything to write for it: nothing changes in
-# Git, and nothing restarts. (`chudmax-image-updates` has no policySelector,
-# so it lists this policy with every other one of the namespace. It writes
-# only where a marker under its own path names a policy.) What this gives is
-# an answer to read:
+# The fork publishes a release's image; this policy selects the newest one of
+# this box's train, with its digest; and the automation at the end proposes it
+# on the branch `review/engine-image`. The image-update-pr workflow opens the
+# pull request. Nothing here writes `main`: merging that pull request is the
+# upgrade, and it restarts the engine (README, "A new image").
+#
+# One line in Git carries this policy's marker: the `image:` of `card-guard` in
+# ../../../engine/strata-engine.yaml. The marker names the policy alone, so
+# Flux writes name, tag and digest together. The engine container reads the
+# same line through a YAML anchor; Flux's rewrite keeps the anchor (run once by
+# hand through the setter code of image-automation-controller v1.3.1: one line
+# changed, nothing else).
+#
+# Read the policy's answer:
 #
 #   kubectl -n flux-system get imagepolicy strata-engine-image -o jsonpath='{.status.latestRef}'
-#
-# Today that must be the tag and the digest already written in
-# ../../../engine/strata-engine.yaml. The marker on that line, an automation
-# that pushes a review branch, and the pull request come later (README, "A new
-# image").
 #
 # The fork publishes two trains under this one image name: mbp.rtx, which this
 # box runs, and wolf, which it must never run. A tag is the release's version
@@ -38,6 +40,11 @@ apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImagePolicy
 metadata:
   name: strata-engine-image
+  # The label is what the automation below selects by. This policy must never
+  # carry `app.kubernetes.io/managed-by: flux-retro`: the automation flux-retro
+  # makes selects by that label and pushes main.
+  labels:
+    image-automation.chudmax/review: engine-image
 spec:
   imageRepositoryRef:
     name: strata-engine-image
@@ -71,3 +78,32 @@ spec:
       # Every version the extract makes is a pre-release. A range admits those
       # only when it names one.
       range: '>=0.0.0-0'
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: engine-image-updates
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: chudmax-mcp-push
+  git:
+    commit:
+      author:
+        name: chudmax-flux-bot
+        email: flux-bot@chudmax.invalid
+      messageTemplate: |
+        Engine image update
+
+        {{ .Changed.Summary }}
+    push:
+      branch: review/engine-image
+  # This policy alone, and the engine's directory alone: the one marker is on
+  # the image line of card-guard.
+  policySelector:
+    matchLabels:
+      image-automation.chudmax/review: engine-image
+  update:
+    strategy: Setters
+    path: ./k8s/clusters/chudmax/engine

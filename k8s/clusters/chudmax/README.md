@@ -612,7 +612,33 @@ pod stays away, and nobody serves until someone scales to 1 or starts the host e
 
 The image never updates itself. A new release is a pull request that changes one line of
 `engine/strata-engine.yaml`: the `image:` of `card-guard`, tag and digest together. The engine
-container reads the same line through a YAML anchor.
+container reads the same line through a YAML anchor. Flux proposes that pull request, and a
+person merges it.
+
+**How the proposal is made.** `ImagePolicy strata-engine-image`
+(`infrastructure/configs/image-automation/engine-image.yaml`) selects the newest image of this
+box's train, `<upstream version>-mbp.rtx.<N>-cuda13`, with its digest. The Wolf train is
+published under the same image name and is never selected. The `image:` line carries the
+policy's setter marker, and `ImageUpdateAutomation engine-image-updates` writes the new tag and
+digest there on the branch `review/engine-image`, never on `main`; `image-update-pr` opens the
+pull request, with a warning that merging restarts the engine. The policy scans every ten
+minutes and so does the automation, so the pull request follows a published image by up to
+twenty minutes. A pull request opened this way runs no checks by itself: close and reopen it to
+run them. The same line can still be changed by hand in a pull request of your own; the
+workflow then closes Flux's.
+
+Read the policy's answer:
+
+```sh
+kubectl -n flux-system get imagepolicy strata-engine-image -o jsonpath='{.status.latestRef}'
+```
+
+`clusters-validate` runs a table of tags through the policy's pattern, in a model of Flux and
+not in Flux, and holds the marker to that one line. Flux's rewrite of the line was run once by
+hand through the setter code of image-automation-controller v1.3.1: the one line changed, and
+the anchor stayed.
+
+Around the merge:
 
 - **The digest.** The fork prints it at the end of the build run that pushes the image (the fork's
   `docs/FORK_IMAGE.md`), and the image's package page on GitHub shows it. With a tag and a digest
@@ -627,28 +653,6 @@ container reads the same line through a YAML anchor.
 - **To restart the pod without a new image, delete it:** `kubectl -n chudmax-releases delete pod -l
   app.kubernetes.io/name=strata-engine`. Never `kubectl rollout restart`: Flux undoes it, and the
   pod restarts twice.
-
-**A policy watches for the next release, and nothing reads it yet.** `ImagePolicy
-strata-engine-image` (`infrastructure/configs/image-automation/engine-image.yaml`) selects the
-newest image of this box's train, `<upstream version>-mbp.rtx.<N>-cuda13`, with its digest. The
-Wolf train is published under the same image name and is never selected. This is a rehearsal: no
-line in Git carries the policy's setter marker, so Flux writes nothing for it and nothing
-restarts. Read its answer:
-
-```sh
-kubectl -n flux-system get imagepolicy strata-engine-image -o jsonpath='{.status.latestRef}'
-```
-
-Today that is the tag and the digest of the `image:` line. When a newer image is published it
-names that one, and the steps above are still done by hand. `clusters-validate` runs a table of
-tags through the policy's pattern, in a model of Flux and not in Flux; the answer on the cluster
-is the proof against the real registry.
-
-Still to come: the setter marker on the `image:` line; an `ImageUpdateAutomation` that writes a
-new tag and digest to a review branch, never to `main`; and the pull request that `image-update-pr`
-opens from that branch, which a person merges. Merging it restarts the engine when the count is
-1, as any change of the image does: the old pod goes first, and nothing serves until the model
-has loaded.
 
 ### What to change for your own box
 
@@ -948,10 +952,12 @@ The engine address, the cluster's service CIDR and the webhook paths stay out of
   decides and is there to watch the rollout. Hold other changes to Hermes until the release is
   Ready: Flux abandons a rollout when a newer revision arrives. Because the tag is set in the
   values, a chart release with another `appVersion` does not move the image.
-- **The engine image: by hand.** It never updates itself. A release is a pull request that
-  changes the tag and the digest in `engine/strata-engine.yaml`, with the image pulled on the node
-  first: see [A new image](#a-new-image). `ImagePolicy strata-engine-image` already names the
-  newest image of the engine's train, and nothing reads it yet.
+- **The engine image: a review pull request.** It never updates itself. `ImagePolicy
+  strata-engine-image` selects the newest image of the engine's train, and `ImageUpdateAutomation
+  engine-image-updates` writes its tag and digest to the one marker, in
+  `engine/strata-engine.yaml`, on the branch `review/engine-image`; `image-update-pr` opens the
+  pull request. A person merges it, with the image pulled on the node first, and merging
+  restarts the engine: see [A new image](#a-new-image).
 - **News of a new upstream Hermes release: an ImagePolicy on Docker Hub, an Alert, and
   Hermes's webhook.** `ImageRepository hermes-upstream` reads the tag list of
   `docker.io/nousresearch/hermes-agent` (the one outside registry the cluster reads; nothing
