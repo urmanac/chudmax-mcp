@@ -31,7 +31,7 @@ spec:
     # version before the real one does, or stay behind.
     image:
       repository: ghcr.io/urmanac/nousresearch/hermes-agent
-      tag: v1.1.2
+      tag: v1.1.3
     apiServer:
       existingSecret: hermes-test
     extraEnv:
