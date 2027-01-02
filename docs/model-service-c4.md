@@ -88,7 +88,7 @@ Worth knowing at this level:
 
 ## Inside the engine pod
 
-**The strata-engine pod: what is in it, and what each part is trusted to do.** One image, used twice: once as a guard that waits for the card, once as the engine. The image is the fork's 0.2.48 release for CUDA 13, pinned by digest. It runs as root with every capability dropped.
+**The strata-engine pod: what is in it, and what each part is trusted to do.** One image, used twice: once as a guard that waits for the card, once as the engine. The image is the fork's 0.2.49 release for CUDA 13, pinned by digest. It runs as root with every capability dropped.
 
 **For:** Whoever changes the pod or has to debug it: us, and anyone copying the manifest. It answers: what are the parts of this one pod, and which part does which job?
 

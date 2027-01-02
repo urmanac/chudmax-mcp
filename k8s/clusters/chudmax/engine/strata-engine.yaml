@@ -87,7 +87,7 @@ spec:
         # see a host process. So wait here until the card is empty. The files are
         # checked because the image would download a missing one.
         - name: card-guard
-          image: &image ghcr.io/kingdonb/strata:0.2.48-mbp.rtx.1-cuda13@sha256:d35fcf8cfc8f409647266769f2b73ea3186aa4e3cea1914e6c8d009645c35566
+          image: &image ghcr.io/kingdonb/strata:0.2.49-mbp.rtx.1-cuda13@sha256:3a8fb665f4884437f464cc1e1d8ca8905b967c9525234f023dafb167114e3bbc
           command:
             - /bin/sh
             - -c
